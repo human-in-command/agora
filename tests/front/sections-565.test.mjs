@@ -6,6 +6,7 @@
 // COMMAND (from the repository root):
 //   node --test tests/front/sections-565.test.mjs
 
+import { deckScreenSource } from './decks-screen-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -117,7 +118,7 @@ test('les appels de rangement : chemins /api/v3/ui, corps, refus en clair', () =
 });
 
 test('section blocks support reading passage selection and highlights without decision verdicts', () => {
-  const screenSrc = fs.readFileSync(new URL('../../web/js/decks-screen.js', import.meta.url), 'utf8');
+  const screenSrc = deckScreenSource()   // the screen and the factories cut out of it;
   const marginSrc = fs.readFileSync(new URL('../../web/js/decks-margin.js', import.meta.url), 'utf8');
   // sectionBody adds .doc-body in reading mode so textSelection and paintPassages work on existing sections
   assert.match(screenSrc, /trv-section-d\$\{reading\(\) \? ' doc-body' : ''\}/);

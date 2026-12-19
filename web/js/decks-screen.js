@@ -100,20 +100,19 @@
  * bottom bar. A single-block document has its text titles as contents.
  */
 
-import { api, clear, errorBox, h, sessionStyle, when } from './core.js';
+import { api, clear, errorBox, h, when } from './core.js';
 import { registerPoll } from './poll.js';
 import { authorName, renderText, renderInline, renderMermaid } from './messages.js';
-import { initials } from './one-to-one-thread-pure.js';
 import { imageFrame, fileCard, icon, thumbnail, videoReader, audioReader } from './attachments.js';
 import { ACCEPT, rendered, readableSize, SIZE_MAX } from './attachments-pure.js';
-import { pageCategory, isAttachedDocument, whatsNewLabel, archivedDocumentMessage } from './documents-pure.js';
-import { recordVisitDocument, downloadMarkdown } from './documents.js';
+import { whatsNewLabel, archivedDocumentMessage } from './documents-pure.js';
+import { recordVisitDocument } from './documents.js';
 import { lengthWarning } from './composer.js';
-import { ACK_MS, filterBanner, summary, currentBlock, readBlock, hiddenDrafts, remarkPath, blockChoices, asksDecision, statusClass, attachmentKey, remarkAuthor, textKey, accounts, conflict, headerBody, depositMove, sendClears, followDraft, isHeader, panelContents, isSection, isLiveSection, filtersOf, usefulFilters, focusAfterDecision, mergeConflict, keptBeforeFilter, readingGroups, filterId, documentImages, accountLabel, remarksLabel, readingLine, readingMeta, choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders, leftToReview, visitOnOpen, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
+import { ACK_MS, remarkPath, blockChoices, asksDecision, statusClass, attachmentKey, remarkAuthor, conflict, headerBody, sendClears, followDraft, isHeader, panelContents, isSection, isLiveSection, focusAfterDecision, mergeConflict, documentImages, remarksLabel, choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, visitOnOpen, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { blockLineDiff, versionsPath, proposalsLabel, versionLine, openOnesOf, proposable, recentVersions } from './decks-pure.js';
-import { keepBoardColumns, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
-import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers, tooLongLabel, remarksByTitle, squeeze, readOnlyCause, readOnlyReason, blockCommentButtonState, verdictButtonTitle, remarkBody } from './decks-pure.js';
+import { keepBoardColumns, gridNeighbor, keptView } from './decks-pure.js';
+import { quoteTooLong, messagesLabel, tooLongLabel, squeeze, readOnlyCause, readOnlyReason, blockCommentButtonState, verdictButtonTitle, remarkBody } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
 import { REREAD_MS, BUREAU_WIDTH, STATUS_ICON, IDENTITY_HUMAN, abbreviate, ic, localStorage, pageDrafts, shortName, windowName, nameIt } from './decks-screen-shared.js';
 import { createUploadTray } from './decks-screen-upload.js';
@@ -121,6 +120,9 @@ import { createDeckDialogs } from './decks-screen-dialogs.js';
 import { createCardPassages } from './decks-screen-card-passages.js';
 import { createDeckGrid } from './decks-screen-grid.js';
 import { createDeckMobile } from './decks-screen-mobile.js';
+import { createDeckPage } from './decks-screen-page.js';
+import { createDeckLeft } from './decks-screen-left.js';
+import { createDeckDraw } from './decks-screen-draw.js';
 import { createDeckActions } from './decks-screen-actions.js';
 import { createDeckReview } from './decks-screen-review.js';
 import { createDeckRead } from './decks-screen-read.js';
@@ -163,7 +165,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     // multi-round review tabs: null = latest round, integer < latestRound = read-only historical round
     selectedRound: null, latestRound: 1, allRounds: [] };
   // the mutable locals shared by the functions below
-  const local = { threadState: thread && thread.state ? thread.state : null, reviewGenInput: null, reviewMore: false, actionsSig: '' };
+  const local = { threadState: thread && thread.state ? thread.state : null, reviewGenInput: null, reviewMore: false, actionsSig: '', tracking: 0, upToTargeted: 0 };
   const openThread = () => local.threadState === 'open';
   const isPastRound = () => state.selectedRound !== null && state.latestRound > 1 && state.selectedRound < state.latestRound;
   // A wholly archived document or a historical round no longer receives writes.
@@ -387,610 +389,53 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const {
     visible, ids, aShow, drawBack, block, panelOf, isNatureReading, modeDoc, reading, laidOut, boardCols, words, choice, grid, updateHelp, setReading, setCurrent, signalDoc, read, readingNote, setBanner,
   } = createDeckRead({
-    state, backLine, draw, right, sheet, margin, mSom, help, SHORTCUTS, stack, center, tid, docId, onDocument, visitLine, hostName, lineState, drawRoundTabs: (...a) => drawRoundTabs(...a), drawActions: (...a) => drawActions(...a), drawReviewBar: (...a) => drawReviewBar(...a), readOnlyReasonFor, docBanner, local, reopenThread: (...a) => reopenThread(...a), archiveAction: (...a) => archiveAction(...a), listAction: (...a) => listAction(...a), detachAction: (...a) => detachAction(...a),
+    state, backLine, draw: (...a) => draw(...a), right, sheet, margin, mSom, help, SHORTCUTS, stack, center, tid, docId, onDocument, visitLine, hostName, lineState, drawRoundTabs: (...a) => drawRoundTabs(...a), drawActions: (...a) => drawActions(...a), drawReviewBar: (...a) => drawReviewBar(...a), readOnlyReasonFor, docBanner, local, reopenThread: (...a) => reopenThread(...a), archiveAction: (...a) => archiveAction(...a), listAction: (...a) => listAction(...a), detachAction: (...a) => detachAction(...a),
   });
   const {
     openWindow, closeWindow, sectionDialog, moveDialog, file,
     agentDialog, correctDialog, propositionDialog,
   } = createDeckDialogs({
     state, tid, docId, win, canWrite, canFile, canCorrect, block, words, reading,
-    draw, read, showBlock: (id) => showBlock(id), doSignal,
+    draw: (...a) => draw(...a), read, showBlock: (id) => showBlock(id), doSignal,
   });
   const {
     chooseFiles, addFiles, closeRepo, canEscapeUpload, placeTray, stopUpload,
   } = createUploadTray({
     state, tid, docId, hostName, frameCenter, center, box, tray, veil, entry,
-    canWrite, draw, choose, read,
+    canWrite, draw: (...a) => draw(...a), choose, read,
   });
   const {
     drawRoundTabs, setReviewMore, reopenThread, drawReviewBar,
   } = createDeckReview({
-    state, roundTabsEl, isPastRound, read, local, reviewBarEl, syncBack, brs, docId, tid, thread, onThread, lineState, setBanner, drawActions: (...a) => drawActions(...a), draw, actionError: (...a) => actionError(...a), canWrite, readOnlyReasonFor, openThread, archiveAction: (...a) => archiveAction(...a), listAction: (...a) => listAction(...a), choice, isNatureReading, words, exitPast: (...a) => exitPast(...a),
+    state, roundTabsEl, isPastRound, read, local, reviewBarEl, syncBack, brs, docId, tid, thread, onThread, lineState, setBanner, drawActions: (...a) => drawActions(...a), draw: (...a) => draw(...a), actionError: (...a) => actionError(...a), canWrite, readOnlyReasonFor, openThread, archiveAction: (...a) => archiveAction(...a), listAction: (...a) => listAction(...a), choice, isNatureReading, words, exitPast: (...a) => exitPast(...a),
   });
 
   const {
     detachAction, actionError, archiveAction, togglePin, listAction, exitPast, reclassify, updateNext, goNext, confirmArchiver, drawActions,
   } = createDeckActions({
-    tid, docId, state, back, read, words, lineState, setBanner, signalDoc, draw, drawMenu, local, brs, sendRemark: (...a) => sendRemark(...a), afterBack, box, canWrite, pinB, docActions,
+    tid, docId, state, back, read, words, lineState, setBanner, signalDoc, draw: (...a) => draw(...a), drawMenu: (...a) => drawMenu(...a), local, brs, sendRemark: (...a) => sendRemark(...a), afterBack, box, canWrite, pinB, docActions,
   });
 
-  function fingerprint() {
-    return [local.threadState || '', isPastRound() ? 1 : 0, state.filtre, state.depuisRetour ? 1 : 0, modeDoc(), boardCols(), laidOut() ? 1 : 0, state.masquerDiff ? 1 : 0, [...state.saisieCarte].join('.'), choice().map((c) => c.cle).join(','), state.archives, state.doc && state.doc.archived_at ? 1 : 0, state.courant, state.garde, state.entete, state.cible, state.mode, state.fin, state.plusTard.size, state.menuBloc, [...state.remOuvertes].join('.'),
-      (state.remarques || []).map((r) => `${r.id}${r.resolved_at ? 'r' : ''}`).join(','), state.remErreur ? 1 : 0, ...state.blocs.map((b) =>
-      `${b.id}:${b.version}:${b.beside ? 1 : 0}:${b.status}:${b.previous_verdict ? b.previous_verdict.version : ''}:${b.archived ? 1 : 0}:${(b.remarks || []).length}:${state.notes.get(b.id) || ''}:${state.envoi.has(b.id) ? 1 : 0}:${brs.a(b.id) ? 1 : 0}:${openOnesOf(b).join('.')}`)].join('|');
-  }
+  const {
+    syncLiveDrafts, renders, renderedText, draw, banner, draftBanner, drawMenu, pill,
+  } = createDeckDraw({
+    local, isPastRound, state, modeDoc, boardCols, laidOut, choice, brs, left, center, stack, actionsM, mSom, bModal, hostName, composition, docId, signalDoc, drawActions, drawReviewBar, reading, grid, visible, drawBack, updateHelp, drawLeft: (...a) => drawLeft(...a), drawCenter, drawMobile: (...a) => drawMobile(...a), paintCardPassages: (...a) => paintCardPassages(...a), drawRemarks, title, onTitle, words, thread, toggle, mToggle, colsBar, sizeBar, bDiff, isNatureReading, seg, aShow, segG, choose, openSheet: (...a) => openSheet(...a), focusInput, bMenu, menu, read, canWrite, chooseFiles, detachAction, confirmArchiver, canFile, sectionDialog, openThread, togglePin, listAction, goNext, reclassify,
+  });
 
-  // -- focus: each element a rendering recreates carries a key (`data-f`); the element that
-  // had focus gets it back after rendering (it used to fall back onto the page).
-  // `etat.focus`: the target wanted by an action.
-  const renderedZones = [left, center, stack, actionsM, mSom, bModal];
-  function focusKey() {
-    const a = document.activeElement;
-    if (!a || !renderedZones.some((z) => z.contains(a))) return null;
-    const el = a.closest('[data-f]');
-    if (!el) return null;
-    const c = el.closest('.trv-card');
-    const isText = el.tagName === 'TEXTAREA' || el.tagName === 'INPUT';
-    return {
-      f: el.dataset.f,
-      repli: c && c !== el ? c.dataset.f : (state.courant !== null ? `c${state.courant}` : null),
-      selStart: isText && typeof el.selectionStart === 'number' ? el.selectionStart : null,
-      selEnd: isText && typeof el.selectionEnd === 'number' ? el.selectionEnd : null,
-    };
-  }
-  // Focus never scrolls by itself (Chrome centers the element): at most "nearest", and not
-  // for a mouse action.
-  function setFocus(target, scroll) {
-    if (!target) return;
-    const found = (f) => (f ? hostName.querySelector(`[data-f="${f}"]`) : null);
-    let el = found(target.f);
-    if (!el || el.disabled || el.offsetParent === null) el = found(target.repli);
-    if (!el || el === document.activeElement) return;
-    el.focus({ preventScroll: true });
-    if (target.selStart !== null && target.selStart !== undefined && typeof el.setSelectionRange === 'function') {
-      try { el.setSelectionRange(target.selStart, target.selEnd ?? target.selStart); } catch (e) {}
-    }
-    if (scroll && target.defiler !== false && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
-  }
+  const {
+    drawLeft,
+  } = createDeckLeft({
+    reading, visible, hostName, left, docId, words, state, brs, choose, grid, choice, pill, showBlock: (...a) => showBlock(...a), canFile, file, doSignal,
+  });
 
-  /** Flush any modified block or document textarea values into drafts before a DOM re-render. */
-  function syncLiveDrafts() {
-    for (const ta of hostName.querySelectorAll('textarea[data-bloc]')) {
-      const bid = Number(ta.dataset.bloc);
-      if (Number.isFinite(bid) && ta.value !== ta._lastVal) {
-        ta._lastVal = ta.value;
-        brs.garder(bid, ta.value);
-      }
-    }
-    const compTa = composition.querySelector('textarea.trv-composition-text');
-    if (compTa && compTa.value !== compTa._lastVal) {
-      compTa._lastVal = compTa.value;
-      if (state.cible != null) brs.garder(state.cible, compTa.value);
-      else brs.garderDocument(docId, compTa.value);
-    }
-  }
-
-  // The heavy bodies of a block (loaded image, rendered Markdown and its diagrams) pass from
-  // one rendering to the next: recreated, the scroll put back on the shortened column capped
-  // out, then the browser's anchoring restarted it ("it goes up, it goes down").
-  const renders = keptRenders();
-  const renderedText = (id, text, cssClass) => renders.prendre(textKey(id, cssClass, text),
-    () => h('div', { class: cssClass }, renderText(text)));
-
-  /**
-   * The breadcrumb sign follows each decision and remark, without rereading the document.
-   */
-  function updateRest() {
-    const n = leftToReview(state.doc, state.blocs);
-    if (n === null || n === state.doc.to_review) return;
-    state.doc = { ...state.doc, to_review: n };
-    signalDoc();
-  }
-
-  // -- rendering
-  function draw(force) {
-    syncLiveDrafts();
-    updateRest();
-    drawActions();
-    drawReviewBar();
-    hostName.classList.toggle('lire', reading());
-    hostName.classList.toggle(tp('te.sc_grid'), grid());
-    hostName.classList.toggle('board-multi', !reading() && !grid() && state.mode === 'bureau' && boardCols() > 1);
-    const v = visible();
-    const list = v.cartes.map((b) => b.id);
-    state.courant = currentBlock(list, state.courant, state.garde);
-    const sig = fingerprint();
-    drawBack();
-    drawTop();
-    updateHelp();
-    const wanted = state.focus;
-    state.focus = null;
-    if (!force && sig === state.sig) { setFocus(wanted, true); return; }
-    const before = focusKey();
-    state.sig = sig;
-    renders.rendre(() => { if (state.mode === 'bureau') { drawLeft(); drawCenter(v); } else drawMobile(v); });
-    if (!reading()) paintCardPassages(state.mode === 'bureau' ? center : stack);
-    drawRemarks();
-    setFocus(wanted || before, !!wanted);
-  }
-
-  function drawTop() {
-    const d = state.doc;
-    if (!d) return;
-    title.textContent = d.title;
-    title.title = d.title;
-    const vmax = maxDocumentVersion(state.blocs);
-    onTitle.textContent = [`${words().Nom} #${d.id}${vmax > 1 ? ` · v${vmax}` : ''}`, thread && thread.subject, d.owner && authorName(d.owner)]
-      .filter(Boolean).join(' · ');
-    for (const x of [toggle, mToggle, colsBar]) x.hidden = true;
-    const hasImages = (state.blocs || []).some((b) => b && b.type === 'attachment');
-    sizeBar.hidden = laidOut() || !hasImages || state.mode !== 'bureau';
-    bDiff.hidden = !(vmax > 1);
-    bDiff.classList.toggle('on', !state.masquerDiff);
-    if (isNatureReading()) { seg.hidden = true; return; }
-    seg.hidden = false;
-    const c = accounts(aShow(), choice());
-    const sigSeg = `${state.filtre}|${JSON.stringify(filtersOf(choice()))}|${JSON.stringify(c)}`;
-    if (seg.dataset.sig === sigSeg) return;
-    seg.dataset.sig = sigSeg;
-    clear(segG).append(...filters(c, () => {}));
-  }
-
-  /** The buttons of the "Show" selector (header on desktop, menu on phones). */
-  function filters(c, before) {
-    return usefulFilters(filtersOf(choice()), c, state.filtre).map(([key, lib]) => {
-      const b = h('button', { class: `trv-filter${state.filtre === key ? ' on' : ''}`, type: 'button',
-        'aria-pressed': String(state.filtre === key), dataset: { filtre: key }, title: tp('te.show_filter_tip', { lib: lib.toLowerCase() }) },
-      h('span', { text: lib }), h('b', { class: 'trv-chip-n', text: String(c[key]) }));
-      b.addEventListener('click', () => { before(); setFilter(key); });
-      return b;
-    });
-  }
-
-  /** The banner of the set filter: what it shows, or why nothing, and "Show all". */
-  function banner(v) {
-    const x = filterBanner(state.filtre, v.cartes.length, accounts(aShow(), choice()).tout, filtersOf(choice()));
-    if (!x) return null;
-    const b = h('button', { class: 'btn trv-bandeau-b', type: 'button', text: x.action });
-    b.addEventListener('click', () => setFilter('tout'));
-    return h('div', { class: `trv-banner${x.vide ? ' vide' : ''}`, role: 'status' }, h('span', { text: x.texte }), b);
-  }
-
-  /**
-   * The banner of a draft waiting on a block the filter hides: "Go back to it" removes the
-   * filter and opens that block with its input.
-   */
-  function draftBanner(v) {
-    const x = hiddenDrafts(state.filtre, v.cartes.flatMap(panelContents).map((b) => b.id), state.blocs.map((b) => b.id), brs.blocs());
-    if (!x) return null;
-    const b = h('button', { class: 'btn trv-bandeau-b', type: 'button', text: x.action, dataset: { f: 'revenir' },
-      'aria-label': tp('te.back_block_aria', { id: x.id }) });
-    b.addEventListener('click', () => returnValue(x.id));
-    return h('div', { class: 'trv-banner trv-banner-br', role: 'status' }, h('span', { text: x.texte }), b);
-  }
-
-  function returnValue(id) {
-    state.depuisRetour = false;
-    state.filtre = 'tout';
-    state.fin = false;
-    choose(id, true);
-    if (state.mode === 'mobile') openSheet(true); else focusInput();
-  }
-
-  function drawMenu() {
-    bMenu.setAttribute('aria-expanded', String(state.menu));
-    menu.hidden = !state.menu;
-    if (!state.menu) return;
-    const arch = h('button', { class: `chip trv-arch${state.archives ? ' on' : ''}`, type: 'button', 'aria-pressed': String(state.archives),
-      text: state.archives ? tp('te.hide_archived') : tp('te.show_archived') });
-    arch.addEventListener('click', () => { state.archives = !state.archives; state.menu = false; drawMenu(); read(); });
-    const dl = reading() ? h('button', { class: 'chip trv-arch', type: 'button', text: tp('de.download_md'),
-      title: tp('te.save_text_of', { du: words().du }) }) : null;
-    if (dl) dl.addEventListener('click', () => {
-      state.menu = false;
-      drawMenu();
-      const content = state.blocs.filter((b) => b.type !== 'attachment').map((b) => b.content || '').join('\n\n');
-      downloadMarkdown({ content: content, title: state.doc && state.doc.title, id: docId });
-    });
-    const mFilters = state.mode === 'mobile' && !reading() ? h('div', { class: 'trv-menu-filters' },
-      h('span', { class: 'trv-seg-l', text: tp('te.show') }),
-      h('div', { class: 'trv-seg-g', role: 'group', 'aria-label': tp('te.show_blocks_aria') },
-        filters(accounts(aShow(), choice()), () => { state.menu = false; drawMenu(); }))) : null;
-    // add a file to the document (on phones, the only access)
-    const addition = canWrite() ? h('button', { class: 'chip trv-arch trv-ajout-m', type: 'button', text: tp('te.add_file_dots'),
-      title: tp('te.add_file_tip', { au: words().au, max: readableSize(SIZE_MAX) }) }) : null;
-    if (addition) addition.addEventListener('click', () => { state.menu = false; drawMenu(); chooseFiles(); });
-    // "Archive" becomes "Archive for everyone…", confirmed on the origin thread;
-    // on an attached thread, replace it with "Detach from this thread".
-    const attached = isAttachedDocument(state.doc);
-    const archiver = attached
-      ? h('button', { class: 'chip trv-arch', type: 'button', text: tp('docs.detach_from_thread'),
-        title: tp('docs.detach_tip') })
-      : (canWrite() ? h('button', { class: 'chip trv-arch', type: 'button', text: tp('dt.archive_all_dots'),
-        title: tp('te.arch_all_tip', { le: words().Le }) }) : null);
-    if (archiver) archiver.addEventListener('click', () => (attached ? detachAction(null) : confirmArchiver()));
-    // add a section, where one is
-    const section = canFile() ? h('button', { class: 'chip trv-arch', type: 'button', text: tp('te.add_section_dots'),
-      title: tp('te.add_section_tip') }) : null;
-    if (section) section.addEventListener('click', () => { state.menu = false; drawMenu(); sectionDialog(); });
-    clear(menu).append(...[...menuActions(), mFilters, dl, section, addition, archiver, arch].filter(Boolean));
-  }
-
-  /**
-   * the list actions in the ⋯ menu: those the phone bar does not show, Mark "new" again, Put
-   * back in my list, It is a note / It is for me.
-   */
-  function menuActions() {
-    const d = state.doc;
-    if (!d || d.archived_at) return [];
-    const cat = pageCategory(d);
-    const filed = !!(state.humain && state.humain.state === 'filed');
-    const tel = state.mode === 'mobile';
-    const item = (text, help, run) => {
-      const b = h('button', { class: 'chip trv-arch trv-liste-m', type: 'button', text: text, title: help });
-      b.addEventListener('click', () => { state.menu = false; drawMenu(); run(); });
-      return b;
-    };
-    const out = [];
-    if (openThread()) {
-      const ep = !!d.pinned_at;
-      const bEp = item(ep ? tp('te.pinned_unpin') : tp('te.pin_in_thread'),
-        ep ? tp('te.pin_on_touch_tip')
-          : tp('de.pin_off_tip'),
-        togglePin);
-      bEp.classList.toggle('on', ep);
-      bEp.setAttribute('aria-pressed', String(ep));
-      out.push(bEp);
-    }
-    if (!filed) {
-      out.push(item(tp('te.file_no_reply'), tp('te.file_no_reply_tip'), () => listAction('file')));
-    }
-    if (tel && cat === 'pour_toi' && !filed && state.suivant) {
-      out.push(item(tp('te.next_btn'), tp('te.next_tip', { titre: state.suivant.title }), goNext));
-    }
-    if (filed) out.push(item(tp('dt.put_back'), tp('te.put_back_tip'), () => listAction('unfile')));
-    if (cat !== 'trancher') {
-      if (!filed && (!state.humain || state.humain.state !== 'new')) {
-        out.push(item(tp('te.mark_new_quoted'), tp('te.mark_new_tip'), () => listAction('new')));
-      }
-      // a not-filed note already has "It's for me" in the bar
-      if (cat !== 'note') out.push(item(tp('te.is_agent_note'), tp('te.is_agent_note_tip'), () => reclassify('agents')));
-      else if (filed) out.push(item(tp('dt.is_for_me'), tp('te.for_me_tip'), () => reclassify('human')));
-    }
-    return out;
-  }
-
-  /**
-   * Changing filter loses neither the chosen block nor its draft: the block comes back as
-   * soon as a filter shows it; hidden, it stays on the right.
-   */
-  function setFilter(key) {
-    state.garde = keptBeforeFilter(state.courant, state.garde);
-    state.filtre = key;
-    state.fin = false;
-    state.courant = state.garde;
-    draw();
-  }
-
-  function pill(status) {
-    return h('span', { class: `trv-sd st-${status === 'none' ? 'none' : statusClass(status)}`, 'aria-hidden': 'true' });
-  }
-
-  function drawLeft() {
-    if (reading()) {
-      const cards = visible().cartes;
-      // a single block, the contents follow the titles of its text (drawTitles, after
-      // the page)
-      if (cards.length < 2) return;
-      hostName.classList.remove('read-alone');
-      left.hidden = false;
-      // a title saying what this menu lists, names without numbers, the block being read lit
-      // up (followReading); the blocks of a section under its title, foldable
-      const som = h('nav', { class: 'trv-som', 'aria-labelledby': `trv-som-t${docId}` },
-        h('div', { class: 'trv-som-k', id: `trv-som-t${docId}`, text: tp('te.in_ce', { ce: words().ce }) }));
-      const item = (x) => {
-        const n = (x.remarks || []).length;
-        const l = h('button', { class: `trv-som-b${x.id === state.lu ? ' on' : ''}${x.archived ? ' archive' : ''}`, type: 'button',
-          'aria-current': x.id === state.lu ? 'location' : null, title: `#${x.id} · ${shortName(x, true)}`, dataset: { f: `m${x.id}`, bloc: x.id } },
-        h('span', { class: 'n', text: shortName(x, true) }),
-        brs.a(x.id) ? draftMark() : null,
-        n ? h('span', { class: 't', 'aria-label': remarksLabel(n), text: String(n) }) : null);
-        l.addEventListener('click', () => choose(x.id, true));
-        wireSwipe(l, x);
-        return l;
-      };
-      for (const s of visible().sections) {
-        som.appendChild(s.entete ? tocGroup(s, s.blocs.map(item), s.entete.id === state.lu, 'location')
-          : h('div', { class: 'trv-som-gl' }, s.blocs.map(item)));
-      }
-      const scroll = left.scrollTop;
-      // the action (File) is in the top bar, no longer in this column
-      clear(left).append(som);
-      left.scrollTop = scroll;
-      return;
-    }
-    hostName.classList.remove('read-alone');
-    // in grid, the summary goes at the head of thumbnails and the grid serves as contents
-    if (grid()) { clear(left); return; }
-    left.hidden = false;
-    const ch = choice();
-    const b = summary(state.blocs, ch);
-    const bar = h('div', { class: 'trv-prog', role: 'img', 'aria-label': tn('trv.blocks_decided_of', b.tranches, { total: b.total }) },
-      b.parts.map((p) => h('i', { class: p.classe, style: `width:${p.pct}%` })));
-    // counters, not buttons: filtering goes through "Show"
-    // "N commented" next to the choices, before "to see"
-    const counters = h('div', { class: 'trv-cpt' }, [...ch.map((c) => c.cle), 'commente', 'to_review'].map((s) =>
-      h('span', { class: `trv-pill st-${statusClass(s)}` }, pill(s),
-        accountLabel(s, b.par[s === 'to_review' || s === 'commente' ? s : filterId(s)], ch))));
-    // "In this document", the cards under their section title, each group foldable
-    const som = h('nav', { class: 'trv-som', 'aria-labelledby': `trv-som-t${docId}` },
-      h('div', { class: 'trv-som-k', id: `trv-som-t${docId}`, text: tp('te.in_ce', { ce: words().ce }) }));
-    const item = (x) => {
-      const l = h('button', { class: `trv-som-b${x.id === state.courant && state.entete === null ? ' on' : ''}${x.archived ? ' archive' : ''}`,
-        type: 'button', 'aria-current': x.id === state.courant && state.entete === null ? 'true' : null, title: shortName(x),
-        dataset: { f: `m${x.id}`, bloc: x.id } },
-      isSection(x) ? ic('section') : pill(x.archived ? 'archive' : ((blockSign(x, blockChoices(x)) || {}).cle || x.status || 'none')),
-      h('span', { class: 'n', text: `#${x.id} · ${shortName(x)}` }),
-      brs.a(x.id) ? draftMark() : null,
-      openOnesOf(x).length && !x.archived ? h('span', { class: 'trv-som-p', title: proposalsLabel(openOnesOf(x).length),
-        'aria-label': proposalsLabel(openOnesOf(x).length) }) : null);
-      l.addEventListener('click', () => (isHeader(x) ? showBlock(x.id) : choose(x.id, true)));
-      wireSwipe(l, x);
-      return l;
-    };
-    for (const s of visible().sections) {
-      som.appendChild(s.entete ? tocGroup(s, s.blocs.map(item), state.entete === s.entete.id, 'true')
-        : h('div', { class: 'trv-som-gl' }, s.blocs.map(item)));
-    }
-    const scroll = left.scrollTop;
-    const vis = visible();
-    const showToc = (vis.cartes || []).length >= 2 || (vis.sections || []).length >= 2;
-    left.hidden = !showToc;
-    hostName.classList.toggle('no-toc', !showToc);
-    if (!showToc) { clear(left); return; }
-    // Single progress counter lives in the bottom bar: keep only the clean outline here.
-    clear(left).append(som);
-    left.scrollTop = scroll;
-  }
-
-  /** The sign of a remark typed and not yet sent. */
-  function draftMark() {
-    return h('span', { class: 'trv-draft', title: tp('te.unsent_remark_tip'), text: tp('te.draft_low') });
-  }
-
-  /**
-   * A contents group: the section title (it shows it), the chevron that folds its blocks,
-   * then its blocks. The fold lives for the life of the screen, without redrawing.
-   */
-  function tocGroup(s, items, isActive, current) {
-    const id = s.entete.id;
-    const folded = state.replies.has(id);
-    const n = s.blocs.filter((b) => !isHeader(b)).length;
-    const list = h('div', { class: 'trv-som-gl', id: `trv-som-g${docId}-${id}`, hidden: folded });
-    list.append(...items);
-    const fold = h('button', { class: 'trv-som-fold', type: 'button', 'aria-expanded': String(!folded), 'aria-controls': list.id,
-      'aria-label': tp(folded ? 'te.expand_sec' : 'te.collapse_sec', { titre: s.titre }), title: tp(folded ? 'te.expand' : 'tm.collapse') }, ic('pli'));
-    const bTitle = h('button', { class: `trv-som-b trv-som-st${isActive ? ' on' : ''}${s.entete.archived ? ' archive' : ''}`, type: 'button',
-      'aria-current': isActive ? current : null, title: s.titre, dataset: { f: `m${id}`, bloc: id } },
-    h('span', { class: 'n', text: s.titre }), n ? h('span', { class: 't', 'aria-label': tn('docs.blocks', n), text: String(n) }) : null);
-    bTitle.addEventListener('click', () => (reading() ? choose(id, true) : showBlock(id)));
-    wireSwipe(bTitle, s.entete);
-    const g = h('div', { class: `trv-som-g${folded ? ' replie' : ''}` },
-      h('div', { class: 'trv-som-gt' }, items.length ? fold : h('span', { class: 'trv-som-fold', 'aria-hidden': 'true' }), bTitle), list);
-    fold.addEventListener('click', () => {
-      const r = !state.replies.has(id);
-      if (r) state.replies.add(id); else state.replies.delete(id);
-      list.hidden = r;
-      g.classList.toggle('replie', r);
-      fold.setAttribute('aria-expanded', String(!r));
-      fold.setAttribute('aria-label', tp(r ? 'te.expand_sec' : 'te.collapse_sec', { titre: s.titre }));
-      fold.title = tp(r ? 'te.expand' : 'tm.collapse');
-    });
-    return g;
-  }
-
-  /**
-   * Drag a contents line onto another (desktop, v65 server): a block files after the target;
-   * a section leaves with its blocks after the targeted section.
-   */
-  function wireSwipe(el, b) {
-    if (!canFile() || b.archived || state.mode !== 'bureau') return;
-    const what = { id: b.id, section: isLiveSection(b) };
-    el.draggable = true;
-    el.addEventListener('dragstart', (ev) => {
-      state.glisse = what;
-      if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', `#${b.id}`); }
-      el.classList.add('swipe');
-    });
-    el.addEventListener('dragend', () => {
-      state.glisse = null;
-      el.classList.remove('swipe');
-      for (const x of left.querySelectorAll('.cible')) x.classList.remove('cible');
-    });
-    el.addEventListener('dragover', (ev) => {
-      if (!depositMove(state.glisse, what)) return;
-      ev.preventDefault();
-      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-      el.classList.add('cible');
-    });
-    el.addEventListener('dragleave', () => el.classList.remove('cible'));
-    el.addEventListener('drop', (ev) => {
-      el.classList.remove('cible');
-      const d = depositMove(state.glisse, what);
-      if (!d) return;
-      ev.preventDefault();
-      const id = state.glisse.id;
-      state.glisse = null;
-      file(id, d.after, !!d.with_blocks).then((refusal) => { if (refusal) doSignal(refusal); });
-    });
-  }
-
-  // -- a document to read, a page
-  /** The page header: the document's author, said once. */
-  function inHeadReading() {
-    const d = state.doc;
-    const p = d.owner;
-    const n = state.blocs.filter((b) => !b.archived && !isSection(b)).length;
-    const nr = (state.remarques || []).length;
-    const vmax = maxDocumentVersion(state.blocs);
-    return h('div', { class: 'trv-read-head', style: p && p.session_code ? sessionStyle(p.session_code, p.repo) : null },
-      p ? h('span', { class: 'trv-av', 'aria-hidden': 'true', text: initials(authorName(p)) }) : null,
-      h('span', { text: readingMeta(p ? authorName(p) : '', d.created_at ? when(d.created_at) : '', n) }),
-      vmax > 1 ? h('span', { class: 'doc-sign ver', text: `v${vmax}`, title: tp('te.rev_tip', { v: vmax }) }) : null,
-      nr ? h('span', { class: 'trv-read-n', text: remarksLabel(nr) }) : null,
-      state.mode === 'mobile' ? mToggle : null);
-  }
-
-  /**
-   * A block of the page: neither border nor background. Its remark is in the margin (visible
-   * even without remark: no hover with a finger); its sheet (number, author, time, version)
-   * shows on hover, focus, or when chosen.
-   */
-  function readingBlock(b) {
-    const n = (b.remarks || []).length;
-    const br = brs.a(b.id);
-    const rq = h('button', { class: `trv-rq${n || br ? '' : ' vide'}`, type: 'button', title: tp('te.write_block_tip'), dataset: { f: `r${b.id}` },
-      'aria-label': tp('te.write_block_aria', { id: b.id, rem: remarksLabel(n) }) + (br ? tp('te.a_draft_suffix') : '') },
-    ic('bulle'), n ? String(n) : null, br ? h('i', { class: 'trv-rq-br', 'aria-hidden': 'true' }) : null);
-    rq.addEventListener('click', () => {
-      state.cible = b.id;
-      state.sigCompo = '';
-      state.feuilleVue = 'tout';
-      choose(b.id, false);
-      if (state.mode === 'mobile') openSheet(true); else focusInput();
-    });
-    const chosen = state.garde !== null && b.id === state.courant;
-    const section = isSection(b);
-    // a single-block document is commented by passage or as a whole (the margin foot)
-    const alone = visible().cartes.length < 2;
-    const el = h('section', { class: `trv-bl${section ? ' trv-bl-section' : ''}${chosen ? ' foc' : ''}${b.archived ? ' archive' : ''}`,
-      dataset: { bloc: b.id, f: `c${b.id}` }, tabindex: '-1',
-      'aria-label': (section ? tp('te.sec_aria', { titre: headerTitle(b) }) : tp('te.block_n', { id: b.id })) + (b.archived ? tp('te.archived_comma') : '') },
-    alone ? null : h('div', { class: 'trv-margin' }, rq),
-    previousVerdictAndDiff(b),
-    blockBody(b),
-    b.type === 'attachment' && b.caption ? h('div', { class: 'trv-leg' }, renderInline(b.caption)) : null,
-    h('div', { class: 'trv-bl-meta' }, h('span', {}, `#${b.id} · ${authorName(b.author)} · ${when(b.modified_at || b.created_at)} · `, versionsButton(b),
-      b.archived ? ` · ${tp('core.palier_archive')}` : ''), blockActions(b)),
-    note(b));
-    el.addEventListener('click', (ev) => {
-      if (ev.target.closest('button, a, input, textarea, summary, th, .attachment-frame')) return;
-      // a text selection stays: rendering would lose it
-      const s = getSelection();
-      if (s && !s.isCollapsed) return;
-      choose(b.id, false);
-    });
-    el.addEventListener('focusin', () => {
-      if (state.mode !== 'bureau' || b.id === state.courant) return;
-      let keyboard = false;
-      try { keyboard = el.matches(':focus-visible') || !!el.querySelector(':focus-visible'); } catch (e) { keyboard = false; }
-      if (keyboard) choose(b.id, false);
-    });
-    return el;
-  }
-
-  // a rendering (reread every 8 s: agent reply, V2, added block) puts what was being read
-  // back in sight, not the same number: content changing height above no longer pushes it.
-  // Markers: blocks, highlighted passages, text elements (decks-pure).
-  const MARKERS_SEL = '.trv-bl[data-bloc], .trv-card[data-bloc], .trv-part[data-bloc], mark.trv-pas[data-p], '
-    + '.doc-body p, .doc-body li, .doc-body h1, .doc-body h2, .doc-body h3, .doc-body h4, .doc-body pre, .doc-body blockquote, .doc-body table, .doc-body img';
-  function markerKey(el) {
-    if (el.tagName === 'MARK') return `m${el.dataset.p}`;
-    if (!el.closest('.doc-body')) return `b${el.dataset.bloc}`;
-    const b = el.closest('[data-bloc]');
-    return `t${b ? b.dataset.bloc : ''}|${el.tagName}|${el.tagName === 'IMG' ? el.getAttribute('src') : el.textContent.slice(0, 200)}`;
-  }
-  function measureMarkers(zone) {
-    const base = zone.getBoundingClientRect().top;
-    return [...zone.querySelectorAll(MARKERS_SEL)].filter((el) => el.getClientRects().length)
-      .map((el) => ({ cle: markerKey(el), haut: el.getBoundingClientRect().top - base }));
-  }
-  /**
-   * Before a rendering of `zone`: what is being read there (the commented passage first);
-   * returns the function that, after rendering, puts it back.
-   */
-  function keepReading(zone) {
-    const scroll = zone.scrollTop;
-    const a = document.activeElement;
-    const input = a && a.tagName === 'TEXTAREA' ? a.closest('.trv-pc[data-p]') : null;
-    const markers = zone.clientHeight ? readingMarkers(measureMarkers(zone), zone.clientHeight, input ? `m${input.dataset.p}` : null) : [];
-    return () => {
-      zone.scrollTop = scroll;
-      const d = markers.length ? readOffset(markers, measureMarkers(zone)) : null;
-      if (d) zone.scrollTop = scroll + d;
-    };
-  }
-
-  /**
-   * The page in `zone` (the column on desktop, the pile on phones): the scroll stays where
-   * it was, the rendered bodies are the same.
-   */
-  function drawPage(zone) {
-    const putBack = keepReading(zone);
-    const cards = visible().cartes;
-    // neighboring images as a mosaic, PDFs or archives in pairs
-    const page = h('div', { class: 'trv-page' }, inHeadReading(),
-      cards.length ? readingGroups(cards).flatMap((g) => (g.genre === 'image'
-        ? [h('div', { class: `trv-mos n${g.blocs.length}` }, g.blocs.map((b) => readingBlock(b)))]
-        : g.blocs.map((b) => readingBlock(b))))
-        : h('p', { class: 'faint trv-empty', text: tp('te.no_blocks_yet', { ce: words().Ce }) }));
-    // no more add line under the page: the deck ⋯ menu
-    if (zone === center) {
-      clear(textCol).append(page);
-      if (wasRead.parentNode !== center) clear(center).append(wasRead);
-    } else clear(zone).append(page);
-    hideFlow();
-    state.fils = remarkThreads(state.remarques);
-    paintPassages(zone);
-    drawTitles(zone);
-    if (zone === center) { drawMargin(); place(); }
-    putBack();
-    renderMermaid();
-    setReading();
-    // the marker only moves on scroll or choice: a rendering does not move it
-    if (state.lu === null || !cards.some((b) => b.id === state.lu)) requestAnimationFrame(() => { state.lu = null; followReading(); });
-  }
-
-  // The block being read lights up in the contents, without redrawing. After a contents
-  // choice, smooth scrolling goes through other blocks: the targeted block stays lit until
-  // it stops.
-  let tracking = 0;
-  let upToTargeted = 0;
-  const readingZone = () => (state.mode === 'mobile' ? stack : center);
-  function followReading() {
-    if (state.demonte || !reading() || Date.now() < upToTargeted) return;
-    const zone = readingZone();
-    const top = zone.getBoundingClientRect().top;
-    const boxes = [...zone.querySelectorAll('.trv-bl')].map((el) => ({ id: Number(el.dataset.bloc), haut: el.getBoundingClientRect().top - top }));
-    const atEnd = zone.scrollTop > 0 && zone.scrollTop + zone.clientHeight >= zone.scrollHeight - 2;
-    const line = readingLine(zone.clientHeight, zone.scrollTop, zone.scrollHeight - zone.clientHeight);
-    light(readBlock(boxes, line, atEnd));
-    if (state.titres.length >= 2) lightTitle(readBlock(state.titres.map((x, k) => ({ id: k, haut: x.getBoundingClientRect().top - top })), line, atEnd));
-  }
-  function light(id) {
-    if (id === null) return;
-    state.lu = id;
-    for (const el of [...left.querySelectorAll('.trv-som-b[data-bloc]'), ...mSom.querySelectorAll('.trv-msum-b[data-bloc]')]) {
-      const on = el.dataset.bloc === String(id);
-      if (on === el.classList.contains('on')) continue;
-      el.classList.toggle('on', on);
-      if (on) el.setAttribute('aria-current', 'location'); else el.removeAttribute('aria-current');
-    }
-    // the lit chip stays in the strip, without scrolling the page
-    const p = mSom.querySelector('.trv-msum-b[data-bloc].on');
-    if (p && !mSom.hidden) {
-      const g = p.offsetLeft - 12;
-      const d = p.offsetLeft + p.offsetWidth + 12 - mSom.clientWidth;
-      if (mSom.scrollLeft > g) mSom.scrollLeft = g;
-      else if (mSom.scrollLeft < d) mSom.scrollLeft = d;
-    }
-  }
-  function onScroll() {
-    if (!tracking) tracking = requestAnimationFrame(() => { tracking = 0; followReading(); });
-  }
+  const {
+    keepReading, drawPage, readingZone, light, onScroll, textSelection, hideFlow, updateSelection, openInput, closeInput,
+  } = createDeckPage({
+    state, mToggle, brs, choose, openSheet: (...a) => openSheet(...a), focusInput, visible, previousVerdictAndDiff, blockBody, versionsButton, blockActions, note, words, center, textCol, wasRead, paintPassages: (...a) => paintPassages(...a), drawMargin: (...a) => drawMargin(...a), place: (...a) => place(...a), setReading, stack, reading, local, left, mSom, hostName, textModel: (...a) => textModel(...a), docId, canWrite, block, flow,
+  });
   for (const z of [center, stack]) {
     z.addEventListener('scroll', onScroll, { passive: true });
-    z.addEventListener('scrollend', () => { upToTargeted = 0; });
+    z.addEventListener('scrollend', () => { local.upToTargeted = 0; });
   }
 
   // the highlighted passages and the margin cards: decks-margin.js
@@ -1023,90 +468,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     reading, textModel, openSheet, choose, draw, openBlockModal, showBar,
   });
 
-  /**
-   * The contents of a single-block document: the titles of its text, each with the number of
-   * remarks of its section.
-   */
-  function drawTitles(zone) {
-    const cards = visible().cartes;
-    const body = cards.length === 1 ? zone.querySelector('.trv-bl .doc-body') : null;
-    const all = body ? [...body.querySelectorAll('h1, h2, h3, h4')] : [];
-    const tier = (x) => Number(x.tagName[1]);
-    const min = Math.min(...all.map(tier));
-    const tel = state.mode === 'mobile';
-    let hs = all.filter((x) => tier(x) <= min + 1);
-    // on phones, a strip of chips: the first-level titles, if there are at least two
-    if (tel && hs.filter((x) => tier(x) === min).length >= 2) hs = hs.filter((x) => tier(x) === min);
-    state.titres = hs.length >= 2 ? hs : [];
-    if (cards.length >= 2) return;
-    const alone = hs.length < 2;
-    if (tel) mSom.hidden = alone;
-    else {
-      // the action is in the top bar; without titles, the page alone
-      hostName.classList.toggle('read-alone', alone);
-      left.hidden = alone;
-    }
-    const target = tel ? mSom : left;
-    if (alone) {
-      clear(target);
-      return;
-    }
-    const m = textModel(body);
-    const posT = hs.map((x) => { const i = m.noeuds.findIndex((n) => x.contains(n)); return i < 0 ? 0 : m.debuts[i]; });
-    const n = remarksByTitle(posT, state.fils.filter((f) => f.bloc === cards[0].id && f.genre === 'passage' && f.pos != null)
-      .map((f) => ({ pos: f.pos, n: f.remarques.length })));
-    const name = (x) => x.textContent.replace(/\s+/g, ' ').trim();
-    if (tel) {
-      const scroll = mSom.scrollLeft;
-      clear(mSom).append(...hs.map((x, k) => {
-        const b = h('button', { class: `trv-msum-b${k === state.titreLu ? ' on' : ''}`, type: 'button', title: name(x), dataset: { t: k } },
-          h('span', { class: 'n', text: name(x) }), n[k] ? h('span', { class: 't', 'aria-label': remarksLabel(n[k]), text: `· ${n[k]}` }) : null);
-        b.addEventListener('click', () => goTitle(k));
-        return b;
-      }));
-      mSom.scrollLeft = scroll;
-      return;
-    }
-    const som = h('nav', { class: 'trv-som', 'aria-labelledby': `trv-som-t${docId}` },
-      h('div', { class: 'trv-som-k', id: `trv-som-t${docId}`, text: tp('te.in_ce', { ce: words().ce }) }),
-      hs.map((x, k) => {
-        const b = h('button', { class: `trv-som-b trv-som-title${tier(x) > min ? ' under' : ''}${k === state.titreLu ? ' on' : ''}`, type: 'button',
-          title: name(x), dataset: { t: k } },
-        h('span', { class: 'n', text: name(x) }),
-        n[k] ? h('span', { class: 't', 'aria-label': remarksLabel(n[k]) }, ic('bulle'), String(n[k])) : null);
-        b.addEventListener('click', () => goTitle(k));
-        return b;
-      }));
-    const footer = canWrite() ? h('div', { class: 'trv-som-footer' }, tp('te.select_to_comment'), h('kbd', { text: 'C' })) : null;
-    const scroll = left.scrollTop;
-    clear(left).append(...[som, footer].filter(Boolean));
-    left.scrollTop = scroll;
-  }
-  function lightTitle(k) {
-    if (k === null || k === undefined) return;
-    state.titreLu = k;
-    for (const el of [...left.querySelectorAll('.trv-som-title'), ...mSom.querySelectorAll('.trv-msum-b[data-t]')]) {
-      const on = el.dataset.t === String(k);
-      if (on === el.classList.contains('on')) continue;
-      el.classList.toggle('on', on);
-      if (on) el.setAttribute('aria-current', 'location'); else el.removeAttribute('aria-current');
-    }
-    const p = mSom.querySelector('.trv-msum-b[data-t].on');
-    if (p && !mSom.hidden) {
-      const g = p.offsetLeft - 12;
-      const d = p.offsetLeft + p.offsetWidth + 12 - mSom.clientWidth;
-      if (mSom.scrollLeft > g) mSom.scrollLeft = g;
-      else if (mSom.scrollLeft < d) mSom.scrollLeft = d;
-    }
-  }
-  function goTitle(k) {
-    const x = state.titres[k];
-    if (!x) return;
-    upToTargeted = Date.now() + 1200;
-    lightTitle(k);
-    x.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }
-
   const passageTargeted = (ev) => ev.target.closest && ev.target.closest('mark.trv-pas[data-p], .trv-pc[data-p]');
   wasRead.addEventListener('mouseover', (ev) => { const t = passageTargeted(ev); if (t && t.dataset.p !== 'neuve') lightPassage(t.dataset.p, true); });
   wasRead.addEventListener('mouseout', (ev) => {
@@ -1121,86 +482,12 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (ev.target.closest('.trv-read-text')) choosePassage(null);
   });
 
-  /**
-   * The person's selection, if it fits within the text of a single block that can receive a
-   * remark: {bloc, ancre, debut, fin, range}.
-   */
-  function textSelection() {
-    const s = getSelection();
-    if (!s || s.isCollapsed || !s.rangeCount || !canWrite()) return null;
-    const r = s.getRangeAt(0);
-    const c = r.commonAncestorContainer;
-    const el = c.nodeType === 1 ? c : c.parentElement;
-    const body = el && el.closest('.doc-body');
-    const bl = body && body.closest('.trv-bl[data-bloc]');
-    if (!bl || !readingZone().contains(bl)) return null;
-    const directBody = body.parentElement && body.parentElement.parentElement === bl;
-    const sectionDescBody = body.parentElement && body.parentElement.classList.contains('trv-sect-tx')
-      && body.parentElement.parentElement && body.parentElement.parentElement.parentElement === bl;
-    if (!directBody && !sectionDescBody) return null;
-    const b = block(Number(bl.dataset.bloc));
-    if (!b || b.archived || b.type === 'attachment') return null;
-    const m = textModel(body);
-    let start = null;
-    let end = null;
-    m.noeuds.forEach((n, i) => {
-      if (!r.intersectsNode(n)) return;
-      if (start === null) start = m.debuts[i] + (n === r.startContainer ? r.startOffset : 0);
-      end = m.debuts[i] + (n === r.endContainer ? r.endOffset : n.data.length);
-    });
-    if (start === null || !(end > start)) return null;
-    const anchor = anchorOf(m.texte, start, end);
-    return anchor ? { bloc: b.id, ancre: anchor, debut: start, fin: end, range: r.cloneRange() } : null;
-  }
-  function hideFlow() { flow.hidden = true; if (state.mode === 'bureau') state.selection = null; }
-  /** "Comment" above the first line of the selection. */
-  function showFlow(sel) {
-    const ls = [...sel.range.getClientRects()].filter((x) => x.width > 1);
-    if (!ls.length) { hideFlow(); return; }
-    state.selection = sel;
-    flow.hidden = false;
-    const base = wasRead.getBoundingClientRect();
-    const l = ls[0];
-    flow.style.left = `${Math.round(Math.max(8, l.left - base.left + l.width / 2 - flow.offsetWidth / 2))}px`;
-    flow.style.top = `${Math.round(l.top - base.top - flow.offsetHeight - 10)}px`;
-  }
-  function updateSelection() {
-    if (state.demonte || !reading() || state.mode !== 'bureau') return;
-    const sel = textSelection();
-    if (sel) showFlow(sel); else hideFlow();
-  }
   textCol.addEventListener('mouseup', () => setTimeout(updateSelection, 0));
   textCol.addEventListener('keyup', (ev) => { if (ev.shiftKey) updateSelection(); });
   flow.addEventListener('mousedown', (ev) => ev.preventDefault());
   flow.addEventListener('click', () => { if (state.selection) openInput(state.selection); });
   const onPress = (ev) => { if (!flow.hidden && !(ev.target.closest && ev.target.closest('.trv-flow'))) hideFlow(); };
   document.addEventListener('mousedown', onPress);
-
-  /**
-   * Opens the input on the selected passage: it is highlighted while waiting; on desktop,
-   * the input stands in the margin, facing.
-   */
-  function openInput(sel) {
-    if (!sel || !canWrite()) return;
-    hideFlow();
-    const s = getSelection();
-    if (s) s.removeAllRanges();
-    state.neuve = { bloc: sel.bloc, ancre: sel.ancre, debut: sel.debut, fin: sel.fin, texte: '', el: null };
-    state.passage = null;
-    state.reponse = null;
-    repaint();
-    const ta = state.mode === 'bureau' && state.neuve.el && state.neuve.el.querySelector('textarea');
-    if (ta) ta.focus({ preventScroll: true });
-  }
-  function closeInput() {
-    if (!state.neuve) return;
-    state.neuve = null;
-    repaint();
-  }
-  function repaint() {
-    paintPassages(readingZone());
-    if (state.mode === 'bureau') { drawMargin(); place(); }
-  }
 
   // -- phones: touching a passage or its marker opens the sheet; a selection, the "Comment"
   // bar
@@ -2294,7 +1581,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     // goes up to the top of the page and stays lit during smooth scrolling
     if (reading()) light(id);
     if (scroll && reading()) {
-      upToTargeted = Date.now() + 1200;
+      local.upToTargeted = Date.now() + 1200;
       draw();
       const el = readingZone().querySelector(`.trv-bl[data-bloc="${id}"]`);
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -2603,7 +1890,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
       window.removeEventListener('popstate', onBackGesture, true);
       stopPoll();
       stopUpload();
-      cancelAnimationFrame(tracking);
+      cancelAnimationFrame(local.tracking);
       removeEventListener('resize', resize);
       document.removeEventListener('click', onClickHelp);
       document.removeEventListener('click', onClickMenuBlock);
