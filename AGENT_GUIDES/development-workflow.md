@@ -34,6 +34,10 @@ Odea is developed trunk-based: every change travels on a short-lived branch and 
 
 If `main` moved while the PR is open, rebase or merge `main` into the branch and push again; never force-push anything but your own PR branch.
 
+## Checks Are Not Bypassed
+
+The fast `PR Title & Breaking Check` job runs `tools/no_bypass.py` against the PR base and fails when the change raises a ceiling or adds an exception-list entry (`architecture_baseline.json`, `architecture-ceilings.json`, `// typecheck-ceiling:` lines, `tools/leak-gate-allow.txt`), adds `t.Skip`, `test.skip`, `nolint`, `@ts-ignore` or `@ts-nocheck`, removes a test without removing the code it covers, modifies or deletes a released migration, or adds a Go module or GitHub Action without a `## Dependency` section in the PR description. Fix the cause. Only the maintainer may accept an exception, with the `guard-exception` label; an agent never sets, requests or removes it.
+
 ## Publication Gate
 
 Anything that leaves the machine — a push, a pull request, an issue, a comment, a release — is public and may be indexed for good.
