@@ -6,7 +6,7 @@
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { $, appendAll, clear, h } from './core.js';
+import { appendAll, clear, h } from './core.js';
 import { graph } from './network-graph.js';
 import { guestTag, humLabel, threadTag } from './network-names.js';
 import { humKey, sessKey } from './network-facts.js';

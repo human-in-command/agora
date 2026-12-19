@@ -7,7 +7,6 @@
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { $ } from './core.js';
 import { drawnHumanThreads, drawnThreadSessions } from './network-pure.js';
 import { dressThread } from './network-viz.js';
 import { linkSerie } from './network-arrival.js';

@@ -8,7 +8,6 @@
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { h } from './core.js';
 import { activeLayers } from './network-links.js';
 import { armedWakeup, longPeriod, permanentTags, sizeScale } from './network-pure.js';
 import { collectB2SharingModel, nodeVisibleUnderLayers } from './share-pure.js';
