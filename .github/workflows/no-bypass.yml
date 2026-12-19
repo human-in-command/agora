@@ -1,15 +1,18 @@
 name: No Bypass
 
-# SECURITY: this workflow runs on `pull_request_target`, so GitHub runs the copy on the BASE branch:
-# a pull request cannot rewrite it, nor the script it runs. Keep these three rules when editing it:
-#   1. Check out the base only, with `persist-credentials: false`; no secret, no cache, and
-#      read-only permissions (`contents: read`, `pull-requests: read` for the labels and the body).
+# SECURITY: this workflow runs on `pull_request`, so GitHub runs the copy in the pull request: a
+# pull request can rewrite this file, and nothing here stops it. What stops it is the review: a
+# pull request that touches `no-bypass.yml` or `tools/no_bypass*` is never merged on a green check
+# alone (the script reports both as protected files). Keep these rules when editing it:
+#   1. Check out the BASE commit (`ref: base.sha`), with `persist-credentials: false`, so the
+#      script and its lists always come from the base; no secret, no cache, and read-only
+#      permissions (`contents: read`, `pull-requests: read` for the labels and the body).
 #   2. The pull request arrives as DATA: its head is fetched as `refs/pull/<n>/head` and read with
 #      `git diff` / `git show`. It is never checked out and none of its code is executed.
 #   3. Title, body and labels go through `env:`, never `${{ }}` inside a `run:` script.
-# The script's own unit tests run in ci.yml, on `pull_request`.
+# The script's own unit tests run in ci.yml.
 on:
-  pull_request_target:
+  pull_request:
     branches: [main]
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
@@ -29,6 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
 
