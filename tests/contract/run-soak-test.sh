@@ -223,13 +223,13 @@ def scrape_metrics():
     total = 0
     req_by_class = {}
     for line in text.splitlines():
-        if line.startswith("agora_db_pool_acquired_conns "):
+        if line.startswith("odea_db_pool_acquired_conns "):
             acquired = int(float(line.split()[1]))
-        elif line.startswith("agora_db_pool_idle_conns "):
+        elif line.startswith("odea_db_pool_idle_conns "):
             idle = int(float(line.split()[1]))
-        elif line.startswith("agora_db_pool_total_conns "):
+        elif line.startswith("odea_db_pool_total_conns "):
             total = int(float(line.split()[1]))
-        elif line.startswith("agora_http_requests_total{"):
+        elif line.startswith("odea_http_requests_total{"):
             m = re.search(r'status_class="([^"]+)"\}\s+(\d+)', line)
             if m:
                 cls = m.group(1)

@@ -77,7 +77,7 @@ func NewMetrics(poolStatsFn func() DBPoolStats) *Metrics {
 	}
 }
 
-// SetBuildInfo sets the version and commit exposed via agora_build_info.
+// SetBuildInfo sets the version and commit exposed via odea_build_info.
 func (m *Metrics) SetBuildInfo(version, commit string) {
 	if m == nil {
 		return
@@ -281,14 +281,14 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		return reqKeys[i].statusClass < reqKeys[j].statusClass
 	})
 
-	b.WriteString("# HELP agora_build_info Build and runtime identity of the Odea server.\n")
-	b.WriteString("# TYPE agora_build_info gauge\n")
-	fmt.Fprintf(&b, "agora_build_info{version=%q,commit=%q,go_version=%q} 1\n", ver, commit, runtime.Version())
+	b.WriteString("# HELP odea_build_info Build and runtime identity of the Odea server.\n")
+	b.WriteString("# TYPE odea_build_info gauge\n")
+	fmt.Fprintf(&b, "odea_build_info{version=%q,commit=%q,go_version=%q} 1\n", ver, commit, runtime.Version())
 
-	b.WriteString("# HELP agora_http_requests_total Total number of HTTP requests handled.\n")
-	b.WriteString("# TYPE agora_http_requests_total counter\n")
+	b.WriteString("# HELP odea_http_requests_total Total number of HTTP requests handled.\n")
+	b.WriteString("# TYPE odea_http_requests_total counter\n")
 	for _, k := range reqKeys {
-		fmt.Fprintf(&b, "agora_http_requests_total{method=%q,route=%q,status_class=%q} %d\n",
+		fmt.Fprintf(&b, "odea_http_requests_total{method=%q,route=%q,status_class=%q} %d\n",
 			k.method, k.route, k.statusClass, m.requests[k])
 	}
 
@@ -303,20 +303,20 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		return histKeys[i].statusClass < histKeys[j].statusClass
 	})
 
-	b.WriteString("# HELP agora_http_request_duration_seconds HTTP request latency histogram.\n")
-	b.WriteString("# TYPE agora_http_request_duration_seconds histogram\n")
+	b.WriteString("# HELP odea_http_request_duration_seconds HTTP request latency histogram.\n")
+	b.WriteString("# TYPE odea_http_request_duration_seconds histogram\n")
 	for _, k := range histKeys {
 		h := m.durations[k]
 		for i, bound := range defaultDurationBuckets {
 			le := strconv.FormatFloat(bound, 'f', -1, 64)
-			fmt.Fprintf(&b, "agora_http_request_duration_seconds_bucket{route_family=%q,status_class=%q,le=%q} %d\n",
+			fmt.Fprintf(&b, "odea_http_request_duration_seconds_bucket{route_family=%q,status_class=%q,le=%q} %d\n",
 				k.routeFamily, k.statusClass, le, h.buckets[i])
 		}
-		fmt.Fprintf(&b, "agora_http_request_duration_seconds_bucket{route_family=%q,status_class=%q,le=\"+Inf\"} %d\n",
+		fmt.Fprintf(&b, "odea_http_request_duration_seconds_bucket{route_family=%q,status_class=%q,le=\"+Inf\"} %d\n",
 			k.routeFamily, k.statusClass, h.count)
-		fmt.Fprintf(&b, "agora_http_request_duration_seconds_sum{route_family=%q,status_class=%q} %.6f\n",
+		fmt.Fprintf(&b, "odea_http_request_duration_seconds_sum{route_family=%q,status_class=%q} %.6f\n",
 			k.routeFamily, k.statusClass, h.sum)
-		fmt.Fprintf(&b, "agora_http_request_duration_seconds_count{route_family=%q,status_class=%q} %d\n",
+		fmt.Fprintf(&b, "odea_http_request_duration_seconds_count{route_family=%q,status_class=%q} %d\n",
 			k.routeFamily, k.statusClass, h.count)
 	}
 
@@ -325,10 +325,10 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		jsKinds = append(jsKinds, k)
 	}
 	sort.Strings(jsKinds)
-	b.WriteString("# HELP agora_ui_js_errors_total Total number of client-side JavaScript errors reported via UI telemetry.\n")
-	b.WriteString("# TYPE agora_ui_js_errors_total counter\n")
+	b.WriteString("# HELP odea_ui_js_errors_total Total number of client-side JavaScript errors reported via UI telemetry.\n")
+	b.WriteString("# TYPE odea_ui_js_errors_total counter\n")
 	for _, k := range jsKinds {
-		fmt.Fprintf(&b, "agora_ui_js_errors_total{kind=%q} %d\n", k, m.uiJSErrors[k])
+		fmt.Fprintf(&b, "odea_ui_js_errors_total{kind=%q} %d\n", k, m.uiJSErrors[k])
 	}
 
 	incKeys := make([]incidentMetricKey, 0, len(m.connectorIncidents))
@@ -341,10 +341,10 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		}
 		return incKeys[i].severity < incKeys[j].severity
 	})
-	b.WriteString("# HELP agora_connector_incidents_total Total number of connector and hook incidents recorded.\n")
-	b.WriteString("# TYPE agora_connector_incidents_total counter\n")
+	b.WriteString("# HELP odea_connector_incidents_total Total number of connector and hook incidents recorded.\n")
+	b.WriteString("# TYPE odea_connector_incidents_total counter\n")
 	for _, k := range incKeys {
-		fmt.Fprintf(&b, "agora_connector_incidents_total{kind=%q,severity=%q} %d\n",
+		fmt.Fprintf(&b, "odea_connector_incidents_total{kind=%q,severity=%q} %d\n",
 			k.kind, k.severity, m.connectorIncidents[k])
 	}
 
@@ -353,16 +353,16 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		stuckReasons = append(stuckReasons, k)
 	}
 	sort.Strings(stuckReasons)
-	b.WriteString("# HELP agora_stuck_sessions_total Total number of stuck agent sessions detected.\n")
-	b.WriteString("# TYPE agora_stuck_sessions_total counter\n")
+	b.WriteString("# HELP odea_stuck_sessions_total Total number of stuck agent sessions detected.\n")
+	b.WriteString("# TYPE odea_stuck_sessions_total counter\n")
 	for _, k := range stuckReasons {
-		fmt.Fprintf(&b, "agora_stuck_sessions_total{reason=%q} %d\n", k, m.stuckSessions[k])
+		fmt.Fprintf(&b, "odea_stuck_sessions_total{reason=%q} %d\n", k, m.stuckSessions[k])
 	}
 	m.mu.Unlock()
 
-	b.WriteString("# HELP agora_sse_active_streams Number of currently open SSE event streams.\n")
-	b.WriteString("# TYPE agora_sse_active_streams gauge\n")
-	fmt.Fprintf(&b, "agora_sse_active_streams %d\n", m.sseActiveStreams.Load())
+	b.WriteString("# HELP odea_sse_active_streams Number of currently open SSE event streams.\n")
+	b.WriteString("# TYPE odea_sse_active_streams gauge\n")
+	fmt.Fprintf(&b, "odea_sse_active_streams %d\n", m.sseActiveStreams.Load())
 
 	var ms runtime.MemStats
 	runtime.ReadMemStats(&ms)
@@ -384,15 +384,15 @@ func (m *Metrics) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 
 	if m.poolStatsFn != nil {
 		st := m.poolStatsFn()
-		b.WriteString("# HELP agora_db_pool_acquired_conns Currently acquired PostgreSQL connections.\n")
-		b.WriteString("# TYPE agora_db_pool_acquired_conns gauge\n")
-		fmt.Fprintf(&b, "agora_db_pool_acquired_conns %d\n", st.AcquiredConns)
-		b.WriteString("# HELP agora_db_pool_idle_conns Currently idle PostgreSQL connections.\n")
-		b.WriteString("# TYPE agora_db_pool_idle_conns gauge\n")
-		fmt.Fprintf(&b, "agora_db_pool_idle_conns %d\n", st.IdleConns)
-		b.WriteString("# HELP agora_db_pool_total_conns Total PostgreSQL connections in pool.\n")
-		b.WriteString("# TYPE agora_db_pool_total_conns gauge\n")
-		fmt.Fprintf(&b, "agora_db_pool_total_conns %d\n", st.TotalConns)
+		b.WriteString("# HELP odea_db_pool_acquired_conns Currently acquired PostgreSQL connections.\n")
+		b.WriteString("# TYPE odea_db_pool_acquired_conns gauge\n")
+		fmt.Fprintf(&b, "odea_db_pool_acquired_conns %d\n", st.AcquiredConns)
+		b.WriteString("# HELP odea_db_pool_idle_conns Currently idle PostgreSQL connections.\n")
+		b.WriteString("# TYPE odea_db_pool_idle_conns gauge\n")
+		fmt.Fprintf(&b, "odea_db_pool_idle_conns %d\n", st.IdleConns)
+		b.WriteString("# HELP odea_db_pool_total_conns Total PostgreSQL connections in pool.\n")
+		b.WriteString("# TYPE odea_db_pool_total_conns gauge\n")
+		fmt.Fprintf(&b, "odea_db_pool_total_conns %d\n", st.TotalConns)
 	}
 
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
