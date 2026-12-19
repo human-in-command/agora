@@ -996,6 +996,7 @@ GET /api/v3/ui/documents $.items[].access_mode: field missing from spec
 GET /api/v3/ui/documents $.items[].all_spaces: field missing from spec
 GET /api/v3/ui/documents $.items[].attached_count: field missing from spec
 GET /api/v3/ui/documents $.items[].attached_threads: field missing from spec
+GET /api/v3/ui/documents $.items[].comment: nullable in code, not in spec
 GET /api/v3/ui/documents $.items[].context_projects: field missing from spec
 GET /api/v3/ui/documents $.items[].deck_state: field missing from spec
 GET /api/v3/ui/documents $.items[].excerpt: field missing from spec
@@ -1057,6 +1058,7 @@ GET /api/v3/ui/for-you $.decks[].access_mode: field missing from spec
 GET /api/v3/ui/for-you $.decks[].all_spaces: field missing from spec
 GET /api/v3/ui/for-you $.decks[].attached_count: field missing from spec
 GET /api/v3/ui/for-you $.decks[].attached_threads: field missing from spec
+GET /api/v3/ui/for-you $.decks[].comment: nullable in code, not in spec
 GET /api/v3/ui/for-you $.decks[].context_projects: field missing from spec
 GET /api/v3/ui/for-you $.decks[].deck_state: field missing from spec
 GET /api/v3/ui/for-you $.decks[].has_files: field missing from spec
@@ -1097,6 +1099,7 @@ GET /api/v3/ui/for-you $.documents[].access_mode: field missing from spec
 GET /api/v3/ui/for-you $.documents[].all_spaces: field missing from spec
 GET /api/v3/ui/for-you $.documents[].attached_count: field missing from spec
 GET /api/v3/ui/for-you $.documents[].attached_threads: field missing from spec
+GET /api/v3/ui/for-you $.documents[].comment: nullable in code, not in spec
 GET /api/v3/ui/for-you $.documents[].context_projects: field missing from spec
 GET /api/v3/ui/for-you $.documents[].deck_state: field missing from spec
 GET /api/v3/ui/for-you $.documents[].has_files: field missing from spec

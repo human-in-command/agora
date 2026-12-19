@@ -1306,13 +1306,13 @@ export interface DeckInboxItemJSON {
   seen_at: Untyped;
   news: DeckNewsJSON;
   state: string;
-  comment: Untyped;
+  comment: string | null;
   opened_at: Untyped;
   filed_at: Untyped;
   archived_at: Untyped;
   pinned: boolean;
   pinned_at: Untyped;
-  pinned_by: Untyped;
+  pinned_by: string | null;
   author: string;
   author_role: Untyped;
   thread_state: string;

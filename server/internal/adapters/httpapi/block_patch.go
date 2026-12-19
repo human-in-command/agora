@@ -266,15 +266,7 @@ func checkBlockEditable(row blockEditRow, body blockPatchRequest) error {
 		if row.updatedBy != "" && row.updatedOn != "" {
 			currentBy = row.updatedBy + "@" + row.updatedOn
 		}
-		return domain.Conflict(
-			apiv3.CodeStaleVersion,
-			"Block version mismatch.",
-			"Reload the block and retry with its current version.",
-		).WithDetails(map[string]any{
-			"current_version": row.version,
-			"current_by":      currentBy,
-			"current_at":      row.updatedAt.UTC().Format(time.RFC3339Nano),
-		})
+		return domain.StaleBlockVersion(row.version, currentBy, row.updatedAt)
 	}
 	return nil
 }
