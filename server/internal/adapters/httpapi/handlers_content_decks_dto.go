@@ -82,7 +82,7 @@ type deckResponse struct {
 	ReadyAt                *string                  `json:"ready_at"`
 	ReviewedAt             *string                  `json:"reviewed_at"`
 	LegacyDocumentID       *int64                   `json:"legacy_document_id"`
-	Owner                  map[string]any           `json:"owner"`
+	Owner                  actorIdentityResponse    `json:"owner"`
 	CreatedAt              string                   `json:"created_at"`
 	Archived               bool                     `json:"archived"`
 	ArchivedAt             *string                  `json:"archived_at"`

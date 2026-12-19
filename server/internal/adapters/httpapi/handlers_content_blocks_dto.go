@@ -16,7 +16,7 @@ type blockResponse struct {
 	Archived        bool                          `json:"archived"`
 	ArchivedAt      *string                       `json:"archived_at"`
 	Attachment      *blockAttachmentResponse      `json:"attachment"`
-	Author          map[string]any                `json:"author"`
+	Author          actorIdentityResponse         `json:"author"`
 	Beside          *bool                         `json:"beside"`
 	Caption         *string                       `json:"caption"`
 	Choices         []deckChoiceResponse          `json:"choices"`
@@ -29,9 +29,9 @@ type blockResponse struct {
 	HeadingOnly     bool                          `json:"heading_only"`
 	ID              int64                         `json:"id"`
 	ModifiedAt      string                        `json:"modified_at"`
-	ModifiedBy      map[string]any                `json:"modified_by"`
+	ModifiedBy      actorIdentityResponse         `json:"modified_by"`
 	OpenProposals   []int64                       `json:"open_proposals"`
-	Owner           map[string]any                `json:"owner"`
+	Owner           actorIdentityResponse         `json:"owner"`
 	Panel           *int64                        `json:"panel"`
 	Position        int                           `json:"position"`
 	PreviousContent *string                       `json:"previous_content,omitempty"`

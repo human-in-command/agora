@@ -57,17 +57,8 @@ func (rt *Router) handleCreateGateway(w http.ResponseWriter, r *http.Request) {
 
 // gatewayWithCodeJSON renders a freshly created gateway with its one-time code,
 // the entry link, the ready-to-send message, and the Markdown API guide.
-func (rt *Router) gatewayWithCodeJSON(r *http.Request, res app.CreateGatewayResult) map[string]any {
-	out := gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC())
-	baseURL := requestBaseURL(r)
-	link := baseURL + "/guest#" + res.Code
-	docLink := baseURL + "/gateway/doc"
-	out["code"] = res.Code
-	out["link"] = link
-	out["to_send"] = fmt.Sprintf("%s\nCode: %s\nAgent guide: %s", link, res.Code, docLink)
-	out["doc_link"] = docLink
-	out["doc"] = renderGatewayDocMarkdown(baseURL)
-	return out
+func (rt *Router) gatewayWithCodeJSON(r *http.Request, res app.CreateGatewayResult) gatewayResponse {
+	return gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC()).withEntryLink(res.Code, requestBaseURL(r))
 }
 
 // gatewayProposalToJSON renders a proposal. It never carries a code: none
@@ -121,7 +112,7 @@ func (rt *Router) handleApproveGatewayProposal(w http.ResponseWriter, r *http.Re
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var gwOut map[string]any
+	var gwOut gatewayResponse
 	switch res.Action {
 	case domain.GatewayProposalActionRearm:
 		gwOut = rt.gatewayWithCodeJSON(r, res)
@@ -197,20 +188,15 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 	}
 	now := rt.deps.Clock.Now().UTC()
 	baseURL := requestBaseURL(r)
-	docLink := baseURL + "/gateway/doc"
 	isOperator := actor.Kind == domain.ActorOperator || actor.CanAdmin()
 	isPersonalAgent := !isOperator && isPersonalAgentSession(actor)
 	var threadOwnerUserID *int64
 	if isPersonalAgent {
 		threadOwnerUserID = rt.lookupThreadOwnerUserID(r.Context(), threadID)
 	}
-	items := make([]map[string]any, 0, len(list))
+	items := make([]gatewayResponse, 0, len(list))
 	for _, gw := range list {
-		item := gatewayToJSON(gw, now)
-		item["code"] = nil
-		item["link"] = nil
-		item["doc"] = nil
-		item["to_send"] = nil
+		item := gatewayToJSON(gw, now).withHiddenEntryLink(baseURL)
 		canSeeSecrets := isOperator
 		if !canSeeSecrets && isPersonalAgent {
 			if gw.CreatedByUserID != nil && *gw.CreatedByUserID > 0 {
@@ -221,19 +207,12 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 		}
 		if canSeeSecrets {
 			if code, ok := rt.deps.Content.RecomputeGatewayCode(gw, now); ok {
-				link := baseURL + "/guest#" + code
-				item["code"] = code
-				item["link"] = link
-				item["to_send"] = fmt.Sprintf("%s\nCode: %s\nAgent guide: %s", link, code, docLink)
-				item["doc"] = renderGatewayDocMarkdown(baseURL)
+				item = gatewayToJSON(gw, now).withEntryLink(code, baseURL)
 			}
 		}
-		item["doc_link"] = docLink
 		items = append(items, item)
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"gateways": items,
-	})
+	WriteJSON(w, http.StatusOK, gatewayListResponse{Gateways: items})
 }
 
 func (rt *Router) handleRevokeGateway(w http.ResponseWriter, r *http.Request) {

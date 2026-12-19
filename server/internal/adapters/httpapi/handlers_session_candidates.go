@@ -21,7 +21,7 @@ type guestMessageMeta struct {
 	evtData map[string]any
 }
 
-func (rt *Router) enrichGuestViewJSON(ctx context.Context, v app.GuestView) map[string]any {
+func (rt *Router) enrichGuestViewJSON(ctx context.Context, v app.GuestView) guestViewResponse {
 	out := guestViewToJSON(v)
 	if rt.deps.Sessions == nil || len(v.Messages) == 0 {
 		return out
@@ -34,25 +34,26 @@ func (rt *Router) enrichGuestViewJSON(ctx context.Context, v app.GuestView) map[
 	if err != nil || len(rows) == 0 {
 		return out
 	}
-	metaMap := parseGuestMessageMeta(rows)
-	msgs, ok := out["messages"].([]map[string]any)
-	if !ok {
-		return out
-	}
-	for _, m := range msgs {
-		id, _ := m["id"].(int64)
-		gm, exists := metaMap[id]
+	applyGuestMessageMeta(&out, parseGuestMessageMeta(rows))
+	return out
+}
+
+// applyGuestMessageMeta overlays the stored author, kind, reply target and
+// gateway access step on each message that has a metadata row.
+func applyGuestMessageMeta(view *guestViewResponse, metaMap map[int64]guestMessageMeta) {
+	for i := range view.Messages {
+		m := &view.Messages[i]
+		gm, exists := metaMap[m.ID]
 		if !exists {
 			continue
 		}
 		if gm.author != "" {
-			m["author"] = gm.author
+			m.Author = gm.author
 		}
-		m["kind"] = gm.kind
-		m["answer_to"] = gm.replyTo
-		applyGuestGatewayAccess(m, gm.evtData)
+		m.Kind = gm.kind
+		m.AnswerTo = gm.replyTo
+		m.Access = guestGatewayAccess(gm.evtData)
 	}
-	return out
 }
 
 func parseGuestMessageMeta(rows []ports.GuestMessageMetaRow) map[int64]guestMessageMeta {
@@ -88,9 +89,11 @@ func parseGuestMessageMeta(rows []ports.GuestMessageMetaRow) map[int64]guestMess
 	return metaMap
 }
 
-func applyGuestGatewayAccess(m map[string]any, evtData map[string]any) {
+// guestGatewayAccess reads the access step off a gateway event, or returns nil
+// when the event was not raised by a gateway.
+func guestGatewayAccess(evtData map[string]any) *guestAccessResponse {
 	if evtData == nil || (evtData["par"] != "passerelle" && evtData["by"] != "gateway") {
-		return
+		return nil
 	}
 	step, _ := evtData["etape"].(string)
 	if step == "" {
@@ -107,13 +110,7 @@ func applyGuestGatewayAccess(m map[string]any, evtData map[string]any) {
 	if expiresOn == nil {
 		expiresOn = evtData["deadline"]
 	}
-	m["access"] = map[string]any{
-		"step":       step,
-		"by":         by,
-		"in":         nil,
-		"up_to":      nil,
-		"expires_on": expiresOn,
-	}
+	return &guestAccessResponse{Step: step, By: by, ExpiresOn: expiresOn}
 }
 
 type toolOutageKey struct {
