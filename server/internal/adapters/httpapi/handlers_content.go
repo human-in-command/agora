@@ -314,52 +314,6 @@ func computeInsertPosition(ctx context.Context, tx pgx.Tx, deckID int64, after *
 	return afterPos + 1, nil
 }
 
-func derefStr(p *string) string {
-	if p == nil {
-		return ""
-	}
-	return *p
-}
-
-func derefInt64(p *int64) int64 {
-	if p == nil {
-		return 0
-	}
-	return *p
-}
-
-func buildSimpleUnifiedDiff(oldText, newText string) string {
-	oldLines := strings.Split(strings.ReplaceAll(oldText, "\r\n", "\n"), "\n")
-	newLines := strings.Split(strings.ReplaceAll(newText, "\r\n", "\n"), "\n")
-	if oldText == newText {
-		return ""
-	}
-	var out strings.Builder
-	fmt.Fprintf(&out, "@@ -1,%d +1,%d @@\n", len(oldLines), len(newLines))
-	prefix := 0
-	for prefix < len(oldLines) && prefix < len(newLines) && oldLines[prefix] == newLines[prefix] {
-		prefix++
-	}
-	suffix := 0
-	for suffix < len(oldLines)-prefix && suffix < len(newLines)-prefix &&
-		oldLines[len(oldLines)-1-suffix] == newLines[len(newLines)-1-suffix] {
-		suffix++
-	}
-	for i := 0; i < prefix; i++ {
-		out.WriteString(" " + oldLines[i] + "\n")
-	}
-	for i := prefix; i < len(oldLines)-suffix; i++ {
-		out.WriteString("-" + oldLines[i] + "\n")
-	}
-	for i := prefix; i < len(newLines)-suffix; i++ {
-		out.WriteString("+" + newLines[i] + "\n")
-	}
-	for i := len(oldLines) - suffix; i < len(oldLines); i++ {
-		out.WriteString(" " + oldLines[i] + "\n")
-	}
-	return out.String()
-}
-
 func (rt *Router) handleDepositDeckFile(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
 	if rt.deps.DB == nil {
