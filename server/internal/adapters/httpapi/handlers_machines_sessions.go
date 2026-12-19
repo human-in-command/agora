@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"odea/server/internal/domain"
 	"odea/server/internal/ports"
 	"odea/shared/apiv3"
 )
@@ -142,8 +143,8 @@ func buildMachineCapabilitiesJSON(machDecl map[string]json.RawMessage) any {
 		"odea/host.fs.browse": {
 			State:  "no",
 			Kind:   string(apiv3.CapabilityUnavailable),
-			Reason: json.RawMessage(`"no connector on this host"`),
-			Level:  "machine",
+			Reason: json.RawMessage("null"), ReasonCode: ptrOf(string(domain.NoticeNoConnectorHost)),
+			Level: "machine",
 		},
 	}
 	if machDecl == nil {

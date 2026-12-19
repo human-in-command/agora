@@ -480,8 +480,9 @@ func TestWave3Lot3C_EffectiveCapabilitiesAll4ScopesAndIDETurn(t *testing.T) {
 			Sessions []struct {
 				SessionID    int64 `json:"session_id"`
 				Capabilities map[string]struct {
-					State  string  `json:"state"`
-					Reason *string `json:"reason"`
+					State      string  `json:"state"`
+					Reason     *string `json:"reason"`
+					ReasonCode *string `json:"reason_code"`
 				} `json:"capabilities"`
 			} `json:"sessions"`
 		} `json:"machines"`
@@ -508,13 +509,11 @@ func TestWave3Lot3C_EffectiveCapabilitiesAll4ScopesAndIDETurn(t *testing.T) {
 					t.Errorf("machines capability %s = %q, want %q", key, got, want)
 				}
 			}
-			for key, want := range map[string]string{
-				"odea/session.wake.push":  "receives on the next IDE turn",
-				"odea/session.effort.set": "not declared",
-			} {
-				if got := s.Capabilities[key].Reason; got == nil || *got != want {
-					t.Errorf("machines capability %s reason = %v, want %q", key, got, want)
-				}
+			if got := s.Capabilities["odea/session.wake.push"].Reason; got == nil || *got != "receives on the next IDE turn" {
+				t.Errorf("machines capability wake.push reason = %v, want the connector's text", got)
+			}
+			if c := s.Capabilities["odea/session.effort.set"]; c.Reason != nil || c.ReasonCode == nil || *c.ReasonCode != "not_declared" {
+				t.Errorf("machines capability effort.set = %+v, want reason_code not_declared and no sentence", c)
 			}
 		}
 	}
@@ -530,16 +529,17 @@ func TestWave3Lot3C_EffectiveCapabilitiesAll4ScopesAndIDETurn(t *testing.T) {
 	mustStatus(t, resp2, raw2, http.StatusOK)
 	var out2 struct {
 		Capabilities map[string]struct {
-			State  string  `json:"state"`
-			Reason *string `json:"reason"`
+			State      string  `json:"state"`
+			Reason     *string `json:"reason"`
+			ReasonCode *string `json:"reason_code"`
 		} `json:"capabilities"`
 	}
 	if err := json.Unmarshal(raw2, &out2); err != nil {
 		t.Fatalf("decode ended capabilities: %v", err)
 	}
 	for k, v := range out2.Capabilities {
-		if v.State != "no" || v.Reason == nil || *v.Reason != "session has ended" {
-			t.Fatalf("ended session capability %s = %+v, want state=no reason='session has ended'", k, v)
+		if v.State != "no" || v.Reason != nil || v.ReasonCode == nil || *v.ReasonCode != "session_ended" {
+			t.Fatalf("ended session capability %s = %+v, want state=no reason_code='session_ended' and no sentence", k, v)
 		}
 	}
 }

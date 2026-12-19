@@ -25,17 +25,18 @@ func formerDefaultSessionCapabilitiesMap() map[string]any {
 			lvl = "tool_account"
 		}
 		out[k] = map[string]any{
-			"state":  "no",
-			"kind":   string(apiv3.CapabilityUnavailable),
-			"reason": "not declared: no active connector",
-			"level":  lvl,
+			"state":       "no",
+			"kind":        string(apiv3.CapabilityUnavailable),
+			"reason":      nil,
+			"reason_code": "no_active_connector",
+			"level":       lvl,
 		}
 	}
 	return out
 }
 
 func formerPresentCapabilityEntry(key string, rawVal any) map[string]any {
-	entry := map[string]any{"state": "yes", "kind": "yes", "reason": nil, "level": capabilityLevel(key)}
+	entry := map[string]any{"state": "yes", "kind": "yes", "reason": nil, "reason_code": nil, "level": capabilityLevel(key)}
 	vm, ok := rawVal.(map[string]any)
 	if !ok {
 		return entry
@@ -82,7 +83,7 @@ func TestPresentCapabilityEntryWire(t *testing.T) {
 func TestAbsentCapabilityEntryWire(t *testing.T) {
 	t.Parallel()
 	for _, reason := range []string{"", "session has ended", `a <b> & "c"`} {
-		former := map[string]any{"state": "no", "kind": "unavailable", "reason": reason, "level": "session"}
+		former := map[string]any{"state": "no", "kind": "unavailable", "reason": reason, "reason_code": nil, "level": "session"}
 		assertSameJSONValue(t, "absent "+reason, former, absentCapabilityEntry("unavailable", reason, "session"))
 	}
 }

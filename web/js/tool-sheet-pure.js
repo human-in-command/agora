@@ -45,8 +45,8 @@
  * @property {string|null} name
  * @property {string} answer
  * @property {string[]} except
- * @property {Array.<{machine: string, reason: string|null}>} unavailable
- * @property {Array.<{machine: string, reason: string|null}>} notApplicable
+ * @property {Array.<{machine: string, reason: string|null, code: string|null}>} unavailable
+ * @property {Array.<{machine: string, reason: string|null, code: string|null}>} notApplicable
  */
 
 import { sessionTool } from './machines-board-pure.js';
@@ -127,36 +127,38 @@ const LEGACY_NOT_A_REFUSAL = /^(not declared|session has ended|no account attach
 const STATUS_RANK = { yes: 4, unsupported: 3, unavailable: 2, not_applicable: 1, unseen: 0 };
 
 /**
- * Classifies one capability declaration into `{ status, reason }`.
+ * Classifies one capability declaration into `{ status, reason, code }`: `reason` is the free
+ * text of the connector, `code` the notice code the server sends when it decided.
  * Prefers structured `kind` (`yes`, `unsupported`, `unavailable`, `not_applicable`);
  * falls back cleanly to legacy `state`/`reason` only when `kind` is absent.
  */
 /**
  * @param {CapabilityDeclaration|null|undefined} entry
- * @returns {{status: string, reason: string|null}}
+ * @returns {{status: string, reason: string|null, code: string|null}}
  */
 export function classifyCapability(entry) {
-  if (!entry || typeof entry !== 'object') return { status: 'unseen', reason: null };
+  if (!entry || typeof entry !== 'object') return { status: 'unseen', reason: null, code: null };
   const reason = entry.reason ? String(entry.reason) : null;
-  if (entry.kind === 'yes') return { status: 'yes', reason: null };
-  if (entry.kind === 'unsupported') return { status: 'unsupported', reason };
-  if (entry.kind === 'unavailable') return { status: 'unavailable', reason };
-  if (entry.kind === 'not_applicable') return { status: 'not_applicable', reason };
-  if (entry.state === 'yes') return { status: 'yes', reason: null };
+  const code = entry.reason_code ? String(entry.reason_code) : null;
+  if (entry.kind === 'yes') return { status: 'yes', reason: null, code: null };
+  if (entry.kind === 'unsupported') return { status: 'unsupported', reason, code };
+  if (entry.kind === 'unavailable') return { status: 'unavailable', reason, code };
+  if (entry.kind === 'not_applicable') return { status: 'not_applicable', reason, code };
+  if (entry.state === 'yes') return { status: 'yes', reason: null, code: null };
   if (entry.state === 'no') {
     return LEGACY_NOT_A_REFUSAL.test(reason || '')
-      ? { status: 'unseen', reason: null }
-      : { status: 'unsupported', reason };
+      ? { status: 'unseen', reason: null, code: null }
+      : { status: 'unsupported', reason, code };
   }
-  return { status: 'unseen', reason: null };
+  return { status: 'unseen', reason: null, code: null };
 }
 
 function strongestResult(results) {
-  let best = { status: 'unseen', reason: null };
+  let best = { status: 'unseen', reason: null, code: null };
   for (const r of results) {
     const rank = STATUS_RANK[r.status] || 0;
     const bestRank = STATUS_RANK[best.status] || 0;
-    if (rank > bestRank || (rank === bestRank && !best.reason && r.reason)) best = r;
+    if (rank > bestRank || (rank === bestRank && !best.reason && !best.code && (r.reason || r.code))) best = r;
   }
   return best;
 }
@@ -203,8 +205,8 @@ export function abilities(machines) {
  * `{id, subject, name, answer, except, unavailable, notApplicable}` per ability, in order.
  * - `answer`: `'yes' | 'unsupported' | 'unavailable' | 'not_applicable' | 'unseen'`
  * - `except`: machines disagreeing between `yes` and `unsupported`
- * - `unavailable`: `Array<{ machine, reason }>` for local/transient preconditions
- * - `notApplicable`: `Array<{ machine, reason }>` when execution mode makes the ability N/A
+ * - `unavailable`: `Array<{ machine, reason, code }>` for local/transient preconditions
+ * - `notApplicable`: `Array<{ machine, reason, code }>` when execution mode makes the ability N/A
  */
 /**
  * @param {string} tool
@@ -224,12 +226,12 @@ export function knowHow(tool, machines, list = abilities(machines)) {
   return list.map(({ id, subject, caps, name }) => {
     const byMachine = heard.map((x) => {
       const res = strongestResult(x.voices.flatMap((v) => caps.map((c) => classifyCapability(v[c]))));
-      return { machine: x.machine, status: res.status, reason: res.reason };
+      return { machine: x.machine, status: res.status, reason: res.reason, code: res.code };
     });
     const yesM = byMachine.filter((x) => x.status === 'yes');
     const unsupM = byMachine.filter((x) => x.status === 'unsupported');
-    const unavailM = byMachine.filter((x) => x.status === 'unavailable').map((x) => ({ machine: x.machine, reason: x.reason }));
-    const naM = byMachine.filter((x) => x.status === 'not_applicable').map((x) => ({ machine: x.machine, reason: x.reason }));
+    const unavailM = byMachine.filter((x) => x.status === 'unavailable').map((x) => ({ machine: x.machine, reason: x.reason, code: x.code }));
+    const naM = byMachine.filter((x) => x.status === 'not_applicable').map((x) => ({ machine: x.machine, reason: x.reason, code: x.code }));
 
     if (yesM.length || unsupM.length) {
       const answer = yesM.length * 2 >= (yesM.length + unsupM.length) ? 'yes' : 'unsupported';

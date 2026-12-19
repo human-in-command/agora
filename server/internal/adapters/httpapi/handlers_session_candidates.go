@@ -193,16 +193,16 @@ func (rt *Router) buildCandidateSessionItems(ctx context.Context, ownerUserID, t
 		if row.Role != "" {
 			addr = handle + " « " + row.Role + " »"
 		}
-		var warning *string
+		var warningCode *string
 		if row.Deliverer == nil || strings.TrimSpace(*row.Deliverer) == "" || row.HeartbeatAt == nil || now.Sub(*row.HeartbeatAt) > 90*time.Second {
-			warning = ptrOf("Session has no active push deliverer.")
+			warningCode = ptrOf(string(domain.NoticeNoPushDeliverer))
 		}
 		sessionIDs = append(sessionIDs, row.ID)
 		sessionsOut = append(sessionsOut, candidateSessionItem{
 			Address: addr, AgentType: row.AgentType, DisplayName: dName, Handle: handle,
 			Machine: row.MachineName, Model: row.Model, Name: row.AgentName, Ref: handle + "#" + row.Code,
 			Repo: row.Repo, SessionCode: row.Code, SessionID: row.ID, SessionRole: nullableStrPtr(row.Role),
-			Warning: warning,
+			WarningCode: warningCode,
 		})
 	}
 	if len(sessionIDs) > 0 {
@@ -236,14 +236,14 @@ func (rt *Router) buildCandidateAgentItems(ctx context.Context, ownerUserID, thr
 	agentsOut := make([]candidateAgentItem, 0, len(rows))
 	for _, row := range rows {
 		handle := row.AgentName + "@" + row.MachineName
-		var unavailable *string
+		var unavailableCode *string
 		if !app.CanSpawnToolOnMachine(row.AgentType, spawnableByMachine[row.MachineID]) {
-			unavailable = ptrOf("No open session and cannot be spawned on this host.")
+			unavailableCode = ptrOf(string(domain.NoticeNoOpenOrSpawn))
 		}
 		agentsOut = append(agentsOut, candidateAgentItem{
 			Address: handle, AgentType: row.AgentType, Handle: handle,
 			LastSeenAt: row.LastSeenAt.UTC().Format(time.RFC3339Nano), Machine: row.MachineName,
-			Name: row.AgentName, Ref: handle, Repo: row.Repo, Unavailable: unavailable,
+			Name: row.AgentName, Ref: handle, Repo: row.Repo, UnavailableCode: unavailableCode,
 		})
 	}
 	if len(agentsOut) > 0 {

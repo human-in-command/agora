@@ -10,7 +10,7 @@
  * shared context object.
  */
 
-import { localizeServerText, tp } from './i18n-pure.js';
+import { noticeText, tp } from './i18n-pure.js';
 import { api, clear, h, hasRepo, HUMAN_TYPE, doSessionName, toolName } from './core.js';
 import { formatAgentAddress } from './agent-address-pure.js';
 import { working } from './activity.js';
@@ -61,7 +61,7 @@ export function createCatalog(ctx) {
         c, ref: c.ref, titre: doSessionName(c), sous: underOf(c),
         depot: hasRepo(c.repo) ? c.repo : null, outil: toolName(c.agent_type),
         machine: c.machine, humain: false, session_id: c.session_id,
-        indisponible: null, avertissement: localizeServerText(c.warning),
+        indisponible: null, avertissement: noticeText(c.warning_code),
       });
     }
     for (const c of (scoped && scoped.agents) || []) {
@@ -70,7 +70,7 @@ export function createCatalog(ctx) {
         sous: underOf(c), depot: hasRepo(c.repo) ? c.repo : null,
         outil: isHumanType(c.agent_type) ? null : toolName(c.agent_type),
         machine: c.machine, humain: isHumanType(c.agent_type), session_id: null,
-        indisponible: localizeServerText(c.unavailable) || null, avertissement: localizeServerText(c.warning),
+        indisponible: noticeText(c.unavailable_code) || null, avertissement: noticeText(c.warning_code),
       });
     }
     for (const o of (scoped && scoped.equipe) || []) {

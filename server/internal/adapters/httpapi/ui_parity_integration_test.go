@@ -767,8 +767,8 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 				if pObj["presence"] != "busy" || pObj["presence_note"] != "running tests" {
 					t.Fatalf("expected live presence in thread participant, got %v", pObj)
 				}
-				if pObj["warning"] != nil {
-					t.Fatalf("expected nil warning for active connector session, got %v", pObj["warning"])
+				if pObj["warning_code"] != nil {
+					t.Fatalf("expected nil warning for active connector session, got %v", pObj["warning_code"])
 				}
 				if pObj["model"] != "codex-5" || pObj["effort"] != "high" {
 					t.Fatalf("expected model/effort on participant, got %v", pObj)
@@ -795,7 +795,7 @@ func TestUIParityIntegrationPG17(t *testing.T) {
 			sObj := sRaw.(map[string]any)
 			if int64(sObj["session_id"].(float64)) == liveSessID {
 				foundOvSess = true
-				if sObj["state"] != "busy" || sObj["warning"] != nil || sObj["presence"] != "busy" {
+				if sObj["state"] != "busy" || sObj["warning_code"] != nil || sObj["presence"] != "busy" {
 					t.Fatalf("unexpected overview session payload: %v", sObj)
 				}
 			}

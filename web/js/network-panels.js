@@ -7,7 +7,7 @@
  * `network-scene.js` or `network-monitor.js`.
  */
 
-import { localizeServerText, tn, tp } from './i18n-pure.js';
+import { noticeText, tn, tp } from './i18n-pure.js';
 import {
   $, sessionAddress, ageS, ago, agoView, all, appendAll, modelBadge, clear, errorBox,
   ORDER_STATE, SESSION_STATE, sessionState, h, lifeAgeS, now, navigate, identText,
@@ -248,7 +248,7 @@ export function renderOvSessions(w, ctx) {
              (blockedText(s) ? `\n${blockedText(s)}` : '') +
              (textPresence(s) ? `\n${textPresence(s)}` : '') +
              (s.metrics ? `\n${measuresText(s.metrics)}` : '') +
-             (s.warning ? `\n${localizeServerText(s.warning)}` : '') +
+             (s.warning_code ? `\n${noticeText(s.warning_code)}` : '') +
              (s.handed_off ? `\n${ctx.relayedText(s)}` : '') +
              `\n${tp('net.msgs_on_period', { msgs: tn('net.n_msgs', s.messages), periode: ctx.periodLabel() })} · ${nf}` +
              (s.recent ? `\n${ctx.recentsText(s.recent)}` : ''),
