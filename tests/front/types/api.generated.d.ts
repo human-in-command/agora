@@ -6074,6 +6074,12 @@ export interface UiCloseActionSeenResponse {
   seen: boolean;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.uiDeckThreadResponse */
+export interface UiDeckThreadResponse {
+  deck_id: number;
+  thread_id: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.uiDetachToolAccountResponse */
 export interface UiDetachToolAccountResponse {
   ok: boolean;
@@ -6211,6 +6217,12 @@ export interface UiMeUser {
   platform_admin: boolean;
   state: string;
   created_at: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiMessageThreadResponse */
+export interface UiMessageThreadResponse {
+  message_id: number;
+  thread_id: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiNetworkLink */
@@ -7616,7 +7628,7 @@ export interface Routes {
   'GET /api/v3/ui/availabilities': AvailabilitiesListJSON;
   'GET /api/v3/ui/availabilities/{availability_id}/activity': UiAvailabilityActivityJSON;
   'GET /api/v3/ui/candidates': CandidatesResponse;
-  'GET /api/v3/ui/decks/{deck_id}/thread': Record<string, Untyped> | null;
+  'GET /api/v3/ui/decks/{deck_id}/thread': UiDeckThreadResponse;
   'GET /api/v3/ui/documents': DeckInboxPageJSON;
   'GET /api/v3/ui/documents/{document_id}': Record<string, Untyped> | null;
   'GET /api/v3/ui/for-you': ForYouPayloadJSON;
@@ -7630,7 +7642,7 @@ export interface Routes {
   'GET /api/v3/ui/machines/choices': Record<string, Untyped> | null;
   'GET /api/v3/ui/me': UiMeResponse;
   'GET /api/v3/ui/me/display': Record<string, Untyped> | null;
-  'GET /api/v3/ui/messages/{message_id}/thread': Record<string, Untyped> | null;
+  'GET /api/v3/ui/messages/{message_id}/thread': UiMessageThreadResponse;
   'GET /api/v3/ui/model-selection': ModelSelectionViewJSON;
   'GET /api/v3/ui/model-selection/panel': LevelsPanelJSON;
   'GET /api/v3/ui/network': UiNetworkResponse;

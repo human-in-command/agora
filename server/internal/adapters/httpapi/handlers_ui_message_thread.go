@@ -11,6 +11,18 @@ import (
 	"odea/shared/apiv3"
 )
 
+// uiMessageThreadResponse is the thread that owns a message.
+type uiMessageThreadResponse struct {
+	MessageID int64 `json:"message_id"`
+	ThreadID  int64 `json:"thread_id"`
+}
+
+// uiDeckThreadResponse is the visible thread chosen for a unified document.
+type uiDeckThreadResponse struct {
+	DeckID   int64 `json:"deck_id"`
+	ThreadID int64 `json:"thread_id"`
+}
+
 // handleUIMessageThread resolves a message number to its thread, for the clickable
 // references of the web UI (`msg 5913`, `[[card:5913]]`). A message in a thread the caller
 // cannot see answers exactly like a message that does not exist: no existence leak.
@@ -26,8 +38,8 @@ func (rt *Router) handleUIMessageThread(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	notFound := domain.NotFound(apiv3.CodeNotFound, "Message not found.", "Verify the message ID.")
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, notFound)
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	var threadID int64
@@ -46,7 +58,7 @@ func (rt *Router) handleUIMessageThread(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve message %d thread: %w", messageID, err))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"message_id": messageID, "thread_id": threadID})
+	WriteJSON(w, http.StatusOK, uiMessageThreadResponse{MessageID: messageID, ThreadID: threadID})
 }
 
 // deckThreadCandidateOrderSQL orders candidate deck_threads rows by:
@@ -81,8 +93,8 @@ func (rt *Router) handleUIDeckThread(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	notFound := domain.NotFound(apiv3.CodeNotFound, "Document not found.", "Verify the document ID.")
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, notFound)
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
 	var threadID int64
@@ -103,5 +115,5 @@ func (rt *Router) handleUIDeckThread(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("resolve deck %d thread: %w", deckID, err))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"deck_id": deckID, "thread_id": threadID})
+	WriteJSON(w, http.StatusOK, uiDeckThreadResponse{DeckID: deckID, ThreadID: threadID})
 }

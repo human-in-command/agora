@@ -237,49 +237,51 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
 	thresholdMin := clampSilentThreshold(queryInt(r, "threshold_min", 30))
 	now := rt.deps.Clock.Now().UTC()
 	threadsOut := make([]silentThreadJSON, 0)
 	totalSessions := 0
 
-	if rt.deps.DB != nil {
-		candidates, err := rt.loadSilentCandidates(r.Context(), actor.UserID, now, thresholdMin)
-		if err != nil {
-			WriteError(w, r, rt.deps.Logger, err)
-			return
+	candidates, err := rt.loadSilentCandidates(r.Context(), actor.UserID, now, thresholdMin)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	sessionIDSet := make(map[int64]struct{})
+	for _, c := range candidates {
+		sessionIDSet[c.sessionID] = struct{}{}
+	}
+	sessIDs := make([]int64, 0, len(sessionIDSet))
+	for sid := range sessionIDSet {
+		sessIDs = append(sessIDs, sid)
+	}
+	presMap := make(map[int64]ports.SessionPresence)
+	if rt.deps.Ephemeral != nil && len(sessIDs) > 0 {
+		if loaded, pErr := rt.deps.Ephemeral.GetPresences(r.Context(), sessIDs); pErr == nil && loaded != nil {
+			presMap = loaded
 		}
-		sessionIDSet := make(map[int64]struct{})
-		for _, c := range candidates {
-			sessionIDSet[c.sessionID] = struct{}{}
-		}
-		sessIDs := make([]int64, 0, len(sessionIDSet))
-		for sid := range sessionIDSet {
-			sessIDs = append(sessIDs, sid)
-		}
-		presMap := make(map[int64]ports.SessionPresence)
-		if rt.deps.Ephemeral != nil && len(sessIDs) > 0 {
-			if loaded, pErr := rt.deps.Ephemeral.GetPresences(r.Context(), sessIDs); pErr == nil && loaded != nil {
-				presMap = loaded
-			}
-		}
-		sessSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, sessIDs)
-		groups := groupSilentByThread(candidates)
-		groupThreadIDs := make([]int64, 0, len(groups))
-		for _, g := range groups {
-			groupThreadIDs = append(groupThreadIDs, g.threadID)
-		}
-		threadContexts := rt.loadThreadContexts(r.Context(), actor.UserID, groupThreadIDs)
+	}
+	sessSpaces := rt.loadSessionSpaces(r.Context(), actor.UserID, sessIDs)
+	groups := groupSilentByThread(candidates)
+	groupThreadIDs := make([]int64, 0, len(groups))
+	for _, g := range groups {
+		groupThreadIDs = append(groupThreadIDs, g.threadID)
+	}
+	threadContexts := rt.loadThreadContexts(r.Context(), actor.UserID, groupThreadIDs)
 
-		for _, g := range groups {
-			sessItems := make([]silentSessionJSON, 0, len(g.sessions))
-			for _, c := range g.sessions {
-				sessItems = append(sessItems, silentSessionItem(c, presMap, sessSpaces))
-				totalSessions++
-			}
-			thread := silentThreadJSON{Sessions: sessItems, Subject: g.subject, ThreadID: g.threadID}
-			thread.setSpaces(threadContexts[g.threadID].spaces)
-			threadsOut = append(threadsOut, thread)
+	for _, g := range groups {
+		sessItems := make([]silentSessionJSON, 0, len(g.sessions))
+		for _, c := range g.sessions {
+			sessItems = append(sessItems, silentSessionItem(c, presMap, sessSpaces))
+			totalSessions++
 		}
+		thread := silentThreadJSON{Sessions: sessItems, Subject: g.subject, ThreadID: g.threadID}
+		thread.setSpaces(threadContexts[g.threadID].spaces)
+		threadsOut = append(threadsOut, thread)
 	}
 
 	// The work/personal context filter: the other context's threads and sessions leave.
