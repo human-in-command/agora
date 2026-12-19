@@ -1,4 +1,3 @@
-// typecheck-ceiling: 4
 /*
  * Odea v2 — the user's interface, core.js:
  * Shared core hub: re-exports DOM/time helpers (`core-dom.js`) and labels/identity helpers
@@ -190,7 +189,7 @@ export async function sendFile(path, file) {
     if (res.status === 401) cutoff();
     throw new ApiError(res.status, data);
   }
-  signal(actionScope('POST', path));
+  signal(actionScope('POST', path, undefined));
   return data;
 }
 
@@ -247,7 +246,7 @@ export function afterAction(key, reread) {
   window.addEventListener('odea:change', (ev) => {
     if (appEl.hidden) return;
     const ctx = { vue: current, filOuvert: threadId, docFil: docRef ? docRef.fil : null };
-    if (affectedViews(ev.detail, ctx).has(key)) reread(ev.detail);
+    if (affectedViews(/** @type {CustomEvent} */ (ev).detail, ctx).has(key)) reread(/** @type {CustomEvent} */ (ev).detail);
   });
 }
 
