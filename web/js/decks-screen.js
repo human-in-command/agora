@@ -100,26 +100,25 @@
  * bottom bar. A single-block document has its text titles as contents.
  */
 
-import { api, clear, errorBox, h, when } from './core.js';
+import { clear, h } from './core.js';
 import { registerPoll } from './poll.js';
-import { authorName, renderText } from './messages.js';
-import { icon } from './attachments.js';
 import { ACCEPT, readableSize, SIZE_MAX } from './attachments-pure.js';
-import { whatsNewLabel, archivedDocumentMessage } from './documents-pure.js';
-import { recordVisitDocument } from './documents.js';
-import { lengthWarning } from './composer.js';
-import { ACK_MS, remarkPath, blockChoices, asksDecision, conflict, sendClears, followDraft, isHeader, focusAfterDecision, mergeConflict, remarksLabel, choiceShortcut, fileable, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, visitOnOpen, clickStatus, nextAfter, keyStroke, neighbor } from './decks-pure.js';
+import { blockChoices, isHeader, fileable } from './decks-pure.js';
 import { tp } from './i18n-pure.js';
 import { proposable } from './decks-pure.js';
-import { keepBoardColumns, gridNeighbor, keptView } from './decks-pure.js';
-import { quoteTooLong, messagesLabel, tooLongLabel, squeeze, readOnlyCause, readOnlyReason, remarkBody } from './decks-pure.js';
+import { keptView } from './decks-pure.js';
+import { readOnlyCause, readOnlyReason } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
-import { REREAD_MS, BUREAU_WIDTH, IDENTITY_HUMAN, abbreviate, ic, localStorage, pageDrafts, shortName } from './decks-screen-shared.js';
+import { REREAD_MS, BUREAU_WIDTH, abbreviate, ic, localStorage, pageDrafts, shortName } from './decks-screen-shared.js';
 import { createUploadTray } from './decks-screen-upload.js';
 import { createDeckDialogs } from './decks-screen-dialogs.js';
 import { createCardPassages } from './decks-screen-card-passages.js';
 import { createDeckGrid } from './decks-screen-grid.js';
 import { createDeckMobile } from './decks-screen-mobile.js';
+import { createDeckTop } from './decks-screen-top.js';
+import { createDeckKeys } from './decks-screen-keys.js';
+import { createDeckDecide } from './decks-screen-decide.js';
+import { createDeckRemarks } from './decks-screen-remarks.js';
 import { createDeckCard } from './decks-screen-card.js';
 import { createDeckCardHead } from './decks-screen-card-head.js';
 import { createDeckBlockModal } from './decks-screen-block-modal.js';
@@ -193,114 +192,10 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const decidable = (b) => !!b && !isHeader(b) && blockChoices(b).length > 0;
   const brs = pageDrafts();
 
-  // -- the top
-  const backB = h('button', { class: 'docv-b trv-retour', type: 'button', 'aria-label': tp('te.back_list'),
-    title: tp('te.back_list_esc') }, ic('retour'));
-  backB.addEventListener('click', () => quit());
-  const onTitle = h('small', { class: 'trv-overtitle' });
-  const title = h('h2', { class: 'trv-title' });
-  const segG = h('div', { class: 'trv-seg-g', role: 'group', 'aria-label': tp('te.show_blocks_aria') });
-  const seg = h('div', { class: 'trv-seg' }, h('span', { class: 'trv-seg-l', 'aria-hidden': 'true', text: tp('te.show') }), segG);
-  const bMenu = h('button', { class: 'docv-b trv-menu-b', type: 'button', 'aria-label': tp('de.more_options'), 'aria-expanded': 'false',
-    title: tp('de.more_options') }, ic('points'));
-  const menu = h('div', { class: 'trv-menu', hidden: true });
-  bMenu.addEventListener('click', () => { state.menu = !state.menu; drawMenu(); });
-  const helpB = h('button', { class: 'docv-b trv-help-b', type: 'button', 'aria-label': tp('te.shortcuts_aria'),
-    'aria-expanded': 'false', title: tp('te.shortcuts'), text: '?' });
-  const help = h('div', { class: 'trv-help', hidden: true, role: 'dialog', 'aria-label': tp('te.shortcuts') });
-  // decision shortcuts follow the document choices
-  const SHORTCUTS = {
-    trancher: (ch, g) => [...ch.map((c, i) => [choiceShortcut(c, i, ch), c.libelle.toLowerCase()]),
-      ...(g ? [['← → ↑ ↓', tp('te.sc_move')], ['⏎', tp('te.sc_open_list')]] : [[tp('te.key_space'), tp('te.sc_later')], ['J K', tp('te.sc_next_prev')]]),
-      ['C', tp('te.sc_remark')], ['G', g ? tp('te.sc_list') : tp('te.sc_grid')]],
-    lire: () => [['J K', tp('te.sc_next_prev')], ['C', tp('te.sc_remark')]],
-  };
-  function closeHelp() {
-    state.aide = false;
-    help.hidden = true;
-    helpB.setAttribute('aria-expanded', 'false');
-  }
-  helpB.addEventListener('click', (ev) => {
-    ev.stopPropagation();
-    state.aide = !state.aide;
-    help.hidden = !state.aide;
-    helpB.setAttribute('aria-expanded', String(state.aide));
-  });
-  const onClickHelp = (ev) => {
-    if (!state.aide) return;
-    if (ev.target && ev.target.closest && ev.target.closest('.trv-help, .trv-help-b')) return;
-    closeHelp();
-  };
-  document.addEventListener('click', onClickHelp);
-  // the ⋯ menu of a block closes on click elsewhere
-  const onClickMenuBlock = (ev) => {
-    if (state.menuBloc === null) return;
-    if (ev.target && ev.target.closest && ev.target.closest('.trv-menu3-frame')) return;
-    state.menuBloc = null;
-    draw();
-  };
-  document.addEventListener('click', onClickMenuBlock);
-  const onClickReviewMore = (ev) => {
-    if (!local.reviewMore) return;
-    if (ev.target && ev.target.closest && ev.target.closest('.trv-review-bar')) return;
-    setReviewMore(false);
-  };
-  document.addEventListener('click', onClickReviewMore);
-  const corner = h('div', { class: 'trv-menu-corner' }, helpB, bMenu, menu, help);
-  // the action expected of the human returns to the top bar, next to the menu: "✓ File" and
-  // "Next ›" for a document for them, "I've decided — tell the author" and "File without
-  // answering" for a deck to decide (the first large when everything is decided, discreet
-  // while some remain), "It's for me" for a note. "I'm done" disappears (drawActions).
-  const docActions = h('div', { class: 'trv-gdoc', role: 'group', 'aria-label': tp('te.actions_aria') });
-  // unified toggle Page mode / Board mode (1, 2, 3 col.) / Grid + Diff button
-  const viewB = (view, icon, label, keyKey = null) => {
-    const b = h('button', { class: 'trv-toggle-b', type: 'button', dataset: { vue: view }, title: keyKey ? `${label} (${keyKey})` : label, 'aria-label': label },
-      icon ? ic(icon) : null, h('span', { class: 'trv-toggle-l', text: label }), keyKey ? h('kbd', { text: keyKey }) : null);
-    b.addEventListener('click', () => setView(view, true));
-    return b;
-  };
-  const doToggle = (cssClass) => h('div', { class: `trv-toggle ${cssClass}`, role: 'group', 'aria-label': tp('te.mode_aria'), hidden: true },
-    viewB('page', 'doc', tp('te.mode_page')),
-    // the icon is a TRACES key ('liste', 'grille'), never a translated label: the French
-    // words coincide, the English ones do not exist as icons.
-    viewB('planche', 'liste', tp('te.mode_board')),
-    viewB(tp('te.sc_grid'), 'grille', tp('te.mode_grid'), 'G'));
-  const toggle = doToggle('barre');
-  const mToggle = doToggle('mobile');
-  const colsBar = h('div', { class: 'trv-toggle trv-cols-bar', role: 'group', 'aria-label': tp('te.cols_aria'), hidden: true },
-    ...[1, 2, 3].map((n) => {
-      const b = h('button', { class: 'trv-toggle-b trv-col-b', type: 'button', dataset: { cols: String(n) },
-        title: n === 1 ? tp('te.cols_1_tip') : tp('te.cols_n_tip', { n }) }, h('span', { text: `${n} col.` }));
-      b.addEventListener('click', () => {
-        state.colsPlanche = n;
-        keepBoardColumns(localStorage(), n);
-        draw(true);
-      });
-      return b;
-    }));
-  const sizeBar = h('div', { class: 'trv-toggle trv-size-bar', role: 'group', 'aria-label': 'Taille des images' },
-    ...[['s', 'S'], ['m', 'M'], ['l', 'L']].map(([key, label]) => {
-      const b = h('button', { class: `trv-toggle-b trv-size-b${state.imgSize === key ? ' on' : ''}`, type: 'button', dataset: { size: key },
-        'aria-pressed': String(state.imgSize === key), title: `Taille d'image ${label}` }, h('span', { text: label }));
-      b.addEventListener('click', () => {
-        state.imgSize = key;
-        try { localStorage()?.setItem('odea.deck.imgSize', key); } catch (e) {}
-        hostName.dataset.imgSize = key;
-        for (const x of sizeBar.children) {
-          const on = x.dataset.size === key;
-          x.classList.toggle('on', on);
-          x.setAttribute('aria-pressed', String(on));
-        }
-        draw(true);
-      });
-      return b;
-    }));
-  const bDiff = h('button', { class: 'trv-toggle-b trv-diff-btn', type: 'button', hidden: true,
-    title: tp('te.diff_tip') }, h('span', { text: '± Diff' }));
-  bDiff.addEventListener('click', () => {
-    state.masquerDiff = !state.masquerDiff;
-    bDiff.classList.toggle('on', !state.masquerDiff);
-    draw(true);
+  const {
+    backB, onTitle, title, segG, seg, bMenu, menu, help, SHORTCUTS, closeHelp, onClickHelp, onClickMenuBlock, onClickReviewMore, corner, docActions, toggle, mToggle, colsBar, sizeBar, bDiff,
+  } = createDeckTop({
+    quit: (...a) => quit(...a), state, drawMenu: (...a) => drawMenu(...a), draw: (...a) => draw(...a), local, setReviewMore: (...a) => setReviewMore(...a), setView: (...a) => setView(...a), hostName,
   });
   const pinB = h('button', { class: 'trv-pin-b', type: 'button', hidden: true });
   pinB.addEventListener('click', () => togglePin());
@@ -399,13 +294,13 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     agentDialog, correctDialog, propositionDialog,
   } = createDeckDialogs({
     state, tid, docId, win, canWrite, canFile, canCorrect, block, words, reading,
-    draw: (...a) => draw(...a), read, showBlock: (id) => showBlock(id), doSignal,
+    draw: (...a) => draw(...a), read, showBlock: (id) => showBlock(id), doSignal: (...a) => doSignal(...a),
   });
   const {
     chooseFiles, addFiles, closeRepo, canEscapeUpload, placeTray, stopUpload,
   } = createUploadTray({
     state, tid, docId, hostName, frameCenter, center, box, tray, veil, entry,
-    canWrite, draw: (...a) => draw(...a), choose, read,
+    canWrite, draw: (...a) => draw(...a), choose: (...a) => choose(...a), read,
   });
   const {
     drawRoundTabs, setReviewMore, reopenThread, drawReviewBar,
@@ -422,19 +317,19 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const {
     syncLiveDrafts, renders, renderedText, draw, banner, draftBanner, drawMenu, pill,
   } = createDeckDraw({
-    local, isPastRound, state, modeDoc, boardCols, laidOut, choice, brs, left, center, stack, actionsM, mSom, bModal, hostName, composition, docId, signalDoc, drawActions, drawReviewBar, reading, grid, visible, drawBack, updateHelp, drawLeft: (...a) => drawLeft(...a), drawCenter: (...a) => drawCenter(...a), drawMobile: (...a) => drawMobile(...a), paintCardPassages: (...a) => paintCardPassages(...a), drawRemarks, title, onTitle, words, thread, toggle, mToggle, colsBar, sizeBar, bDiff, isNatureReading, seg, aShow, segG, choose, openSheet: (...a) => openSheet(...a), focusInput, bMenu, menu, read, canWrite, chooseFiles, detachAction, confirmArchiver, canFile, sectionDialog, openThread, togglePin, listAction, goNext, reclassify,
+    local, isPastRound, state, modeDoc, boardCols, laidOut, choice, brs, left, center, stack, actionsM, mSom, bModal, hostName, composition, docId, signalDoc, drawActions, drawReviewBar, reading, grid, visible, drawBack, updateHelp, drawLeft: (...a) => drawLeft(...a), drawCenter: (...a) => drawCenter(...a), drawMobile: (...a) => drawMobile(...a), paintCardPassages: (...a) => paintCardPassages(...a), drawRemarks: (...a) => drawRemarks(...a), title, onTitle, words, thread, toggle, mToggle, colsBar, sizeBar, bDiff, isNatureReading, seg, aShow, segG, choose: (...a) => choose(...a), openSheet: (...a) => openSheet(...a), focusInput: (...a) => focusInput(...a), bMenu, menu, read, canWrite, chooseFiles, detachAction, confirmArchiver, canFile, sectionDialog, openThread, togglePin, listAction, goNext, reclassify,
   });
 
   const {
     drawLeft,
   } = createDeckLeft({
-    reading, visible, hostName, left, docId, words, state, brs, choose, grid, choice, pill, showBlock: (...a) => showBlock(...a), canFile, file, doSignal,
+    reading, visible, hostName, left, docId, words, state, brs, choose: (...a) => choose(...a), grid, choice, pill, showBlock: (...a) => showBlock(...a), canFile, file, doSignal: (...a) => doSignal(...a),
   });
 
   const {
     keepReading, drawPage, readingZone, light, onScroll, textSelection, hideFlow, updateSelection, openInput, closeInput,
   } = createDeckPage({
-    state, mToggle, brs, choose, openSheet: (...a) => openSheet(...a), focusInput, visible, previousVerdictAndDiff: (...a) => previousVerdictAndDiff(...a), blockBody: (...a) => blockBody(...a), versionsButton: (...a) => versionsButton(...a), blockActions: (...a) => blockActions(...a), note: (...a) => note(...a), words, center, textCol, wasRead, paintPassages: (...a) => paintPassages(...a), drawMargin: (...a) => drawMargin(...a), place: (...a) => place(...a), setReading, stack, reading, local, left, mSom, hostName, textModel: (...a) => textModel(...a), docId, canWrite, block, flow,
+    state, mToggle, brs, choose: (...a) => choose(...a), openSheet: (...a) => openSheet(...a), focusInput: (...a) => focusInput(...a), visible, previousVerdictAndDiff: (...a) => previousVerdictAndDiff(...a), blockBody: (...a) => blockBody(...a), versionsButton: (...a) => versionsButton(...a), blockActions: (...a) => blockActions(...a), note: (...a) => note(...a), words, center, textCol, wasRead, paintPassages: (...a) => paintPassages(...a), drawMargin: (...a) => drawMargin(...a), place: (...a) => place(...a), setReading, stack, reading, local, left, mSom, hostName, textModel: (...a) => textModel(...a), docId, canWrite, block, flow,
   });
   for (const z of [center, stack]) {
     z.addEventListener('scroll', onScroll, { passive: true });
@@ -443,7 +338,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
 
   // the highlighted passages and the margin cards: decks-margin.js
   const { modeleTexte: textModel, peindrePassages: paintPassages, ordonner: order, montrerRefus: showRefusal, envoyerRemarque: sendRemark, carteFil: threadCard, dessinerMarge: drawMargin, voirRemarqueEnvoyee: viewRemarkSent, placer: place, allumerPassage: lightPassage, choisirPassage: choosePassage, arreterMarge: stopMargin } = mountMargin({
-    etat: state, tid, docId, hote: hostName, centre: center, colTexte: textCol, lu: wasRead, margeTete: headMargin, margeCartes: cardsMargin, ic, abreger: abbreviate, nomCourt: shortName, bloc: block, lecture: reading, mots: words, peutEcrire: canWrite, visibles: visible, zoneLecture: readingZone, lire: read, dessiner: draw, dessinerRemarques: drawRemarks, dialogueAgent: agentDialog, dialogueHistorique: (...a) => historyDialog(...a), fermerSaisie: closeInput, ouvrirVue: (...a) => openView(...a),
+    etat: state, tid, docId, hote: hostName, centre: center, colTexte: textCol, lu: wasRead, margeTete: headMargin, margeCartes: cardsMargin, ic, abreger: abbreviate, nomCourt: shortName, bloc: block, lecture: reading, mots: words, peutEcrire: canWrite, visibles: visible, zoneLecture: readingZone, lire: read, dessiner: draw, dessinerRemarques: (...a) => drawRemarks(...a), dialogueAgent: agentDialog, dialogueHistorique: (...a) => historyDialog(...a), fermerSaisie: closeInput, ouvrirVue: (...a) => openView(...a),
   });
   const {
     drawMobile, openSheet, blockChip, showBlock, blockLink,
@@ -451,15 +346,15 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     state, center, stack, sheet, selBar, mProg, mSom, mSec, filterM, actionsM, mToggle,
     brs, block, panelOf, choice, words, canWrite, reading, grid, drawPage, openView: (...a) => openView(...a),
     drawMobileGrid: (v) => drawMobileGrid(v), banner, draftBanner, readOnlyReasonFor,
-    chooseHeader: (...a) => chooseHeader(...a), blockActions: (...a) => blockActions(...a), sectionAttachment: (...a) => sectionAttachment(...a), card: (...a) => card(...a), decide, doLater, readingNote,
-    decidable, turnCard, aShow, ids, visible, choose, draw, closeInput, drawRemarks,
-    focusInput, syncBack,
+    chooseHeader: (...a) => chooseHeader(...a), blockActions: (...a) => blockActions(...a), sectionAttachment: (...a) => sectionAttachment(...a), card: (...a) => card(...a), decide: (...a) => decide(...a), doLater: (...a) => doLater(...a), readingNote,
+    decidable, turnCard: (...a) => turnCard(...a), aShow, ids, visible, choose: (...a) => choose(...a), draw, closeInput, drawRemarks: (...a) => drawRemarks(...a),
+    focusInput: (...a) => focusInput(...a), syncBack,
   });
   const {
     setView, openInList, gridGroups, viewsColumns, drawMobileGrid,
   } = createDeckGrid({
     state, tid, center, stack, mToggle, mProg, mSom, mSec, filterM, actionsM,
-    brs, renders, choice, words, isNatureReading, modeDoc, setCurrent, choose,
+    brs, renders, choice, words, isNatureReading, modeDoc, setCurrent, choose: (...a) => choose(...a),
     draw, updateHelp, banner, draftBanner, header: (...a) => header(...a), pill, note: (...a) => note(...a), decision: (...a) => decision(...a),
     propositionsMark: (...a) => propositionsMark(...a), visible, aShow, openSheet,
   });
@@ -468,7 +363,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     passageQuote, pendingPassage, paintCardPassages, stopCardPassages,
   } = createCardPassages({
     state, center, stack, cardFlow, selBar, canWrite, block, readOnlyReasonFor,
-    reading, textModel, openSheet, choose, draw, openBlockModal: (...a) => openBlockModal(...a), showBar: (...a) => showBar(...a),
+    reading, textModel, openSheet, choose: (...a) => choose(...a), draw, openBlockModal: (...a) => openBlockModal(...a), showBar: (...a) => showBar(...a),
   });
 
   const passageTargeted = (ev) => ev.target.closest && ev.target.closest('mark.trv-pas[data-p], .trv-pc[data-p]');
@@ -530,540 +425,32 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const {
     drawCenter, header, chooseHeader, sectionAttachment, sectionBody, blockActions, propositionsMark, previousVerdictAndDiff, versionsButton, historyDialog, videoWorkshop,
   } = createDeckCardHead({
-    boardCols, keepReading, center, state, words, isNatureReading, seg, banner, draftBanner, laidOut, card: (...a) => card(...a), renderBlockModal, readOnlyReasonFor, brs, openBlockModal, focusInput, renderedText, draw, openSheet, renders, tid, reading, canFile, moveDialog, canCorrect, correctDialog, propositionDialog, block, openWindow, closeWindow, canWrite, panelOf, decide, sendRemark,
+    boardCols, keepReading, center, state, words, isNatureReading, seg, banner, draftBanner, laidOut, card: (...a) => card(...a), renderBlockModal, readOnlyReasonFor, brs, openBlockModal, focusInput: (...a) => focusInput(...a), renderedText, draw, openSheet, renders, tid, reading, canFile, moveDialog, canCorrect, correctDialog, propositionDialog, block, openWindow, closeWindow, canWrite, panelOf, decide: (...a) => decide(...a), sendRemark,
   });
 
   const {
     blockBody, card, note, decision,
   } = createDeckCard({
-    sectionBody, reading, renderedText, tid, state, videoWorkshop, renders, isNatureReading, pill, previousVerdictAndDiff, versionsButton, blockActions, openPassageDiscussion, choose, brs, passageQuote, openBlockModal, draw, canWrite, pendingPassage, sendRemark, showRefusal, readOnlyReasonFor, grid, center, openSheet, focusInput, decide,
+    sectionBody, reading, renderedText, tid, state, videoWorkshop, renders, isNatureReading, pill, previousVerdictAndDiff, versionsButton, blockActions, openPassageDiscussion, choose: (...a) => choose(...a), brs, passageQuote, openBlockModal, draw, canWrite, pendingPassage, sendRemark, showRefusal, readOnlyReasonFor, grid, center, openSheet, focusInput: (...a) => focusInput(...a), decide: (...a) => decide(...a),
   });
 
-  // -- document discussion (right on desktop, sheet on phones)
-  function drawRemarks() {
-    if (state.mode === 'mobile') {
-      if (!sheet.firstChild) {
-        const closeF = h('button', { class: 'docv-b', type: 'button', 'aria-label': tp('te.close_disc'), text: '✕' });
-        closeF.addEventListener('click', () => openSheet(false));
-        sheet.append(h('div', { class: 'trv-sheet-h' }, headRem, closeF), listRem, composition);
-      }
-    } else if (reading()) {
-      // the input on the whole document, at the foot of the margin
-      if (composition.parentNode !== footerMargin) footerMargin.append(composition);
-    } else if (headRem.parentNode !== right || composition.parentNode !== right) {
-      right.append(headRem, listRem, composition);
-    }
-    const view = reading() && state.mode === 'mobile' ? `${state.feuilleVue}|${state.fils.map((f) => `${f.cle}:${f.etat}:${f.remarques.length}:${f.resolue ? 1 : 0}`).join(',')}` : '';
-    const sigL = `${(state.remarques || []).map((r) => r.id).join(',')}|${state.remErreur ? 1 : 0}|${view}`;
-    if (sigL !== state.sigRem) {
-      state.sigRem = sigL;
-      drawList();
-    }
-    const target = state.cible != null ? block(state.cible) : null;
-    const sigC = `${state.cible}|${canWrite() ? 1 : 0}|${state.doc && state.doc.archived_at ? 1 : 0}|${target && target.archived ? 1 : 0}|${reading() && state.mode === 'mobile' ? state.feuilleVue : ''}`;
-    if (sigC !== state.sigCompo) {
-      state.sigCompo = sigC;
-      drawComposition();
-    }
-  }
+  const {
+    drawRemarks, focusInput,
+  } = createDeckRemarks({
+    state, sheet, openSheet, headRem, listRem, composition, reading, footerMargin, right, block, canWrite, threadCard, words, order, blockLink, passageQuote, readingNote, blockChip, pendingPassage, brs, docId, draw, tid, viewRemarkSent, read, sendRemark, showRefusal,
+  });
 
-  /**
-   * the sheet of a document to read, on phones: all cards in text order, that of a passage,
-   * or the passage being commented.
-   */
-  function drawListReading() {
-    const rs = state.remarques || [];
-    const view = state.feuilleVue;
-    if (view === 'neuve' && state.neuve) {
-      headRem.append(h('span', { class: 'trv-kicker', text: tp('tm.on_passage') }));
-      listRem.append(h('div', { class: 'trv-pc-quoted', text: `« ${abbreviate(state.neuve.ancre.citation, 300)} »` }));
-      if (quoteTooLong(state.neuve.ancre)) listRem.append(h('p', { class: 'trv-pc-too-many', role: 'alert', text: tooLongLabel() }));
-      return;
-    }
-    const f = view !== 'tout' ? state.fils.find((x) => x.cle === view) : null;
-    if (f) {
-      headRem.append(h('span', { class: 'trv-kicker', text: tp((f.etat === 'modified' || f.etat === 'modifie') ? 'trv.passage_mod' : 'tm.on_passage') }),
-        h('span', { class: 'faint', text: messagesLabel(f.remarques.length) }));
-      listRem.append(threadCard(f, true));
-      listRem.scrollTop = 0;
-      return;
-    }
-    headRem.append(h('span', { class: 'trv-kicker', text: tp('docs.remarks_title') }), h('span', { class: 'faint', text: remarksLabel(rs.length) }));
-    if (state.remErreur && !rs.length) { listRem.appendChild(errorBox(state.remErreur)); return; }
-    if (!rs.length) {
-      listRem.appendChild(h('p', { class: 'faint trv-empty', text: tp('te.empty_sheet', { le: words().le }) }));
-      return;
-    }
-    listRem.append(...order(state.fils).map((x) => threadCard(x, true)));
-    listRem.scrollTop = 0;
-  }
+  const {
+    doSignal, choose, go, turnCard, doLater, decide,
+  } = createDeckDecide({
+    signal, setCurrent, panelOf, reading, light, local, draw, readingZone, state, center, ids, stack, block, canWrite, syncLiveDrafts, tid, words, read,
+  });
 
-  function drawList() {
-    const listScroll = listRem.scrollTop;
-    const inBottom = !listRem.childElementCount || listScroll + listRem.clientHeight >= listRem.scrollHeight - 24;
-    clear(headRem);
-    clear(listRem);
-    if (reading() && state.mode === 'mobile') { drawListReading(); return; }
-    const rs = state.remarques || [];
-    headRem.append(h('span', { class: 'trv-kicker', text: tp('te.discussion') }),
-      h('span', { class: 'faint', text: remarksLabel(rs.length) }));
-    if (state.remErreur && !rs.length) {
-      listRem.appendChild(errorBox(state.remErreur));
-      return;
-    }
-    if (!rs.length) {
-      listRem.appendChild(h('p', { class: 'faint trv-empty', text: tp('te.empty_disc', { ce: words().ce }) }));
-      return;
-    }
-    for (const r of rs) {
-      const human = r.author && r.author.agent_type === IDENTITY_HUMAN;
-      listRem.appendChild(h('div', { class: `trv-r${human ? ' humain' : ''}` },
-        h('div', { class: 'trv-r-h' }, h('b', { text: authorName(r.author) }),
-          h('span', { class: 'faint', text: when(r.created_at) })),
-        r.block != null ? blockLink(r.block) : null,
-        passageQuote(r.anchor, 300),
-        h('div', { class: 'msg-body trv-r-b' }, renderText(r.body))));
-    }
-    // the discussion only follows the bottom if one was there, at first render or for one's
-    // own remark
-    // one's own: only when it has just arrived (the list grew), not at each redraw
-    const grown = rs.length > state.nListe;
-    state.nListe = rs.length;
-    const mine = grown && rs[rs.length - 1].author && rs[rs.length - 1].author.agent_type === IDENTITY_HUMAN;
-    listRem.scrollTop = inBottom || mine ? listRem.scrollHeight : listScroll;
-  }
-
-  function drawComposition() {
-    clear(composition);
-    const target = state.cible != null ? block(state.cible) : null;
-    if (state.cible != null && !target) state.cible = null;
-    const b = state.cible != null ? block(state.cible) : null;
-    if (!canWrite()) {
-      composition.appendChild(h('div', { class: 'faint trv-dec-note', text: readingNote() }));
-      return;
-    }
-    const crossing = reading() && state.mode === 'mobile' ? sheetPassage() : null;
-    if (crossing) { composition.appendChild(passageInput(crossing)); return; }
-    if (b && b.archived) {
-      composition.append(blockChip(b), h('div', { class: 'faint trv-dec-note', text: tp('te.block_arch_no_rem') }));
-      return;
-    }
-    const onBlock = !!b;
-    const passage = onBlock ? pendingPassage(b.id) : null;
-    const ta = h('textarea', { class: 'cmp-text trv-composition-text', rows: '2',
-      placeholder: onBlock ? tp('te.rem_block_ph', { id: b.id }) : tp('te.rem_doc_ph', { ce: words().ce }),
-      'aria-label': onBlock ? tp('te.rem_block_aria', { id: b.id }) : tp('te.rem_doc_aria', { le: words().le }) });
-    ta.value = onBlock ? brs.lire(b.id) : brs.lireDocument(docId);
-    followDraft(ta, (text) => {
-      if (onBlock) {
-        const before = brs.a(b.id);
-        brs.garder(b.id, text);
-        if (before !== brs.a(b.id)) draw();
-      } else brs.garderDocument(docId, text);
-    });
-    const warning = lengthWarning(ta);
-    const error = h('div', { class: 'cmp-stat', role: 'alert' });
-    const hint = h('span', { class: 'faint', text: tp('te.quiet_zero') });
-    const ack = h('span', { class: 'doc-rem-ok trv-ack', role: 'status', hidden: true });
-    let ackTimer = null;
-    const showAck = (text) => {
-      clearTimeout(ackTimer);
-      ack.textContent = text;
-      ack.hidden = !text;
-      hint.hidden = !!text;
-      if (text) ackTimer = setTimeout(() => showAck(''), ACK_MS);
-    };
-    const send = h('button', { class: 'btn primary', type: 'button', text: tp('te.note_btn') });
-    send.addEventListener('click', async () => {
-      const text = ta.value.trim();
-      if (!text) { ta.focus(); return; }
-      send.disabled = true;
-      clear(error);
-      showAck('');
-      try {
-        const r = await api('POST', remarkPath(tid, docId, onBlock ? b.id : null),
-          remarkBody(text, passage ? passage.ancre : null, { silent: true, auto_resume: onBlock && asksDecision(b) }));
-        if (passage && state.passageCarte === passage) state.passageCarte = null;
-        if (onBlock) {
-          if (sendClears(text, brs.lire(b.id))) {
-            brs.garder(b.id, '');
-            if (ta.isConnected) ta.value = '';
-          }
-          const x = block(b.id);
-          const updated = mergeBlockRemark(x, r.block || null, r.remark);
-          if (updated) state.blocs = replaceBlock(state.blocs, updated);
-        } else if (sendClears(text, brs.lireDocument(docId))) {
-          brs.garderDocument(docId, '');
-          if (ta.isConnected) ta.value = '';
-        }
-        warning.maj();
-        const freshOne = r.remark ? remarkList(r.remark) : null;
-        if (freshOne) state.remarques = [...(state.remarques || []), freshOne];
-        state.passeNotes = (state.passeNotes || 0) + 1;
-        showAck(tp('te.noted_pass'));
-        draw();
-        // the card of the remark sent from here, visible wherever the reading is
-        // (voirRemarqueEnvoyee).
-        if (freshOne) viewRemarkSent(freshOne);
-      } catch (e) {
-        const light = archivedDocumentMessage(e, words());
-        error.appendChild(light
-          ? h('div', { class: 'error-line', role: 'alert', text: light }) : errorBox(e));
-        if (light) read();
-      } finally {
-        send.disabled = false;
-        if (ta.isConnected) ta.focus({ preventScroll: true });
-      }
-    });
-    ta.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); send.click(); }
-    });
-    composition.append(...[onBlock ? blockChip(b) : null, passageQuote(passage && passage.ancre, 300),
-      h('div', { class: 'trv-composition-c' }, ta, warning,
-        h('div', { class: 'trv-composition-b' }, hint, ack, send)), error].filter(Boolean));
-  }
-
-  /** the passage the sheet input targets (phones): the one being commented, or the one being
-     read. */
-  function sheetPassage() {
-    if (state.feuilleVue === 'neuve') return state.neuve ? { bloc: state.neuve.bloc, ancre: state.neuve.ancre, neuve: state.neuve } : null;
-    const f = state.fils.find((x) => x.cle === state.feuilleVue);
-    return f && f.genre === 'passage' ? { bloc: f.bloc, ancre: f.ancre, cle: f.cle } : null;
-  }
-  /** The input of the sheet on a passage: the first remark, or a reply (same anchor). */
-  function passageInput(p) {
-    const tooMany = quoteTooLong(p.ancre);
-    const ta = h('textarea', { class: 'cmp-text trv-composition-text', rows: '2', placeholder: tp(p.neuve ? 'tm.new_ph' : 'tm.reply_dots'),
-      'aria-label': tp(p.neuve ? 'tm.new_aria' : 'tm.reply_aria') });
-    ta.value = p.neuve ? p.neuve.texte : (state.reponses.get(p.cle) || '');
-    ta.addEventListener('input', () => { if (p.neuve) p.neuve.texte = ta.value; else state.reponses.set(p.cle, ta.value); });
-    const error = h('div', { class: 'cmp-stat', role: 'alert' });
-    const send = h('button', { class: 'btn primary', type: 'button', text: tp(p.neuve ? 'tm.comment_btn' : 'tm.reply_btn'), disabled: tooMany });
-    send.addEventListener('click', async () => {
-      const text = ta.value.trim();
-      if (!text || tooMany) { ta.focus(); return; }
-      send.disabled = true;
-      clear(error);
-      try {
-        await sendRemark(p.bloc, p.ancre, text);
-        if (p.neuve) { if (state.neuve === p.neuve) state.neuve = null; } else state.reponses.delete(p.cle);
-        state.feuilleVue = `p${p.bloc}|${squeeze(p.ancre.quote).t}`;
-        state.sigRem = '';
-        state.sigCompo = '';
-        draw();
-      } catch (e) {
-        send.disabled = false;
-        showRefusal(error, e);
-      }
-    });
-    ta.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); send.click(); }
-    });
-    return h('div', { class: 'trv-composition-p' }, h('div', { class: 'trv-composition-c' }, ta,
-      h('div', { class: 'trv-composition-b' }, h('span', { class: tooMany ? 'trv-pc-too-many' : 'faint', text: tooMany ? tooLongLabel() : tp('te.wakes_author_only') }), send)),
-    error);
-  }
-
-  function focusInput() {
-    const ta = composition.querySelector('textarea');
-    if (ta) ta.focus({ preventScroll: false });
-  }
-
-  /**
-   * A brief status line (a deposit refused in the contents); `ok`: a successful action
-   * (correction applied, proposal decided).
-   */
-  let signalTimer = 0;
-  function doSignal(m, tone = '') {
-    clearTimeout(signalTimer);
-    signal.classList.toggle('ok', tone === 'ok');
-    signal.textContent = m;
-    signal.hidden = false;
-    signalTimer = setTimeout(() => { signal.hidden = true; }, 6000);
-  }
-
-  // -- actions
-  function choose(id, scroll) {
-    if (id === null || id === undefined) return;
-    setCurrent(panelOf(id));
-    // a document to read: the chosen block lights in the contents; chosen in contents, it
-    // goes up to the top of the page and stays lit during smooth scrolling
-    if (reading()) light(id);
-    if (scroll && reading()) {
-      local.upToTargeted = Date.now() + 1200;
-      draw();
-      const el = readingZone().querySelector(`.trv-bl[data-bloc="${id}"]`);
-      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      return;
-    }
-    draw();
-    if (scroll && state.mode === 'bureau') {
-      const el = center.querySelector(`[data-bloc="${id}"]`);
-      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-  }
-
-  function go(direction) {
-    const v = neighbor(ids(), reading() && state.lu !== null ? state.lu : state.courant, direction);
-    if (v !== null) { stack.dataset.sens = direction > 0 ? 'suivant' : 'precedent'; choose(v, true); }
-  }
-
-  /** Go to the next card; at the end, on phones, the end of the pile. */
-  function nextOrEnd(id) {
-    const v = neighbor(ids(), id, 1);
-    if (v !== null) { stack.dataset.sens = 'suivant'; setCurrent(v); } else if (state.mode === 'mobile') state.fin = true;
-  }
-
-  /** Phones: turn to the next card (the end of the pile after the last) or the previous. */
-  function turnCard(direction) {
-    if (state.fin) { // swiping back from the end returns to the last card
-      if (direction > 0) return;
-      state.fin = false;
-      stack.dataset.sens = 'precedent';
-    } else if (direction < 0) { go(-1); return; } else if (state.courant !== null) nextOrEnd(state.courant);
-    state.sig = '';
-    draw();
-  }
-
-  function doLater() {
-    if (state.courant === null) return;
-    state.plusTard.add(state.courant);
-    nextOrEnd(state.courant);
-    state.sig = '';
-    draw();
-  }
-
-  /**
-   * Sets status `clique` on the block (the already set button puts back "to see").
-   * `avancer`: then go to the next card (shortcut, phone). `souris`: focus follows without
-   * scrolling.
-   */
-  async function decide(id, clicked, advance, mouse = false) {
-    const b = block(id);
-    if (!b || b.archived || !canWrite() || state.envoi.has(id)) return;
-    const status = clickStatus(b.status, clicked);
-    if (!status) return;
-    const before = ids();
-    syncLiveDrafts();
-    state.envoi.add(id);
-    state.notes.delete(id);
-    draw();
-    try {
-      const r = await api('POST', `/api/v3/ui/threads/${tid}/blocks/${id}/status`, { status, version: b.version, silent: true });
-      if (r && r.block) {
-        state.blocs = replaceBlock(state.blocs, mergeBlockUpdate(block(id), r.block, { preserveProposals: true }));
-      }
-      state.passeChoix = (state.passeChoix || 0) + 1;
-      state.plusTard.delete(id);
-      state.envoi.delete(id);
-      if (advance && status !== 'to_review') { // putting back to see keeps the card in sight
-        const after = ids();
-        const next = nextAfter(before, id, after);
-        // at the end of the pile (nothing after): the end, on phones
-        if (next === null || before.indexOf(next) < before.indexOf(id)) {
-          if (state.mode === 'mobile') state.fin = true; else if (next !== null) setCurrent(next);
-        } else if (next === id) nextOrEnd(id);
-        else { setCurrent(next); stack.dataset.sens = 'suivant'; }
-      }
-      state.focus = focusDecision(before, id, clicked, advance);
-      if (mouse && state.focus) state.focus.defiler = false;
-    } catch (e) {
-      state.envoi.delete(id);
-      const c = conflict(e, authorName, blockChoices(e.body && e.body.block));
-      let reread = false;
-      if (c) {
-        // the refusal brings no remarks: keep the known ones and reread right away
-        state.blocs = replaceBlock(state.blocs, mergeConflict(block(id), c.bloc));
-        state.notes.set(id, c.message);
-        reread = true;
-      } else {
-        const light = archivedDocumentMessage(e, words());
-        // an invalid verdict is explained in English, for agents: say it in the interface's words
-        const invalid = e.body && e.body.error === 'invalid_field';
-        state.notes.set(id, light || (invalid && tp('te.status_failed')) || (e.body && e.body.why) || e.message || tp('te.status_failed'));
-        if (light) read();
-      }
-      state.focus = { ...decisionButton(id, clicked), defiler: !mouse };
-      draw();
-      if (reread) read();
-      return;
-    }
-    draw();
-  }
-
-  /**
-   * The decision button `clique` of the block (on the card on desktop, at the bottom of the
-   * screen on phones), the card failing that.
-   */
-  function decisionButton(id, clicked) {
-    return { f: state.mode === 'mobile' ? `o-st-${clicked}` : `s${id}-${clicked}`, repli: `c${id}` };
-  }
-
-  /**
-   * Where focus goes after a successful decision: the next card; without a next, the button
-   * itself (it used to fall back onto the page).
-   */
-  function focusDecision(before, id, clicked, advance) {
-    if (state.fin) return { f: 'fin' };
-    if (advance) return state.courant !== id ? { f: `c${state.courant}` } : decisionButton(id, clicked);
-    const x = focusAfterDecision(before, id, ids(), clicked);
-    if (!x) return null;
-    return x.quoi === 'carte' ? { f: `c${x.bloc}` } : decisionButton(x.bloc, clicked);
-  }
-
-  // -- keyboard (desktop)
-  function takeKey(ev) {
-    if (state.quitter) { // the "leave anyway?" question is asked: Escape means stay
-      if (ev.key === 'Escape') { ev.preventDefault(); closeLeave(); return true; }
-      return false;
-    }
-    // Block modal: Escape closes; Left/Right navigate blocks without closing.
-    if (state.modalBloc !== null) {
-      const inInput = ev.target && ev.target.closest && ev.target.closest('input, textarea, select');
-      if (ev.key === 'Escape') { ev.preventDefault(); closeBlockModal(); return true; }
-      if (!inInput && (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight')) {
-        ev.preventDefault();
-        const cards = (visible().cartes || []);
-        const idx = cards.findIndex((x) => x.id === state.modalBloc);
-        const nextIdx = ev.key === 'ArrowRight' ? idx + 1 : idx - 1;
-        if (idx >= 0 && nextIdx >= 0 && nextIdx < cards.length) openBlockModal(cards[nextIdx].id);
-        return true;
-      }
-      return false;
-    }
-    // an open filing window keeps the keyboard: Escape closes it
-    if (state.fenetre) {
-      if (ev.key === 'Escape') { ev.preventDefault(); closeWindow(); }
-      return true;
-    }
-    // Escape closes a block's ⋯ menu
-    if (state.menuBloc !== null && ev.key === 'Escape') {
-      ev.preventDefault();
-      state.menuBloc = null;
-      draw();
-      return true;
-    }
-    const input = ev.target && ev.target.closest && ev.target.closest('input, textarea, select');
-    // Escape in an input leaves it, without closing the document
-    if (ev.key === 'Escape' && input && hostName.contains(input)) { ev.preventDefault(); input.blur(); return true; }
-    if (state.menu && ev.key === 'Escape') { ev.preventDefault(); state.menu = false; drawMenu(); return true; }
-    if (local.reviewMore && ev.key === 'Escape') { ev.preventDefault(); setReviewMore(false); return true; }
-    if (state.feuille && ev.key === 'Escape') { ev.preventDefault(); openSheet(false); return true; }
-    // Escape removes "Comment", then the empty input of a passage, then the choice of a card
-    if (ev.key === 'Escape' && !flow.hidden) {
-      ev.preventDefault();
-      hideFlow();
-      const s = getSelection();
-      if (s) s.removeAllRanges();
-      return true;
-    }
-    if (ev.key === 'Escape' && state.neuve && state.mode === 'bureau' && !input) {
-      ev.preventDefault();
-      const ta = state.neuve.el && state.neuve.el.querySelector('textarea');
-      if (!(state.neuve.texte || '').trim()) closeInput(); else if (ta) ta.focus({ preventScroll: true });
-      return true;
-    }
-    if (ev.key === 'Escape' && state.passage && reading() && state.mode === 'bureau' && !input) { ev.preventDefault(); choosePassage(null); return true; }
-    // Escape closes the file tray (not during sending) before leaving
-    if (canEscapeUpload() && ev.key === 'Escape') { ev.preventDefault(); closeRepo(); return true; }
-    if (state.aide && ev.key === 'Escape') { ev.preventDefault(); closeHelp(); return true; }
-    if (ev.key === 'Escape') { ev.preventDefault(); quit(); return true; }
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return false;
-    if (input) return false;
-    // in grid, arrows follow rows, Enter opens the block in the list
-    if (grid() && /^Arrow(Left|Right|Up|Down)$/.test(ev.key)) {
-      ev.preventDefault();
-      const id = gridNeighbor(gridGroups(), state.courant, ev.key, viewsColumns());
-      if (id !== null) { state.focus = { f: `c${id}` }; choose(id, true); }
-      return true;
-    }
-    if (grid() && ev.key === 'Enter' && !(ev.target && ev.target.closest && ev.target.closest('button, a'))) {
-      if (state.courant === null) return false;
-      ev.preventDefault();
-      openInList(state.courant);
-      return true;
-    }
-    const g = keyStroke(ev.key, blockChoices(block(state.courant)));
-    if (!g) return false;
-    if (ev.key === ' ' && ev.target && ev.target.closest && ev.target.closest('button')) return false;
-    ev.preventDefault();
-    if ((reading() || isNatureReading()) && (g.statut || g.plusTard)) return true;
-    if (g.statut && state.entete !== null) return true; // a section title has no status
-    if (g.statut && state.courant !== null) decide(state.courant, g.statut, true);
-    else if (g.plusTard) doLater();
-    else if (g.aller) go(g.aller);
-    else if (g.vue && !isNatureReading()) setView(grid() ? tp('te.sc_list') : tp('te.sc_grid'), true);
-    else if (g.remarque) {
-      // a selected passage is commented
-      if (reading() && state.mode === 'bureau' && state.selection && !flow.hidden) { openInput(state.selection); return true; }
-      if (!reading() && state.mode === 'bureau' && commentCurrentCardSelection()) return true;
-      // a document to read: the chosen block, else the one being read
-      const id = state.entete != null ? state.entete : (reading() && state.garde === null && state.lu !== null ? state.lu : state.courant);
-      if (!canWrite()) {
-        const b = id != null ? block(id) : null;
-        if (b && (b.remarks || []).length > 0) openBlockModal(id);
-        return true;
-      }
-      if (id != null) { state.cible = id; state.sigCompo = ''; }
-      if (state.mode === 'mobile') openSheet(true);
-      else { drawRemarks(); focusInput(); }
-    }
-    return true;
-  }
-
-  function setMode(mode) {
-    state.mode = mode;
-    hostName.dataset.mode = mode;
-    if (bar) bar.dataset.mode = mode;
-  }
-
-  function resize() {
-    const mode = innerWidth >= BUREAU_WIDTH ? 'bureau' : 'mobile';
-    if (mode === state.mode) return;
-    setMode(mode);
-    placeTray();
-    // the input of a passage and the selection do not pass from one mode to the other
-    state.neuve = null;
-    hideFlow();
-    showBar(null);
-    state.sigRem = '';
-    openSheet(false);
-    setReviewMore(false);
-    drawMenu();
-    draw(true);
-  }
-
-  /**
-   * Once per opening: the visit marks the document, then the line says what was so before.
-   * The body is empty.
-   */
-  async function announceVisit() {
-    // every document; the visit marks "opened", it does not file.
-    if (!visitOnOpen(state.doc)) return;
-    let rep;
-    try {
-      rep = await api('POST', `/api/v3/ui/threads/${tid}/decks/${docId}/visit`);
-    } catch (e) {
-      return;
-    }
-    if (state.demonte) return;
-    recordVisitDocument(tid, docId);
-    state.vuLe = new Date().toISOString();
-    // opened, if it was not filed (the visit does not file)
-    if (!state.humain || state.humain.state !== 'filed') {
-      state.humain = { ...(state.humain || {}), state: 'open', comment: null, filed_at: null };
-      state.humainT = Date.now();
-    }
-    if (state.doc) {
-      state.doc = { ...state.doc, seen_at: state.vuLe };
-      signalDoc();
-      drawActions();
-    }
-    const lib = whatsNewLabel(rep && rep.news);
-    if (!lib || state.depuisRetour) return;
-    visitLine.textContent = tp('te.since_visit', { lib });
-    visitLine.hidden = false;
-  }
+  const {
+    takeKey, setMode, resize, announceVisit,
+  } = createDeckKeys({
+    state, closeLeave, closeBlockModal, visible, openBlockModal, closeWindow, draw, hostName, drawMenu, local, setReviewMore, openSheet, flow, hideFlow, closeInput, reading, choosePassage, canEscapeUpload, closeRepo, closeHelp, quit, grid, gridGroups, viewsColumns, choose, openInList, block, isNatureReading, decide, doLater, go, setView, openInput, commentCurrentCardSelection, canWrite, drawRemarks, focusInput, bar, placeTray, showBar, tid, docId, signalDoc, drawActions, visitLine,
+  });
 
   setMode(state.mode);
   placeTray();
