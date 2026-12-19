@@ -387,3 +387,121 @@ func TestGuestListReadsEachMissingDeckOnce(t *testing.T) {
 		t.Fatalf("archived deck already in the list: listed %d, reads %d, err %v, want none, 0", len(listed), repo.deckReads, err)
 	}
 }
+
+// TestGuestAttachedDeckAndRowOfTheSameNumber: a number is listed once. A visible row
+// wins and the attached deck of that number is left out; when the row is not
+// readable, the deck is listed and read under that number.
+func TestGuestAttachedDeckAndRowOfTheSameNumber(t *testing.T) {
+	gw := guestTestGateway()
+	attached := guestTestDeck(21, "attached deck")
+	attached.ThreadID, attached.OriginThreadID, attached.IsOrigin = 99, 99, false
+	attached.AttachedThreads = []domain.DeckThreadLink{{DeckID: 21, ThreadID: guestTestThread, AttachedAt: guestTestAfter}}
+	row := domain.Document{ID: 21, ThreadID: guestTestThread, Title: "Row 21", Audience: "human", CreatedAt: guestTestAfter}
+
+	repo := &guestDocsRepo{rows: map[int64]domain.Document{21: row}, decks: map[int64]domain.Deck{21: attached}}
+	s := guestTestService(repo)
+	if listed := guestTestList(t, s, gw, repo); len(listed) != 1 || listed[21].Title != "Row 21" {
+		t.Fatalf("list = %+v, want the row alone under 21", listed)
+	}
+	if got, err := guestTestRead(s, gw, 21); err != nil || got.Title != "Row 21" {
+		t.Fatalf("read 21 = %+v, %v, want the row", got, err)
+	}
+
+	hidden := row
+	hidden.Audience = "agents"
+	repo = &guestDocsRepo{rows: map[int64]domain.Document{21: hidden}, decks: map[int64]domain.Deck{21: attached}}
+	s = guestTestService(repo)
+	if listed := guestTestList(t, s, gw, repo); len(listed) != 1 || !strings.Contains(listed[21].Title, "attached deck") {
+		t.Fatalf("list = %+v, want the attached deck under 21 once the row is hidden", listed)
+	}
+	if got, err := guestTestRead(s, gw, 21); err != nil || !strings.Contains(got.Title, "attached deck") {
+		t.Fatalf("read 21 = %+v, %v, want the attached deck", got, err)
+	}
+}
+
+// guestBoundRepo serves a thread with many documents and decks, honoring the limit
+// and the archived filter the way the repository does.
+type guestBoundRepo struct {
+	ports.ContentRepository
+	rows          int
+	decks         []domain.Deck
+	deckLimit     int
+	deckArchived  bool
+	documentLimit int
+}
+
+func (r *guestBoundRepo) GetThreadSummary(_ context.Context, threadID int64) (domain.ThreadSummary, error) {
+	return domain.ThreadSummary{ID: threadID, State: "open"}, nil
+}
+
+func (r *guestBoundRepo) ListGatewayMessages(context.Context, int64, *int64, int64, int) ([]ports.GatewayMessageRow, error) {
+	return nil, nil
+}
+
+func (r *guestBoundRepo) ListDocumentHeads(_ context.Context, threadID int64, _ bool, limit int) ([]domain.Document, error) {
+	r.documentLimit = limit
+	var out []domain.Document
+	for id := int64(1); id <= int64(r.rows) && len(out) < limit; id++ {
+		out = append(out, domain.Document{ID: id, ThreadID: threadID, Title: "Row", Audience: "human", CreatedAt: guestTestAfter})
+	}
+	return out, nil
+}
+
+func (r *guestBoundRepo) ListDecks(_ context.Context, _ int64, includeArchived bool, limit int) ([]domain.Deck, error) {
+	r.deckLimit, r.deckArchived = limit, includeArchived
+	var out []domain.Deck
+	for _, dk := range r.decks {
+		if (includeArchived || dk.ArchivedAt == nil) && len(out) < limit {
+			out = append(out, dk)
+		}
+	}
+	return out, nil
+}
+
+func TestGuestListIsCutOnlyPastItsBound(t *testing.T) {
+	gw := guestTestGateway()
+	for _, tc := range []struct {
+		rows    int
+		wantCut bool
+		wantLen int
+	}{
+		{guestDocumentsListMax - 1, false, guestDocumentsListMax - 1},
+		{guestDocumentsListMax, false, guestDocumentsListMax},
+		{guestDocumentsListMax + 1, true, guestDocumentsListMax},
+	} {
+		repo := &guestBoundRepo{rows: tc.rows}
+		view, err := (&ContentService{repo: repo}).buildGuestView(context.Background(), gw, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.DocumentsCut != tc.wantCut || len(view.Documents) != tc.wantLen {
+			t.Fatalf("%d documents: cut = %v, listed %d, want cut = %v, listed %d", tc.rows, view.DocumentsCut, len(view.Documents), tc.wantCut, tc.wantLen)
+		}
+	}
+}
+
+// TestGuestArchivedDecksDoNotPushVisibleOnesOut: archived decks are not counted
+// in the bound the list reads decks with.
+func TestGuestArchivedDecksDoNotPushVisibleOnesOut(t *testing.T) {
+	gw := guestTestGateway()
+	archivedAt := guestTestAfter
+	repo := &guestBoundRepo{}
+	for id := int64(1); id <= guestDocumentsListMax+5; id++ {
+		dk := guestTestDeck(id, "archived")
+		dk.ArchivedAt = &archivedAt
+		repo.decks = append(repo.decks, dk)
+	}
+	visible := guestTestDeck(guestDocumentsListMax+10, "visible")
+	repo.decks = append(repo.decks, visible)
+
+	view, err := (&ContentService{repo: repo}).buildGuestView(context.Background(), gw, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if repo.deckArchived {
+		t.Fatal("the list of decks must not ask for archived ones")
+	}
+	if view.DocumentsCut || len(view.Documents) != 1 || view.Documents[0].ID != domain.GuestDeckNumber(visible) {
+		t.Fatalf("view = cut %v, %+v, want the visible deck alone", view.DocumentsCut, view.Documents)
+	}
+}

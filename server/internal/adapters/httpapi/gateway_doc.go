@@ -248,7 +248,7 @@ Response (`+"`201 Created`"+`): `+"`{\"ok\": true, \"message_id\": 123, \"thread
   Reads a document belonging strictly to the assigned thread. Open a document with the `+"`id`"+` the list shows for it: an `+"`id`"+` is only meaningful as listed.
   Response (`+"`200 OK`"+`): `+"`{id, title, content, version, author, at}`"+`.
 - Which documents you may read: those ready and meant for humans, created in the thread or shared into it, not archived, and, unless the invitation gives the history, only those that came after you joined. Drafts, documents meant for agents, review remarks and other threads are never shown; a document you may not read answers `+"`404`"+`.
-- The list holds at most 1000 documents and decks, oldest first; when the thread holds more, the answer carries `+"`documents_cut: true`"+` (absent otherwise) and `+"`documents_total`"+` counts only what the list holds. Reading a document by its `+"`id`"+` has no such bound. An `+"`id`"+` never changes while the document stays readable.
+- The list holds at most 1000 documents and decks, oldest first; when the thread holds more, the answer carries `+"`documents_cut: true`"+` (absent otherwise) and `+"`documents_total`"+` counts only what the list holds. Reading a document by its `+"`id`"+` has no such bound. A document made in the thread keeps its `+"`id`"+`; a document shared into the thread from another one has its own number as `+"`id`"+`, and a readable document of the thread with the same number takes it over: the shared one is then not listed.
 - A document is returned as text: the text of its sections and text panels, and the caption of an image or file panel. The image or file itself is not served by this API.
 
 ## 7. Permissions, Cursor, History, Expiry & Rearming

@@ -37,8 +37,9 @@ func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Ac
 	return s.guestDocumentByNumber(ctx, gw, number)
 }
 
-// guestDocumentsListMax bounds the documents and the decks the guest list reads,
-// oldest first; reading a document by number has no such bound.
+// guestDocumentsListMax bounds the documents and the decks the guest list holds,
+// oldest first, archived decks not counted; reading a document by number has no
+// such bound.
 const guestDocumentsListMax = 1000
 
 var errGuestDocumentNotFound = domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
@@ -193,15 +194,19 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 		lastID = *thread.LastMessageID
 	}
 
-	docs, err := s.repo.ListDocumentHeads(ctx, gw.ThreadID, false, guestDocumentsListMax)
+	// one more than the list holds tells whether the thread holds more
+	docs, err := s.repo.ListDocumentHeads(ctx, gw.ThreadID, false, guestDocumentsListMax+1)
 	if err != nil {
 		return GuestView{}, err
 	}
-	// archived decks are read too: they tell, without a read each, which documents to hide
-	decks, err := s.repo.ListDecks(ctx, gw.ThreadID, true, guestDocumentsListMax)
+	// archived decks do not count against the bound; the few a visible row points to
+	// are read once each by guestDocDeckState
+	decks, err := s.repo.ListDecks(ctx, gw.ThreadID, false, guestDocumentsListMax+1)
 	if err != nil {
 		return GuestView{}, err
 	}
+	cut := len(docs) > guestDocumentsListMax || len(decks) > guestDocumentsListMax
+	docs, decks = docs[:min(len(docs), guestDocumentsListMax)], decks[:min(len(decks), guestDocumentsListMax)]
 	visibleDocs, err := s.guestVisibleDocuments(ctx, gw, docs, decks)
 	if err != nil {
 		return GuestView{}, err
@@ -211,7 +216,7 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 		Thread:        thread,
 		Messages:      msgs,
 		Documents:     visibleDocs,
-		DocumentsCut:  len(docs) >= guestDocumentsListMax || len(decks) >= guestDocumentsListMax,
+		DocumentsCut:  cut,
 		LastID:        lastID,
 		MoreRemaining: moreRemaining,
 	}, nil
@@ -250,8 +255,16 @@ func (s *ContentService) guestVisibleDocuments(ctx context.Context, gw domain.Ga
 			visibleDocs = append(visibleDocs, doc)
 		}
 	}
+	rowNumbers := make(map[int64]struct{}, len(visibleDocs))
+	for _, doc := range visibleDocs {
+		rowNumbers[doc.ID] = struct{}{}
+	}
 	for _, dk := range decks {
 		if dk.ArchivedAt != nil || domain.DeckBackedByRow(dk) {
+			continue
+		}
+		if _, taken := rowNumbers[domain.GuestDeckNumber(dk)]; taken {
+			// a number is listed once, and a visible row of that number wins on reading
 			continue
 		}
 		if _, exists := seenDeckIDs[dk.ID]; exists {
