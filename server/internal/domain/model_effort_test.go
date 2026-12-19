@@ -140,6 +140,51 @@ func TestLevelFallbackIsStated(t *testing.T) {
 	}
 }
 
+func TestLevelUnavailableReasonShortWhenTheMachineOffersNoModelOfTheLevel(t *testing.T) {
+	a := NewDefaultArbiter()
+	cands := a.EvaluateLevelCandidates(ShippedModels(), nil, nil, nil, ExpertRank, nil, func(string, string) bool { return false })
+	if len(cands) == 0 {
+		t.Fatal("expected candidates for the expert level")
+	}
+	for _, c := range cands {
+		if c.Reason != "out_of_catalog" {
+			t.Fatalf("candidate %q reason = %q, want out_of_catalog", c.ModelID, c.Reason)
+		}
+	}
+	got := LevelUnavailableReason(cands)
+	want := "no model of this level on this machine"
+	if got != want {
+		t.Errorf("reason = %q, want %q", got, want)
+	}
+	f := NewLevelFallback(ExpertRank, "claude-code", "claude-opus-5-5", "medium", nil, nil, got)
+	if f == nil {
+		t.Fatal("expected a level fallback")
+	}
+	full := "Level expert requested, advanced obtained: no model of this level on this machine."
+	if got := f.Line(); got != full {
+		t.Errorf("line = %q, want %q", got, full)
+	}
+}
+
+func TestLevelUnavailableReasonKeepsTheListForOtherReasons(t *testing.T) {
+	cases := []struct {
+		reason string
+		want   string
+	}{
+		{"saturated", "claude-opus-5-5-high (subscription saturated); gemini-4-neon-xhigh (subscription saturated)"},
+		{"suspended", "claude-opus-5-5-high (subscription suspended); gemini-4-neon-xhigh (subscription suspended)"},
+	}
+	for _, tc := range cases {
+		cands := []LevelCandidate{
+			{ModelID: "claude-opus-5-5-high", Reason: tc.reason},
+			{ModelID: "gemini-4-neon-xhigh", Reason: tc.reason},
+		}
+		if got := LevelUnavailableReason(cands); got != tc.want {
+			t.Errorf("reason %q = %q, want %q", tc.reason, got, tc.want)
+		}
+	}
+}
+
 func TestNewLevelFallbackHonorsUpToAndOverrides(t *testing.T) {
 	_, problems := instanceModels(t, map[string]string{
 		"cursor-agent.json": `{"provider":"cursor","models":[

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -9,8 +8,8 @@ import (
 )
 
 // On a machine that has only the local model, a launch at standard does not fail: it
-// falls back to the local model, which serves basic, and says why: the models of the
-// level that this machine does not offer.
+// falls back to the local model, which serves basic, and says why in one short
+// sentence: no model of the level is offered on this machine.
 func TestLocalOnlyMachineFallsBackToBasicAtStandard(t *testing.T) {
 	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
 	opencodeID, localID := int64(601), int64(602)
@@ -40,12 +39,15 @@ func TestLocalOnlyMachineFallsBackToBasicAtStandard(t *testing.T) {
 	if choice == nil || choice.Model.ID != "ep0/qwen4-35b-a3b" || reason != "fallback" {
 		t.Fatalf("standard = %+v (%s), want the local model as a fallback", choice, reason)
 	}
-	// every standard model of the grid is listed, each as not offered here
-	if !strings.Contains(choice.Unavailable, "gpt-6.1-terra (not offered on this machine)") || strings.Contains(choice.Unavailable, "qwen4") {
+	// no model of the level is offered on the machine: one short sentence, no list.
+	if choice.Unavailable != "no model of this level on this machine" {
 		t.Fatalf("the fallback does not say why: %q", choice.Unavailable)
 	}
 	fb := domain.NewLevelFallback(domain.StandardRank, choice.Model.Tool, choice.Model.ID, "", nil, nil, choice.Unavailable)
 	if fb == nil || fb.Obtained != "basic" || fb.Requested != "standard" || fb.Reason == "" {
 		t.Fatalf("level fallback = %+v, want standard requested, basic obtained, with a reason", fb)
+	}
+	if line := fb.Line(); line != "Level standard requested, basic obtained: no model of this level on this machine." {
+		t.Fatalf("line = %q, want the short sentence naming both levels", line)
 	}
 }
