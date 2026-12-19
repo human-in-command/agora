@@ -59,6 +59,7 @@
     "../../web/js/decks-screen-shared.js",
     "../../web/js/decks-screen-top.js",
     "../../web/js/decks-screen-upload.js",
+    "../../web/js/decks-screen-work.js",
     "../../web/js/decks-screen.js",
     "../../web/js/document-card.js",
     "../../web/js/documents-remarks.js",
