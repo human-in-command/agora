@@ -6,6 +6,8 @@ Entry point for any AI coding agent (Claude Code, Codex, Gemini CLI, Cursor, or 
 
 ## Non-Negotiable Rules
 
+The principles behind the code are the 14 [axioms](docs/agents/axioms.md): read them before writing any. The rules below always apply.
+
 1. **English-only public code and docs**: identifiers, comments, error slugs, commit messages and docs are in English; French is limited to `*.fr.md` docs and UI i18n catalogs. → [engineering](docs/agents/engineering.md)
 2. **Pre-1.0, no compatibility aliases**: a renamed or removed CLI/API interface is replaced everywhere in the same change (callers, docs, tests), flagged with `!` in the PR title and documented in a `## Breaking` section of the PR description ([ADR 0001](docs/adr/0001-pre-1-0-no-compat-aliases.md)). → [release](docs/agents/release.md)
 3. **Pure domain and pure UI logic**: server business rules in `server/internal/domain/` (zero SQL, zero HTTP); non-trivial UI calculations in DOM-free `web/js/*-pure.js` tested with `node --test`. Every feature starts by naming its objects, who owns each property and its closed list of values; never a special case by tool, provider or model name. → [engineering](docs/agents/engineering.md)
@@ -37,6 +39,7 @@ Before a task, pick the guides that apply and read them first.
 
 | Guide (`docs/agents/`) | Read when… |
 |---|---|
+| [axioms.md](docs/agents/axioms.md) | always before writing or reviewing code: the 14 principles every change follows |
 | [engineering.md](docs/agents/engineering.md) | always before writing code: layers, where logic goes, tests to run per area |
 | [go-engineering.md](docs/agents/go-engineering.md) | Go server conventions: hexagonal layers, errors, concurrency, observability, Definition of Done |
 | [development-workflow.md](docs/agents/development-workflow.md) | you create a branch or worktree, commit, merge, push, or open an issue or PR |

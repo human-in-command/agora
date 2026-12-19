@@ -1,7 +1,6 @@
 {
   "french_identifiers": {
     "app.js": 1,
-    "events-pure.js": 2,
     "for-you-questions.js": 1,
     "machines-accounts-pure.js": 1,
     "model-pure.js": 1,
@@ -110,7 +109,6 @@
     "decks-screen.js": 362,
     "documents-screen-views.js": 147,
     "documents-screen.js": 236,
-    "events-pure.js": 365,
     "filter-bar.js": 169,
     "for-you-questions.js": 210,
     "for-you-stack.js": 146,

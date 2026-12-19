@@ -1,4 +1,3 @@
-// typecheck-ceiling: 4
 /*
  * Odea v2 — the user's interface, auto-handoff.js:
  * the switch of automatic handoff in the header (the owner decided it must be easy to
@@ -48,7 +47,7 @@ function closePop() {
 
 async function putDown(body, opts = {}) {
   try {
-    setting = await api('PUT', PATH, body);
+    setting = /** @type {Reply<'PUT /api/v3/ui/settings/auto-handoff'>} */ (await api('PUT', PATH, body));
     error = null;
     if (opts.whForm) {
       whError = null;
@@ -168,11 +167,11 @@ function warmHibernateSection(r) {
         fallbackTokens: tokInput.value,
       });
       if (!check.ok) {
-        whError = check.error;
+        whError = /** @type {{ ok: false, field: string, error: string }} */ (check).error;
         whSaved = false;
         statusEl.className = 'ra-err wh-status';
         statusEl.setAttribute('role', 'alert');
-        statusEl.textContent = check.error;
+        statusEl.textContent = /** @type {{ ok: false, field: string, error: string }} */ (check).error;
         statusEl.hidden = false;
         return;
       }
@@ -344,7 +343,7 @@ function arm() {
     });
   }
   document.addEventListener('click', (ev) => {
-    if (!pop.hidden && !ev.target.closest('#releve-auto') && !ev.target.closest('#wakeups-paused-ind')) closePop();
+    if (!pop.hidden && !/** @type {Element} */ (ev.target).closest('#releve-auto') && !/** @type {Element} */ (ev.target).closest('#wakeups-paused-ind')) closePop();
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !pop.hidden) { closePop(); btn.focus(); }

@@ -42,9 +42,9 @@ export {
 
 export {
   CONTENT_MAX, REASON_MAX, blockLineDiff, correctPath, correctedField, correctionBody,
-  decidableItem, decidePath, diffLines, diffSummary, documentProposals, openOnesOf,
-  proposable, proposalPath, proposalRefusal, proposalTitle, proposalsLabel, recentVersions,
-  staleNotice, staleState, textToCorrect, versionLine, versionsPath
+  decidableItem, decidePath, diffLines, diffSummary, documentProposals, isCaptionCorrection,
+  openOnesOf, proposable, proposalPath, proposalRefusal, proposalTitle, proposalsLabel,
+  recentVersions, staleNotice, staleState, textToCorrect, versionLine, versionsPath
 } from './decks-proposals-pure.js';
 
 export {

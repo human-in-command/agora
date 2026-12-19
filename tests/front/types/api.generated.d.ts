@@ -856,6 +856,49 @@ export interface CallerMeResponse {
   user_id: number;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.candidateAgentItem */
+export interface CandidateAgentItem {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  address: string;
+  agent_type: string;
+  handle: string;
+  last_seen_at: string;
+  machine: string;
+  name: string;
+  ref: string;
+  repo: string;
+  session_id: number | null;
+  unavailable: string | null;
+  warning: string | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.candidateSessionItem */
+export interface CandidateSessionItem {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  address: string;
+  agent_type: string;
+  display_name: string;
+  handle: string;
+  machine: string;
+  model: string | null;
+  name: string;
+  ref: string;
+  repo: string;
+  session_code: string;
+  session_id: number;
+  session_role: string | null;
+  warning: string | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.candidatesResponse */
+export interface CandidatesResponse {
+  agents: CandidateAgentItem[] | null;
+  sessions: CandidateSessionItem[] | null;
+  thread_id?: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.capabilityEntryJSON */
 export interface CapabilityEntryJSON {
   state: string;
@@ -2813,8 +2856,8 @@ export interface LaunchOfferJSON {
   machine: string;
   tool: string;
   version: string;
-  capabilities: Untyped;
-  models: Untyped[] | null;
+  capabilities: Record<string, Untyped> | null;
+  models: (string | Record<string, Untyped>)[] | null;
   requires_model?: boolean;
   repositories: LaunchRepoJSON[] | null;
   repository_details: LaunchRepoJSON[] | null;
@@ -4656,6 +4699,12 @@ export interface SessionAnswerView {
   until: Untyped;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.sessionCapabilitiesSummaryJSON */
+export interface SessionCapabilitiesSummaryJSON {
+  no: Record<string, string> | null;
+  yes: string[] | null;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.sessionJSON */
 export interface SessionJSON {
   id: number;
@@ -4801,6 +4850,37 @@ export interface SheetVersionJSON {
   author_agent_id?: Untyped;
   author_session_id?: Untyped;
   author_machine?: Untyped;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.silentSessionJSON */
+export interface SilentSessionJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  address: string;
+  code: string;
+  handle: string;
+  in_turn: boolean;
+  last_message_at: string | null;
+  presence: string | null;
+  role: string;
+  session_id: number;
+  silent_min: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.silentSessionsResponse */
+export interface SilentSessionsResponse {
+  sessions: number;
+  threads: SilentThreadJSON[] | null;
+  threshold_min: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.silentThreadJSON */
+export interface SilentThreadJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  sessions: SilentSessionJSON[] | null;
+  subject: string;
+  thread_id: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.spaceDeletedJSON */
@@ -4980,7 +5060,7 @@ export interface ThreadDetailParticipantResponse {
   added_by: string | null;
   agent_type: string;
   answer: SessionAnswerView | null;
-  capabilities: Untyped;
+  capabilities: SessionCapabilitiesSummaryJSON | null;
   display_name?: string;
   effort: string | null;
   external?: boolean;
@@ -5251,7 +5331,7 @@ export interface ThreadNextWakeupResponse {
 /** Go: odea/server/internal/adapters/httpapi.threadPermissionsJSON */
 export interface ThreadPermissionsJSON {
   thread_id: number;
-  items: Untyped[] | null;
+  items: (PermissionRequestCard | PermissionWaitCard)[] | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.threadPinJSON */
@@ -6985,7 +7065,7 @@ export interface Routes {
   'GET /api/v3/ui/auth-factors': UiAuthFactorsResponse;
   'GET /api/v3/ui/availabilities': AvailabilitiesListJSON;
   'GET /api/v3/ui/availabilities/{availability_id}/activity': UiAvailabilityActivityJSON;
-  'GET /api/v3/ui/candidates': Record<string, Untyped> | null;
+  'GET /api/v3/ui/candidates': CandidatesResponse;
   'GET /api/v3/ui/decks/{deck_id}/thread': Record<string, Untyped> | null;
   'GET /api/v3/ui/documents': DeckInboxPageJSON;
   'GET /api/v3/ui/documents/{document_id}': Record<string, Untyped> | null;
@@ -7021,7 +7101,7 @@ export interface Routes {
   'GET /api/v3/ui/sessions': UiSessionsListResponse;
   'GET /api/v3/ui/sessions/handoffs': ListUIHandoffsResponseJSON;
   'GET /api/v3/ui/settings/auto-handoff': AutoHandoffSettingsResponse | AutoHandoffSettingsFallbackResponse | null;
-  'GET /api/v3/ui/silent-sessions': Record<string, Untyped> | null;
+  'GET /api/v3/ui/silent-sessions': SilentSessionsResponse;
   'GET /api/v3/ui/spaces': SpacesListJSON;
   'GET /api/v3/ui/teams/{team_id}/agents': UiTeamAgentsJSON;
   'GET /api/v3/ui/telemetry': Record<string, Untyped> | null;
@@ -7032,7 +7112,7 @@ export interface Routes {
   'GET /api/v3/ui/threads/{thread_id}/attachments/{attachment_id}/token': AttachmentTokenResponse;
   'GET /api/v3/ui/threads/{thread_id}/blocks/{block_id}': BlockResponse;
   'GET /api/v3/ui/threads/{thread_id}/blocks/{block_id}/versions': BlockVersionsResponse;
-  'GET /api/v3/ui/threads/{thread_id}/candidates': Record<string, Untyped> | null;
+  'GET /api/v3/ui/threads/{thread_id}/candidates': CandidatesResponse;
   'GET /api/v3/ui/threads/{thread_id}/decisions': ThreadDecisionListResponse;
   'GET /api/v3/ui/threads/{thread_id}/decks': DeckListResponse;
   'GET /api/v3/ui/threads/{thread_id}/decks/{document_id}': DeckDetailResponse;

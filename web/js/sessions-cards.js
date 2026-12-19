@@ -176,7 +176,7 @@ export function createSessionCards(ctx) {
         type: 'button', class: 'ss-action-link',
         text: tp('ss.quick_new_thread'),
         title: tp('ss.quick_new_tip', { nom: doSessionName(s) }),
-        onclick: () => /** @type {(s: Parameters<typeof openThreadWith>[0], open?: unknown, opts?: unknown) => Promise<void>} */ (openThreadWith)(s, ctx.openStrip, { fermer: ctx.closeStrip }),
+        onclick: () => openThreadWith(s),
       }),
       h('button', {
         type: 'button', class: 'ss-action-link',

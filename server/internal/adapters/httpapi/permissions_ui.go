@@ -143,43 +143,46 @@ func normalizePermissionOptions(raw []byte) []string {
 }
 
 // buildUIPermissionCard formats a permission_requests row into the shared UI
-// payload consumed by both For You and the thread permission banner.
-func buildUIPermissionCard(row uiPermissionRow) map[string]any {
+// card consumed by both For You and the thread permission banner.
+func buildUIPermissionCard(row uiPermissionRow) *permissionRequestCard {
 	inputStr := normalizePermissionInput(row.InputRaw)
 	cmd, cmdTrunc := extractPermissionCommand(row.Tool, inputStr)
 	desc := extractPermissionDescription(inputStr)
 	if desc == cmd {
 		desc = ""
 	}
-	opts := normalizePermissionOptions(row.OptionsRaw)
 	sinceVal := row.CreatedAt
 	if row.Since != nil && !row.Since.IsZero() {
 		sinceVal = *row.Since
 	}
-	card := map[string]any{
-		"id":                row.ID,
-		"request_id":        row.RequestID,
-		"type":              "permission_request",
-		"kind":              row.Kind,
-		"session_id":        row.SessionID,
-		"handle":            row.Handle,
-		"agent_type":        nullableString(row.AgentType),
-		"repo":              nullableString(row.Repo),
-		"machine":           row.Machine,
-		"session_code":      row.SessionCode,
-		"session_role":      row.SessionRole,
-		"tool":              nullableString(row.Tool),
-		"command":           cmd,
-		"command_truncated": cmdTrunc,
-		"description":       nullableString(desc),
-		"input":             inputStr,
-		"input_truncated":   row.InputTruncated,
-		"input_sha256":      nullableString(row.InputSHA256),
-		"options":           opts,
-		"state":             row.State,
-		"since":             sinceVal.UTC().Format(time.RFC3339Nano),
-		"expires_on":        nullableTime(row.ExpiresOn),
-		"requested_on":      row.CreatedAt.UTC().Format(time.RFC3339Nano),
+	var expires *string
+	if row.ExpiresOn != nil {
+		formatted := row.ExpiresOn.UTC().Format(time.RFC3339Nano)
+		expires = &formatted
 	}
-	return card
+	return &permissionRequestCard{
+		AgentType:        nullableStrPtr(row.AgentType),
+		Command:          cmd,
+		CommandTruncated: cmdTrunc,
+		Description:      nullableStrPtr(desc),
+		ExpiresOn:        expires,
+		Handle:           row.Handle,
+		ID:               row.ID,
+		Input:            inputStr,
+		InputSHA256:      nullableStrPtr(row.InputSHA256),
+		InputTruncated:   row.InputTruncated,
+		Kind:             row.Kind,
+		Machine:          row.Machine,
+		Options:          normalizePermissionOptions(row.OptionsRaw),
+		Repo:             nullableStrPtr(row.Repo),
+		RequestID:        row.RequestID,
+		RequestedOn:      row.CreatedAt.UTC().Format(time.RFC3339Nano),
+		SessionCode:      row.SessionCode,
+		SessionID:        row.SessionID,
+		SessionRole:      row.SessionRole,
+		Since:            sinceVal.UTC().Format(time.RFC3339Nano),
+		State:            row.State,
+		Tool:             nullableStrPtr(row.Tool),
+		Type:             "permission_request",
+	}
 }

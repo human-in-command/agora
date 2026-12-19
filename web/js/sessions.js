@@ -384,7 +384,7 @@ async function actionsList(s0) {
     items: sessionItems(s, {
       // the same full menu as the card of a thread and the Network sheet; "Remove from this
       // thread" greyed here (outside a thread).
-      ouvrirFil: () => /** @type {(s: Parameters<typeof openThreadWith>[0], open?: unknown, opts?: unknown) => Promise<void>} */ (openThreadWith)(s, openStrip, { fermer: closeStrip }),
+      ouvrirFil: () => openThreadWith(s),
       ajouterAFil: () => openStrip(threadAAddStrip(s, { fermer: closeStrip, apres: reread })),
       // hand off, read the handoff.
       relayer: () => openStrip(handoffStrip(s, { fermer: closeStrip, apres: reread })),

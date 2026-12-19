@@ -59,13 +59,27 @@ type capabilityEntryJSON struct {
 	Modes       json.RawMessage `json:"modes,omitempty"`
 }
 
-func buildPresentCapabilityEntryFromRaw(key string, rawVal json.RawMessage) capabilityEntryJSON {
-	entry := capabilityEntryJSON{
-		State:  "yes",
-		Kind:   "yes",
-		Reason: json.RawMessage("null"),
-		Level:  capabilityLevel(key),
+// presentCapabilityEntry is a declared capability: reason null, at its level.
+func presentCapabilityEntry(level string) capabilityEntryJSON {
+	return capabilityEntryJSON{State: "yes", Kind: "yes", Reason: json.RawMessage("null"), Level: level}
+}
+
+// absentCapabilityEntry is an absent capability with its reason as text.
+func absentCapabilityEntry(kind, reason, level string) capabilityEntryJSON {
+	return missingCapabilityEntry(kind, unescapedJSON(reason), level)
+}
+
+// reasonText is the reason as text; "" when it is null or not a string.
+func (e capabilityEntryJSON) reasonText() string {
+	var reason string
+	if json.Unmarshal(e.Reason, &reason) != nil {
+		return ""
 	}
+	return reason
+}
+
+func buildPresentCapabilityEntryFromRaw(key string, rawVal json.RawMessage) capabilityEntryJSON {
+	entry := presentCapabilityEntry(capabilityLevel(key))
 	var vm map[string]json.RawMessage
 	if json.Unmarshal(rawVal, &vm) != nil || vm == nil {
 		return entry
