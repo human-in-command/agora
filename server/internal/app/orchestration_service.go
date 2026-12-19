@@ -221,7 +221,7 @@ type InstallationItemInput struct {
 	AccountLabel     string
 	AccountType      string
 	Accounts         []InstallationAccountInput
-	Capabilities     map[string]any
+	Capabilities     map[string]json.RawMessage
 	TestedMinVersion string
 	TestedMaxVersion string
 	CompatStatus     string
