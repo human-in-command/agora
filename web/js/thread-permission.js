@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — thread-permission.js: the permission a thread session is waiting for, shown above
  * the composer while the blockage lasts (docs/conception-permissions.md § 8).
@@ -48,6 +47,7 @@ function formatShellCommand(text) {
  */
 function commandHighlights(cmd) {
   if (!cmd) return [];
+  /** @type {Array<[RegExp, string]>} */
   const patterns = [
     [/\bdocker\s+compose\b/i, 'docker compose'],
     [/\bdocker\b/i, 'docker'],

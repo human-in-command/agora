@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, thread-list.js:
  * the list of threads: filters, "New thread", cards.
@@ -248,7 +247,7 @@ function drawList(list, items, total, complete) {
  */
 function drawSections(box, items) {
   for (const s of classifyThreads(items, { maintenantMs: Date.now(), participe: iTakePart,
-    nonLu: (t) => unreadThread(t.id, t) })) {
+    nonLu: (/** @type {any} */ t) => unreadThread(t.id, t) })) {
     box.appendChild(sectionHeader(s, 'fils', () => drawSections(clear(box), itemsLast)));
     if (foldedSection(s, 'fils')) continue;
     // Each 1-1 thread under the thread of its announcement.

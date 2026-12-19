@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, thread.js:
  * Open-thread screen orchestrator: loading (`loadThread`), anchor jumping (`jumpToMessage`),
@@ -176,7 +175,7 @@ export async function jumpToMessage(id, anchor) {
   if (!f || f.id !== id) { loadThread(id); return; }
   let el = f.box.querySelector(`[data-mid="${anchor}"]`);
   const loadMoreBtn = f.box.querySelector(':scope > .load-more');
-  const oldestLoadedId = oldestThreadMessageId(msgsById.values(), id);
+  const oldestLoadedId = oldestThreadMessageId(/** @type {any} */ (msgsById.values()), id);
   const action = sameThreadAnchorAction({ inDom: !!el, anchor, oldestLoadedId, hasMore: !!loadMoreBtn });
   if (action === 'scroll') {
     highlightAnchor(el, true);
@@ -423,6 +422,6 @@ export async function loadThread(id, keep) {
 afterAction('fil', () => followThread(true));
 
 addEventListener('odea:masques', (ev) => {
-  const { tid } = ev.detail || {};
+  const { tid } = /** @type {CustomEvent} */ (ev).detail || {};
   if (tid && tid === threadId) loadThread(tid, true);
 });

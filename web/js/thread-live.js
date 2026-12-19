@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — thread-live.js:
  * Live tracking for an open thread: inline question controls (`setQuestionsThread`),
@@ -90,7 +89,7 @@ export function createThreadLive({
       const r = el.getBoundingClientRect();
       return { rid: Number(el.dataset.mid), haut: stream.scrollTop + r.top - rf.top, hauteur: r.height };
     });
-    const list = questionBubbles(cards, { scrollTop: stream.scrollTop, clientHeight: stream.clientHeight,
+    const list = questionBubbles(/** @type {any} */ (cards), { scrollTop: stream.scrollTop, clientHeight: stream.clientHeight,
       scrollHeight: stream.scrollHeight });
     bubbles.style.top = `${Math.round(rf.top - rc.top)}px`;
     bubbles.style.height = `${Math.round(rf.height)}px`;
@@ -324,7 +323,7 @@ export function createThreadLive({
             if (threadResponseInFlight) f.flux.__reponseQuestion = 0;
             f.flux.__colle = stickAfterNewMessages({
               etaitColle: Boolean(f.flux.__colle),
-              messages: added,
+              messages: /** @type {any} */ (added),
               humanType: HUMAN_TYPE,
               reponseFilEnCours: threadResponseInFlight,
             });
