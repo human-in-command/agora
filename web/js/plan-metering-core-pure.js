@@ -320,9 +320,9 @@ export function shownWindows(cs, nowMs = null) {
  * The primary scope of a provider: explicit `primary_scope` when present in `shownWindows`,
  * otherwise account-wide (`""`) when present, otherwise the first scope in `SCOPE_ORDER`.
  */
-/** @param {QuotaAccount[]} cs @returns {string} */
-export function mainScope(cs) {
-  const { groupes } = shownWindows(cs);
+/** @param {QuotaAccount[]} cs @param {number|null} [nowMs] @returns {string} */
+export function mainScope(cs, nowMs = null) {
+  const { groupes } = shownWindows(cs, nowMs);
   if (!groupes.length) return '';
   const explicit = (cs || []).map((c) => c && c.primary_scope).find((s) => s != null && String(s).trim() !== '');
   if (explicit != null) {

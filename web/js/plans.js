@@ -115,8 +115,7 @@ function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
   const longestState = longState;
   const longestResetShort = longResetShort;
 
-  const trendScope = partition.primaryScope
-    || /** @type {(cs: Parameters<typeof mainScope>[0], now?: number|null) => string} */ (mainScope)(cs, nowMs);
+  const trendScope = partition.primaryScope || mainScope(cs, nowMs);
   const win = shortWindow(cs, nowMs, trendScope);
   const ctend = win && windowAccount(cs, win, trendScope);
   const seriesEntry = windowSerie(ctend && ctend.compte, hist, win, nowMs, REQUEST_HIST_MIN, trendScope);

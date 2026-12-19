@@ -101,9 +101,7 @@ const TREND_ORDER = ['5h', 'week', 'cycle'];
  * `scope`). With `now` (ms), a stale window gives way to the next one.
  */
 export function shortWindow(cs, now, scope = null) {
-  const target = scope == null
-    ? /** @type {(cs: Parameters<typeof mainScope>[0], now?: number|null) => string} */ (mainScope)(cs, now)
-    : normalizeScope(scope);
+  const target = scope == null ? mainScope(cs, now) : normalizeScope(scope);
   const measured = new Set();
   const fresh = new Set();
   const collect = (filterScope) => {
