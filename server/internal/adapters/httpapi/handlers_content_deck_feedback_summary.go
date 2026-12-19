@@ -113,7 +113,7 @@ func decisionTallySummary(liveBlocks []domain.Block) (string, []string) {
 	}
 	// Statuses no choice names keep a stable order: sorted by key, after the
 	// known statuses, so the tally never depends on map iteration order.
-	unknown := make([]string, 0, len(counts)-len(order))
+	var unknown []string
 	for k := range counts {
 		if !seen[k] {
 			unknown = append(unknown, k)
