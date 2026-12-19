@@ -429,6 +429,19 @@ class QuotedPathTests(unittest.TestCase):
         self.assertEqual(added, {'x\ty_test.go': ['t.Skip("x")']})
 
 
+class ReviewRoundFourTests(unittest.TestCase):
+    def test_nosec_and_nolint_match_whole_words_only(self) -> None:
+        self.assertEqual(nb.check_silencers(added("a.go", "d := 3 * time.Nanosecond", "x := nolinting"), ""), [])
+        self.assertEqual(len(nb.check_silencers(added("a.go", "x := f() // #nosec G104"), "")), 1)
+        self.assertEqual(len(nb.check_silencers(added("a.go", "x := f() //nolint:errcheck"), "")), 1)
+
+    def test_unicode_line_separators_do_not_hide_the_rest_of_a_line(self) -> None:
+        diff = ("diff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -0,0 +1 @@\n"
+                "+const x = 1; // a\u2028b\x0c// @ts-ignore\n")
+        added_lines, _ = nb.parse_diff(diff)
+        self.assertEqual(len(nb.check_silencers(nb.Change(statuses={"a.js": "M"}, added=added_lines), "")), 1)
+
+
 class ReviewRoundThreeTests(unittest.TestCase):
     def test_float_or_string_leaf_refused_not_read_as_removed(self) -> None:
         self.assertEqual(len(nb.check_json_ceiling(CEIL, js({"a": {"x": 3}}), js({"a": {"x": 99.0}}))), 1)
@@ -528,6 +541,14 @@ class GitLayerTests(unittest.TestCase):
         self.commit()
         errors = nb.run_checks(nb.collect("main~1", cwd=self.dir), "")
         self.assertEqual(len(errors), 1, errors)
+
+    def test_a_binary_image_in_the_change_does_not_crash_the_check(self) -> None:
+        png = bytes.fromhex("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489")
+        Path(self.dir, "web").mkdir(exist_ok=True)
+        Path(self.dir, "web/logo.png").write_bytes(png + bytes(range(128, 256)))
+        self.commit()
+        change = nb.collect("main~1", cwd=self.dir)
+        self.assertEqual(nb.run_checks(change, ""), [])
 
     def test_main_reads_labels_and_body_from_env(self) -> None:
         self.write("x_test.go", "package x\nfunc TestX(t *testing.T) { t.Skip(\"no\") }\n")

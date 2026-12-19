@@ -59,7 +59,7 @@ TEST_SECTION = "Test changes"
 GENERIC_STEMS = frozenset({"index", "main", "mod", "utils", "util", "helpers", "common", "types", "app", "init"})
 
 _CEILING_LINE = re.compile(r"^// typecheck-ceiling: (\d+)")
-_COMMON_SILENCER = r"nolint|@ts-ignore|@ts-nocheck|@ts-expect-error|eslint-disable|lint:ignore|nosec"
+_COMMON_SILENCER = r"\bnolint\b|@ts-ignore|@ts-nocheck|@ts-expect-error|eslint-disable|lint:ignore|\bnosec\b"
 _SILENCERS = {
     (".go",): re.compile(_COMMON_SILENCER + r"|\.Skip(?:f|Now)?\s*\("),
     (".js", ".mjs", ".cjs", ".ts", ".tsx"): re.compile(
@@ -456,7 +456,7 @@ def parse_diff(diff_text: str) -> tuple[dict[str, list[str]], dict[str, list[str
             return None
         return _unquote(raw)[2:]
 
-    for line in diff_text.splitlines():
+    for line in diff_text.split("\n"):
         if line.startswith("diff --git "):
             old_path, path, in_hunk = None, None, False
         elif not in_hunk and line.startswith("--- "):
@@ -499,11 +499,11 @@ def _wants_text(path: str) -> bool:
 
 def _git(cwd: str | None, *args: str) -> str:
     return subprocess.run(["git", "-c", "core.quotepath=off", *args], check=True, capture_output=True,
-                          text=True, cwd=cwd).stdout
+                          text=True, errors="replace", cwd=cwd).stdout
 
 
 def _show(cwd: str | None, rev: str, path: str) -> str | None:
-    run = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True, cwd=cwd)
+    run = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True, errors="replace", cwd=cwd)
     return run.stdout if run.returncode == 0 else None
 
 
@@ -514,7 +514,8 @@ def collect(base_rev: str, cwd: str | None = None, head: str = "HEAD") -> Change
         _git(cwd, "diff", "--name-status", "-z", "-M", mb, head))
     change.added, change.removed = parse_diff(_git(cwd, "diff", "-U0", "-M", "--no-color", "--text", "--no-ext-diff", "--no-textconv",
               "--src-prefix=a/", "--dst-prefix=b/", mb, head))
-    grep = subprocess.run(["git", "grep", "-h", "-E", "uses *:", mb, "--", ".github"], capture_output=True, text=True, cwd=cwd)
+    grep = subprocess.run(["git", "grep", "-h", "-E", "uses *:", mb, "--", ".github"], capture_output=True, text=True,
+                          errors="replace", cwd=cwd)
     change.known_actions = _actions(grep.stdout)
     for path, status in change.statuses.items():
         if not (_wants_text(path) or _wants_text(change.renamed.get(path, path))):
