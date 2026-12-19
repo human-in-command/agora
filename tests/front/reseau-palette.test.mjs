@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
@@ -24,7 +25,7 @@ function cas(nom, f) {
 const CSS = readFileSync(STATIC + 'odea.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const RESEAU = ['js/network.js', 'js/network-palette.js', 'js/network-timeline.js', 'js/network-monitor.js', 'js/network-panels.js']
   .map((rel) => readFileSync(STATIC + rel, 'utf8')).join('\n');
-const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
+const SCENE = sceneSource();   // the scene start (network-init.js) and the modules cut out of it
 
 /** The `--scene-*` tokens of the blocks whose selector is exactly `sel`. */
 function jetons(sel) {
