@@ -12,14 +12,14 @@ import (
 
 func TestCandidateSessionItemWire(t *testing.T) {
 	t.Parallel()
-	model, role, warning := "m1", "Lead", "Session has no active push deliverer."
+	model, role, warning := "m1", "Lead", "no_push_deliverer"
 	for name, c := range map[string]struct {
 		item candidateSessionItem
 		role any
 		mod  any
 		warn any
 	}{
-		"full": {candidateSessionItem{Model: &model, SessionRole: &role, Warning: &warning}, role, model, warning},
+		"full": {candidateSessionItem{Model: &model, SessionRole: &role, WarningCode: &warning}, role, model, warning},
 		"bare": {candidateSessionItem{}, nil, nil, nil},
 	} {
 		c.item.Ref, c.item.Handle, c.item.Name, c.item.SessionID, c.item.SessionCode = "a@m#c", "a@m", "a", 7, "c"
@@ -27,7 +27,7 @@ func TestCandidateSessionItemWire(t *testing.T) {
 		former := map[string]any{
 			"ref": "a@m#c", "handle": "a@m", "name": "a", "machine": "", "agent_type": "", "repo": "",
 			"session_id": int64(7), "session_code": "c", "session_role": c.role,
-			"display_name": "", "address": "", "model": c.mod, "warning": c.warn,
+			"display_name": "", "address": "", "model": c.mod, "warning_code": c.warn,
 			"spaces": []string{"work"}, "all_spaces": false,
 		}
 		assertSameJSONValue(t, name, former, c.item)
@@ -36,9 +36,9 @@ func TestCandidateSessionItemWire(t *testing.T) {
 
 func TestCandidateAgentItemWire(t *testing.T) {
 	t.Parallel()
-	unavailable := "No open session and cannot be spawned on this host."
+	unavailable := "no_open_or_spawn"
 	for name, u := range map[string]*string{"available": nil, "unavailable": &unavailable} {
-		item := candidateAgentItem{Ref: "a@m", Handle: "a@m", Name: "a", Machine: "m", Repo: "r", Address: "a@m", LastSeenAt: "t", Unavailable: u}
+		item := candidateAgentItem{Ref: "a@m", Handle: "a@m", Name: "a", Machine: "m", Repo: "r", Address: "a@m", LastSeenAt: "t", UnavailableCode: u}
 		item.setSpaces(domain.SpaceSet{AllSpaces: true})
 		var un any
 		if u != nil {
@@ -46,7 +46,7 @@ func TestCandidateAgentItemWire(t *testing.T) {
 		}
 		former := map[string]any{
 			"ref": "a@m", "handle": "a@m", "name": "a", "machine": "m", "agent_type": "", "repo": "r",
-			"session_id": nil, "address": "a@m", "last_seen_at": "t", "warning": nil, "unavailable": un,
+			"session_id": nil, "address": "a@m", "last_seen_at": "t", "warning_code": nil, "unavailable_code": un,
 			"spaces": []string{}, "all_spaces": true,
 		}
 		assertSameJSONValue(t, name, former, item)

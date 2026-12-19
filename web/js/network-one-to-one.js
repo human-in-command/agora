@@ -12,7 +12,7 @@ import { current } from './state.js';
 import { graph } from './network-graph.js';
 import { hideTip } from './network-tips.js';
 import { humLabel } from './network-names.js';
-import { localizeServerText, tp } from './i18n-pure.js';
+import { noticeText, tp } from './i18n-pure.js';
 
 // -- thread with a session by double click ----------------------
 //
@@ -97,7 +97,7 @@ function openDialogOneForOne(s) {
     input,
     terminated ? h('div', { class: 'warn-line',
       text: tp('net.one2one_ended') })
-      : s.warning ? h('div', { class: 'warn-line', text: localizeServerText(s.warning) }) : null,
+      : s.warning_code ? h('div', { class: 'warn-line', text: noticeText(s.warning_code) }) : null,
     h('div', { class: 'cmp-act' },
       terminated ? null : h('span', { class: 'cmp-hint', text: tp('net.one2one_hint', { adresse: address }) }),
       h('span', { class: 'pt-fill' }), cancel, open),

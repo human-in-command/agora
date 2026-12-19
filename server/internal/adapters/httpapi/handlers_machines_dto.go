@@ -52,6 +52,7 @@ type capabilityEntryJSON struct {
 	State       string          `json:"state"`
 	Kind        string          `json:"kind"`
 	Reason      json.RawMessage `json:"reason"`
+	ReasonCode  *string         `json:"reason_code"`
 	Level       string          `json:"level"`
 	Via         *string         `json:"via,omitempty"`
 	Reliability *string         `json:"reliability,omitempty"`
@@ -67,6 +68,12 @@ func presentCapabilityEntry(level string) capabilityEntryJSON {
 // absentCapabilityEntry is an absent capability with its reason as text.
 func absentCapabilityEntry(kind, reason, level string) capabilityEntryJSON {
 	return missingCapabilityEntry(kind, unescapedJSON(reason), level)
+}
+
+// codedAbsentCapabilityEntry is an absent capability the server decided: the code travels
+// alone and reason is null.
+func codedAbsentCapabilityEntry(kind apiv3.CapabilityAbsenceKind, level string, code domain.NoticeCode) capabilityEntryJSON {
+	return capabilityEntryJSON{State: "no", Kind: string(kind), Reason: json.RawMessage("null"), ReasonCode: ptrOf(string(code)), Level: level}
 }
 
 // reasonText is the reason as text; "" when it is null or not a string.
@@ -99,13 +106,19 @@ func buildPresentCapabilityEntryFromRaw(key string, rawVal json.RawMessage) capa
 	return entry
 }
 
+// missingCapabilityEntry is the entry of an absent capability: when the connector's reason
+// is a tool decision code, the code travels alone and reason is null; otherwise reason is the
+// connector's free text.
 func missingCapabilityEntry(kind string, whyRaw json.RawMessage, level string) capabilityEntryJSON {
-	return capabilityEntryJSON{
-		State:  "no",
-		Kind:   kind,
-		Reason: whyRaw,
-		Level:  level,
+	entry := capabilityEntryJSON{State: "no", Kind: kind, Reason: whyRaw, Level: level}
+	var why string
+	if json.Unmarshal(whyRaw, &why) == nil {
+		if code := domain.NoticeCodeFromConnectorReason(why); code != "" {
+			entry.Reason = json.RawMessage("null")
+			entry.ReasonCode = ptrOf(string(code))
+		}
 	}
+	return entry
 }
 
 func resolveMissingCapabilityKindFromRaw(key, reason string, missingKinds, missingCodes map[string]json.RawMessage) apiv3.CapabilityAbsenceKind {
@@ -146,15 +159,11 @@ func rewriteCapabilityReasonNotDeclared(caps any) any {
 		if json.Unmarshal(rawEntry, &e) != nil || e == nil {
 			continue
 		}
-		rawReason, ok := e["reason"]
-		if !ok {
+		var code string
+		if json.Unmarshal(e["reason_code"], &code) != nil || code != string(domain.NoticeNoActiveConnector) {
 			continue
 		}
-		var reason string
-		if json.Unmarshal(rawReason, &reason) != nil || reason != "not declared: no active connector" {
-			continue
-		}
-		e["reason"] = json.RawMessage(`"not declared"`)
+		e["reason_code"] = json.RawMessage(`"` + string(domain.NoticeNotDeclared) + `"`)
 		nb, err := json.Marshal(e)
 		if err != nil {
 			continue

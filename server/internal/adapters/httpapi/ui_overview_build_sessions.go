@@ -341,7 +341,7 @@ func (b *overviewSessionBuild) buildOverviewSessionEntry(sr overviewSessRow) uiO
 	presPtr := b.sessionPresence(sr)
 	liveState, answer := b.sessionLiveState(sr, presPtr)
 	hasDeliverer := sessionHasActivePushDeliverer(b.now, sr.endedAt, sr.deliverer, sr.delivererAt, sr.heartbeatAt, presPtr)
-	warningVal := b.sessionWarning(sr, isOwned, hasDeliverer)
+	warningVal := b.sessionWarningCode(sr, isOwned, hasDeliverer)
 	presVal, presNote, lastPulseAt, inTurn := b.sessionPresenceFields(sr, presPtr, isOwned)
 	wakeMode := sr.wakeMode
 	if wakeMode == "" {
@@ -367,7 +367,7 @@ func (b *overviewSessionBuild) buildOverviewSessionEntry(sr overviewSessRow) uiO
 		Level:            vf.levelVal,
 		RequestedLevel:   nullableStrPtr(b.requestedLevels[sr.id]),
 		InTurn:           inTurn,
-		Warning:          warningVal,
+		WarningCode:      warningVal,
 		AgentHandle:      vf.agentHandleVal,
 		AgentName:        vf.agentNameVal,
 		OwnerDisplayName: sr.ownerDisplayName,
@@ -473,10 +473,10 @@ func (b *overviewSessionBuild) sessionLiveState(sr overviewSessRow, presPtr *por
 	return liveState, answer
 }
 
-// sessionWarning: the no-active-deliverer warning of an owned live session.
-func (b *overviewSessionBuild) sessionWarning(sr overviewSessRow, isOwned, hasDeliverer bool) *string {
+// sessionWarningCode: the no-active-deliverer warning of an owned live session.
+func (b *overviewSessionBuild) sessionWarningCode(sr overviewSessRow, isOwned, hasDeliverer bool) *string {
 	if isOwned && sr.endedAt == nil && !sr.hibernated && !hasDeliverer {
-		return ptrOf("Session has no active push deliverer.")
+		return ptrOf(string(domain.NoticeNoPushDeliverer))
 	}
 	return nil
 }

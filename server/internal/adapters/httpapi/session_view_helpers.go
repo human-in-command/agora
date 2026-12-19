@@ -35,7 +35,7 @@ var defaultSessionCapabilityKeys = []string{
 func defaultSessionCapabilities() map[string]capabilityEntryJSON {
 	out := make(map[string]capabilityEntryJSON, len(defaultSessionCapabilityKeys))
 	for _, k := range defaultSessionCapabilityKeys {
-		out[k] = absentCapabilityEntry(string(apiv3.CapabilityUnavailable), "not declared: no active connector", capabilityLevel(k))
+		out[k] = codedAbsentCapabilityEntry(apiv3.CapabilityUnavailable, capabilityLevel(k), domain.NoticeNoActiveConnector)
 	}
 	return out
 }
