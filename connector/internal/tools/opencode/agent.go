@@ -38,7 +38,11 @@ type conversation struct {
 	// coldStartMargin: extra startup grace when launching against a cold
 	// endpoint (warm == false); zero when already warm or not applicable.
 	coldStartMargin time.Duration // runtime, not serialized
+	settling        string        // runtime: the key of the turn being folded in (see stepcount.go)
 }
+
+// SpineSettling: turnspine.TurnSettling — the turn a readopted fold is about to count.
+func (c *conversation) SpineSettling(ev *persistedTurn) { c.settling = turnKey(ev) }
 
 // Agent: the OpenCode adapter — the embedded turnspine.Core is the shared agent
 // core; opencode adds its own (welcome sheet, version cache, model catalog).

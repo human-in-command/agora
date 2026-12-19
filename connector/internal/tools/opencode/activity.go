@@ -34,7 +34,14 @@ func (a *Agent) noteResult(c *conversation, r Result, output string) {
 	if c == nil {
 		return
 	}
-	a.settleCount(c, output)
+	a.Mu.Lock()
+	key := c.settling
+	if ev := c.SpinePersisted(); key == "" && ev != nil {
+		key = turnKey(ev)
+	}
+	c.settling = ""
+	a.Mu.Unlock()
+	a.settleCount(c, key, output)
 	a.Mu.Lock()
 	if m := c.Model; m != "" && c.Tokens != nil {
 		c.TurnModel = m

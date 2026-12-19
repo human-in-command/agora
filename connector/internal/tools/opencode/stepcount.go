@@ -169,22 +169,25 @@ func (a *Agent) countProgress(c *conversation, ev *persistedTurn) {
 // settleCount: the end of a turn. The steps beyond what was counted are added,
 // the turn is counted once if it had a step, and its count is closed: a second
 // settling of the same turn (a restart between the settling and the erasing of
-// the persisted turn) and a late look of the watcher add nothing. A turn whose
-// count was never opened (found dead at startup, without a watcher) is counted
-// whole.
-func (a *Agent) settleCount(c *conversation, output string) {
+// the persisted turn) and a late look of the watcher add nothing. A count of
+// ANOTHER turn (or none: the connector fell before the turn's count was opened,
+// or the turn was already running when it was updated) means this turn was never
+// counted: it is counted whole. `key` names the turn; "" (unknown) takes the open
+// count there is.
+func (a *Agent) settleCount(c *conversation, key, output string) {
 	if c == nil {
 		return
 	}
 	a.Mu.Lock()
 	defer a.Mu.Unlock()
 	st := c.Counted
-	if st != nil && st.Done {
-		return
-	}
-	key := ""
-	if st != nil {
+	switch {
+	case key == "" && st != nil && !st.Done:
 		key = st.Key
+	case st != nil && st.Key != key:
+		st = nil
+	case st != nil && st.Done:
+		return
 	}
 	next, r := advance(st, key, output, true)
 	c.Tokens = addSteps(c.Tokens, r, turnspine.NowISO())

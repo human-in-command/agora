@@ -59,7 +59,7 @@ func TestTurnEndDoesNotCountAgain(t *testing.T) {
 	a.countProgress(c, ev)
 	appendTo(t, out, stepLine) // written after the last look
 	b, _ := os.ReadFile(out)
-	a.settleCount(c, string(b))
+	a.settleCount(c, turnKey(ev), string(b))
 	if c.Tokens.Requests != 3 || c.Tokens.Input != 30 || c.Tokens.Turns != 1 {
 		t.Fatalf("three steps, one turn: %+v", c.Tokens)
 	}
@@ -79,7 +79,7 @@ func TestCountSurvivesARestart(t *testing.T) {
 	appendTo(t, out, stepLine)
 	a.countProgress(c, ev)
 	b, _ := os.ReadFile(out)
-	a.settleCount(c, string(b))
+	a.settleCount(c, turnKey(ev), string(b))
 	if c.Tokens.Requests != 2 || c.Tokens.Turns != 1 {
 		t.Fatalf("%+v", c.Tokens)
 	}
@@ -93,7 +93,7 @@ func TestInterruptedTurnKeepsItsSteps(t *testing.T) {
 	if c.Tokens.Requests != 1 {
 		t.Fatalf("a cut line is not a step: %+v", c.Tokens)
 	}
-	a.settleCount(c, stepLine+stepLine[:40])
+	a.settleCount(c, turnKey(ev), stepLine+stepLine[:40])
 	if c.Tokens.Requests != 1 || c.Tokens.Turns != 1 {
 		t.Fatalf("%+v", c.Tokens)
 	}
@@ -101,14 +101,39 @@ func TestInterruptedTurnKeepsItsSteps(t *testing.T) {
 
 // A turn found dead at startup, never watched: its whole output is counted once.
 func TestUnwatchedTurnIsCountedAtItsEnd(t *testing.T) {
-	a, c, _, _ := countTestTurn(t)
-	a.settleCount(c, stepLine+stepLine)
+	a, c, ev, _ := countTestTurn(t)
+	a.settleCount(c, turnKey(ev), stepLine+stepLine)
 	if c.Tokens.Requests != 2 || c.Tokens.Turns != 1 {
 		t.Fatalf("%+v", c.Tokens)
 	}
-	a.openCount(c, &persistedTurn{PID: 1, Output: "/x/next.out", StartedAt: "2026-12-19T11:00:00Z"})
-	a.settleCount(c, stepLine) // the next turn, found dead at startup
+}
+
+// The state of the PREVIOUS turn is closed, and this turn's count was never
+// opened (the connector fell before its watcher, or it was already running at
+// the update): it is counted whole, never skipped.
+func TestNeverOpenedTurnAfterAClosedOneIsCounted(t *testing.T) {
+	a, c, ev, _ := countTestTurn(t)
+	a.openCount(c, ev)
+	a.settleCount(c, turnKey(ev), stepLine)
+	next := &persistedTurn{PID: 2, Output: "/x/next.out", StartedAt: "2026-12-19T11:00:00Z"}
+	a.settleCount(c, turnKey(next), stepLine+stepLine)
 	if c.Tokens.Requests != 3 || c.Tokens.Turns != 2 {
+		t.Fatalf("the second turn must be counted: %+v", c.Tokens)
+	}
+	a.settleCount(c, turnKey(next), stepLine+stepLine) // and still once
+	if c.Tokens.Requests != 3 || c.Tokens.Turns != 2 {
+		t.Fatalf("counted twice: %+v", c.Tokens)
+	}
+}
+
+// An open count of ANOTHER turn (a previous attempt) never lends its offset.
+func TestOpenCountOfAnotherTurnIsLeftAside(t *testing.T) {
+	a, c, ev, out := countTestTurn(t)
+	appendTo(t, out, stepLine+stepLine+stepLine)
+	a.countProgress(c, ev) // 3 steps counted, count still open
+	next := &persistedTurn{PID: 2, Output: "/x/other.out", StartedAt: "2026-12-19T12:00:00Z"}
+	a.settleCount(c, turnKey(next), stepLine)
+	if c.Tokens.Requests != 4 || c.Tokens.Turns != 1 {
 		t.Fatalf("%+v", c.Tokens)
 	}
 }
@@ -120,7 +145,7 @@ func TestSettlingTwiceCountsOnce(t *testing.T) {
 	a.openCount(c, ev)
 	appendTo(t, out, stepLine+stepLine)
 	b, _ := os.ReadFile(out)
-	a.settleCount(c, string(b))
+	a.settleCount(c, turnKey(ev), string(b))
 	// the connector falls, restarts, finds the dead turn again
 	var back conversation
 	raw, err := json.Marshal(c)
@@ -130,7 +155,7 @@ func TestSettlingTwiceCountsOnce(t *testing.T) {
 	if err := json.Unmarshal(raw, &back); err != nil {
 		t.Fatal(err)
 	}
-	a.settleCount(&back, string(b))
+	a.settleCount(&back, turnKey(ev), string(b))
 	if back.Tokens.Requests != 2 || back.Tokens.Turns != 1 {
 		t.Fatalf("counted twice: %+v", back.Tokens)
 	}
@@ -214,7 +239,7 @@ func TestWatcherAgainstSettle(t *testing.T) {
 			}
 		}()
 	}
-	a.settleCount(c, string(b))
+	a.settleCount(c, turnKey(ev), string(b))
 	wg.Wait()
 	a.Mu.Lock()
 	defer a.Mu.Unlock()
