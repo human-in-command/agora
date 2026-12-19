@@ -1,4 +1,3 @@
-// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, plans.js:
  * the collapsible AI plan ribbon below the header navigation: one compact card per provider,
@@ -116,7 +115,8 @@ function buildProviderModel(cs, hist, usage, manualOnlyIds, nowMs) {
   const longestState = longState;
   const longestResetShort = longResetShort;
 
-  const trendScope = partition.primaryScope || mainScope(cs, nowMs);
+  const trendScope = partition.primaryScope
+    || /** @type {(cs: Parameters<typeof mainScope>[0], now?: number|null) => string} */ (mainScope)(cs, nowMs);
   const win = shortWindow(cs, nowMs, trendScope);
   const ctend = win && windowAccount(cs, win, trendScope);
   const seriesEntry = windowSerie(ctend && ctend.compte, hist, win, nowMs, REQUEST_HIST_MIN, trendScope);
@@ -385,7 +385,7 @@ function wireInteractions() {
   if (wired) return;
   wired = true;
   document.addEventListener('click', (ev) => {
-    if ((openProvider || levelsOpen) && !ev.target.closest('#forfaits')) {
+    if ((openProvider || levelsOpen) && !/** @type {Element} */ (ev.target).closest('#forfaits')) {
       openProvider = null;
       levelsOpen = false;
       if (lastDraw) lastDraw();
@@ -487,9 +487,10 @@ function drawRibbon() {
       || bareUnmeasuredEntry(cs, displayName(cs[0]), manualOnlyIds);
     if (item) {
       const live = accountLiveUsage(cs, nowMs);
-      if (live.usage24h) item.usage24h = live.usage24h;
-      if (live.usage7d) item.usage7d = live.usage7d;
-      if (live.retry) item.retry = live.retry;
+      const entry = /** @type {typeof item & Partial<typeof live>} */ (item);
+      if (live.usage24h) entry.usage24h = live.usage24h;
+      if (live.usage7d) entry.usage7d = live.usage7d;
+      if (live.retry) entry.retry = live.retry;
       UI_ENTRY_KEYS.set(item, cs[0].id == null ? cs[0].provider : `${cs[0].provider}:${cs[0].id}`);
     }
     return item;

@@ -1,4 +1,3 @@
-// typecheck-ceiling: 5
 /*
  * Odea v2 — usage-panels.js:
  * Consumption screen visual panels: compact top provider ribbon (`renderProviderRibbon`),
@@ -382,6 +381,13 @@ export function partialBadge(price) {
   return h('span', { class: 'co-partial', title: tip, text });
 }
 
+/**
+ * @param {string} title
+ * @param {any[]} rows
+ * @param {{ key: string, of: (row: any) => any, name: (key: any) => string }} dim
+ * @param {number} windowTotal
+ * @param {{ filters?: Record<string, any[]>, slotsFor?: (dim: any, rows: any[]) => any, onToggleFilter?: (next: any) => void, priceOf?: (group: any) => any, inert?: boolean }} [opts]
+ */
 function ring(title, rows, dim, windowTotal, { filters, slotsFor, onToggleFilter, priceOf, inert } = {}) {
   const groups = groupRows(rows, dim.of);
   const shares = pieShares(groups, slotsFor(dim, rows), dim.name);

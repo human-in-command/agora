@@ -1,4 +1,3 @@
-// typecheck-ceiling: 7
 /*
  * Odea v2 — the user's interface, tool-sheet.js:
  * the two tool capability views of the Machines screen (#728, Lot 3):
@@ -240,6 +239,9 @@ export function placeToolStrip(el) {
 // -- filterable comparison view (/machines/tools)
 // ---------------------------------------------------------------------------------
 
+/** @typedef {ReturnType<typeof compareRows>[number]} CompareRow */
+
+/** @type {import('./tool-capabilities-pure.js').CapabilityFilters} */
 let capFilters = { ...DEFAULT_CAP_FILTERS };
 
 function rowConsequence(r, activeTools) {
@@ -248,7 +250,7 @@ function rowConsequence(r, activeTools) {
 }
 
 function desktopMatrix(rows, activeTools, lit) {
-  const groups = bySubject(rows);
+  const groups = /** @type {Array<{subject: string, items: CompareRow[]}>} */ (/** @type {unknown} */ (bySubject(rows)));
   const bodyRows = [];
   for (const g of groups) {
     bodyRows.push(h('tr', { class: 'tc-subject-row' },
@@ -273,7 +275,7 @@ function desktopMatrix(rows, activeTools, lit) {
 }
 
 function mobileCards(rows, activeTools) {
-  const groups = bySubject(rows);
+  const groups = /** @type {Array<{subject: string, items: CompareRow[]}>} */ (/** @type {unknown} */ (bySubject(rows)));
   return h('div', { class: 'tc-cards' }, groups.map((g) => h('div', { class: 'tc-card-group' },
     h('h3', { class: 'tc-card-subject', text: tp(`machines.subject_${g.subject}`) }),
     g.items.map((r) => {
