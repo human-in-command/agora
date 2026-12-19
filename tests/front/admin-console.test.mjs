@@ -9,7 +9,7 @@
 
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
-import { setAppLanguage } from '../../web/js/i18n-pure.js';
+import { setAppLanguage, tp } from '../../web/js/i18n-pure.js';
 
 const chemin = fileURLToPath(new URL('../../web/js/admin-console-pure.js', import.meta.url));
 let P;
@@ -218,6 +218,16 @@ cas('labels: EN and FR both carry every key of the console', () => {
 cas('labels: an unknown key is returned as is, the language falls back to fr', () => {
   setAppLanguage('en');
   assert.equal(P.admT('adm.not_a_key'), 'adm.not_a_key');
+  setAppLanguage('fr');
+});
+
+cas('labels: the update stamp carries its own label, the console adds none (#1028)', () => {
+  for (const lang of ['en', 'fr']) {
+    setAppLanguage(lang);
+    assert.equal(P.admT('adm.updated', { quand: 'x' }), 'adm.updated', `${lang}: no second label in the console catalog`);
+    const stamp = tp('network.updated', { heure: '21:12' });
+    assert.equal(stamp, lang === 'en' ? 'updated 21:12' : 'mis à jour 21:12', `${lang}: the label appears once`);
+  }
   setAppLanguage('fr');
 });
 
