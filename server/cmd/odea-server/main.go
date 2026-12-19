@@ -97,7 +97,7 @@ type config struct {
 	SecretKeyHex          string
 	SecretKeyID           string
 	PasskeyRPID           string
-	PasskeyOrigin         string
+	PublicURL             string
 	StaticDir             string
 	BinariesDir           string
 	ModelsDir             string
@@ -224,7 +224,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	dbFlag := fs.String("database-url", defaultDB, "PostgreSQL connection URL")
 	valkeyFlag := fs.String("valkey-addr", defaultValkey, "Valkey address (cluster profile)")
 	passkeyRPIDFlag := fs.String("passkey-rp-id", defaultPasskeyRPID, "optional WebAuthn passkey relying party ID")
-	publicURLFlag := fs.String("public-url", defaultPublicURL, "optional public base URL (used as WebAuthn passkey origin)")
+	publicURLFlag := fs.String("public-url", defaultPublicURL, "optional public base URL (guest entry links and WebAuthn passkey origin)")
 	staticDirFlag := fs.String("static-dir", defaultStaticDir, "optional directory of web UI static files")
 	binariesDirFlag := fs.String("binaries-dir", defaultBinariesDir, "optional directory of published connector binaries and manifests")
 	modelsDirFlag := fs.String("models-dir", defaultModelsDir, "optional directory of the instance's own model files (docs/reference/models.md)")
@@ -287,7 +287,7 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		SecretKeyHex:          strings.TrimSpace(defaultSecretKeyHex),
 		SecretKeyID:           strings.TrimSpace(defaultSecretKeyID),
 		PasskeyRPID:           strings.TrimSpace(*passkeyRPIDFlag),
-		PasskeyOrigin:         strings.TrimRight(strings.TrimSpace(*publicURLFlag), "/"),
+		PublicURL:             strings.TrimRight(strings.TrimSpace(*publicURLFlag), "/"),
 		StaticDir:             strings.TrimSpace(*staticDirFlag),
 		BinariesDir:           strings.TrimSpace(*binariesDirFlag),
 		ModelsDir:             strings.TrimSpace(*modelsDirFlag),
@@ -532,16 +532,14 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 		workerSvc.SetStuckDetector(stuckDetector)
 
 		httpHandle = httpapi.NewRouter(httpapi.Dependencies{
-			Version:     buildVersion,
-			Commit:      buildCommit,
-			Clock:       clk,
-			Location:    cfg.Location,
-			Logger:      logger,
-			Metrics:     metrics,
-			ShutdownCtx: runCtx,
-			ReadyCheck: func(checkCtx context.Context) error {
-				return pool.Ping(checkCtx)
-			},
+			Version:          buildVersion,
+			Commit:           buildCommit,
+			Clock:            clk,
+			Location:         cfg.Location,
+			Logger:           logger,
+			Metrics:          metrics,
+			ShutdownCtx:      runCtx,
+			ReadyCheck:       func(checkCtx context.Context) error { return pool.Ping(checkCtx) },
 			DB:               pool,
 			Auth:             authSvc,
 			Enrollment:       enrollSvc,
@@ -560,7 +558,8 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			EventBus:         eventBus,
 			Ephemeral:        ephemeral,
 			PasskeyRPID:      cfg.PasskeyRPID,
-			PasskeyOrigin:    cfg.PasskeyOrigin,
+			PasskeyOrigin:    cfg.PublicURL,
+			PublicURL:        cfg.PublicURL,
 			StaticDir:        cfg.StaticDir,
 			BinariesDir:      cfg.BinariesDir,
 		})
@@ -572,7 +571,8 @@ func run(ctx context.Context, cfg config, clk ports.Clock, logger *slog.Logger, 
 			Logger:        logger,
 			ShutdownCtx:   runCtx,
 			PasskeyRPID:   cfg.PasskeyRPID,
-			PasskeyOrigin: cfg.PasskeyOrigin,
+			PasskeyOrigin: cfg.PublicURL,
+			PublicURL:     cfg.PublicURL,
 			StaticDir:     cfg.StaticDir,
 			BinariesDir:   cfg.BinariesDir,
 		})

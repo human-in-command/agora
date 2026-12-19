@@ -58,7 +58,7 @@ func (rt *Router) handleCreateGateway(w http.ResponseWriter, r *http.Request) {
 // gatewayWithCodeJSON renders a freshly created gateway with its one-time code,
 // the entry link, the ready-to-send message, and the Markdown API guide.
 func (rt *Router) gatewayWithCodeJSON(r *http.Request, res app.CreateGatewayResult) gatewayResponse {
-	return gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC()).withEntryLink(res.Code, requestBaseURL(r))
+	return gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC()).withEntryLink(res.Code, rt.entryBaseURL(r))
 }
 
 // gatewayProposalToJSON renders a proposal. It never carries a code: none
@@ -187,7 +187,7 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	baseURL := requestBaseURL(r)
+	baseURL := rt.entryBaseURL(r)
 	isOperator := actor.Kind == domain.ActorOperator || actor.CanAdmin()
 	isPersonalAgent := !isOperator && isPersonalAgentSession(actor)
 	var threadOwnerUserID *int64

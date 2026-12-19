@@ -118,3 +118,24 @@ func TestGatewayDocRoutesPublic(t *testing.T) {
 		}
 	})
 }
+
+func TestGatewayDocUsesPublicURLWhenConfigured(t *testing.T) {
+	get := func(publicURL string) string {
+		router := httpapi.NewRouter(httpapi.Dependencies{PublicURL: publicURL})
+		req := httptest.NewRequest(http.MethodGet, "/gateway/doc.md", nil)
+		req.Host = "192.0.2.10:7820"
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		return rec.Body.String()
+	}
+
+	if body := get("https://odea.example.com"); !strings.Contains(body, "https://odea.example.com/api/v3/gateway/activate") || strings.Contains(body, "192.0.2.10") {
+		t.Fatalf("guide must use the public address everywhere, got:\n%s", body)
+	}
+	if body := get(""); !strings.Contains(body, "http://192.0.2.10:7820/api/v3/gateway/activate") {
+		t.Fatalf("guide must use the request address without a public address, got:\n%s", body)
+	}
+}

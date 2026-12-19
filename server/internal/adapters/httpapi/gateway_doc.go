@@ -5,6 +5,8 @@ import (
 	"html"
 	"net/http"
 	"strings"
+
+	"agora/server/internal/domain"
 )
 
 func (rt *Router) registerGatewayDocRoutes() {
@@ -15,16 +17,15 @@ func (rt *Router) registerGatewayDocRoutes() {
 	rt.mux.HandleFunc("GET /passerelle/doc.md", rt.handleGatewayDocMarkdown)
 }
 
-func requestBaseURL(r *http.Request) string {
-	scheme := "http"
-	if r != nil && (r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")) {
-		scheme = "https"
+// entryBaseURL is the address handed to a guest in the entry link, the
+// ready-to-send message and the agent guide: the configured public address when
+// there is one, else the address of the request.
+func (rt *Router) entryBaseURL(r *http.Request) string {
+	host := ""
+	if r != nil {
+		host = r.Host
 	}
-	host := "odea.example"
-	if r != nil && strings.TrimSpace(r.Host) != "" {
-		host = strings.TrimSpace(r.Host)
-	}
-	return scheme + "://" + host
+	return domain.EntryBaseURL(rt.deps.PublicURL, isHTTPSRequest(r), host)
 }
 
 func wantsHTMLDoc(r *http.Request) bool {
@@ -42,7 +43,7 @@ func wantsHTMLDoc(r *http.Request) bool {
 }
 
 func (rt *Router) handleGatewayDocMarkdown(w http.ResponseWriter, r *http.Request) {
-	md := renderGatewayDocMarkdown(requestBaseURL(r))
+	md := renderGatewayDocMarkdown(rt.entryBaseURL(r))
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -55,7 +56,7 @@ func (rt *Router) handleGatewayDocMarkdown(w http.ResponseWriter, r *http.Reques
 }
 
 func (rt *Router) handleGatewayDoc(w http.ResponseWriter, r *http.Request) {
-	baseURL := requestBaseURL(r)
+	baseURL := rt.entryBaseURL(r)
 	md := renderGatewayDocMarkdown(baseURL)
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
