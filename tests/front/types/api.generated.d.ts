@@ -3502,7 +3502,7 @@ export interface LevelsPanelSessionJSON {
   name: string;
   model: string;
   effort: string;
-  level: Untyped;
+  level: string | null;
   requested_level: Untyped;
 }
 
@@ -7151,7 +7151,7 @@ export interface UiSessionItem {
   waiting: Untyped;
   model: string | null;
   effort: UiSessionEffort | null;
-  level: Untyped;
+  level: string | null;
   requested_level: string | null;
   hot_effort: boolean;
   requested_effort: UiSessionActionRef | null;

@@ -34,7 +34,7 @@ type detailSessionFields struct {
 	capabilities   *sessionCapabilitiesSummaryJSON
 	metrics        sessionMetricsView
 	model, effort  *string
-	level          any
+	level          *string
 	requestedLevel *string
 	warningCode    *string
 	state          any

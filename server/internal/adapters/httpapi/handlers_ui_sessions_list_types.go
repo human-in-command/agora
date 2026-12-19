@@ -118,7 +118,7 @@ type uiSessionItem struct {
 	Waiting             any                   `json:"waiting"`
 	Model               *string               `json:"model"`
 	Effort              *uiSessionEffort      `json:"effort"`
-	Level               any                   `json:"level"`
+	Level               *string               `json:"level"`
 	RequestedLevel      *string               `json:"requested_level"`
 	HotEffort           bool                  `json:"hot_effort"`
 	RequestedEffort     *uiSessionActionRef   `json:"requested_effort"`

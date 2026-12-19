@@ -160,7 +160,7 @@ type levelsPanelSessionJSON struct {
 	Name           string `json:"name"`
 	Model          string `json:"model"`
 	Effort         string `json:"effort"`
-	Level          any    `json:"level"`
+	Level          *string `json:"level"`
 	RequestedLevel any    `json:"requested_level"`
 }
 

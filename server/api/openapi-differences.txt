@@ -1320,7 +1320,6 @@ GET /api/v3/ui/model-selection/panel $.models[].serves_ranks: nullable in code, 
 GET /api/v3/ui/model-selection/panel $.models[]: spec lists no required keys, the code requires some
 GET /api/v3/ui/model-selection/panel $.next_launch: spec lists no required keys, the code requires some
 GET /api/v3/ui/model-selection/panel $.sessions: nullable in code, not in spec
-GET /api/v3/ui/model-selection/panel $.sessions[].level: nullable in spec, not in code
 GET /api/v3/ui/model-selection/panel $.sessions[].requested_level: nullable in spec, not in code
 GET /api/v3/ui/model-selection/panel $.sessions[]: spec lists no required keys, the code requires some
 GET /api/v3/ui/overview $.liaisons: field missing from spec
