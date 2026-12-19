@@ -655,12 +655,13 @@ func TestRecalibratedProviderGrids(t *testing.T) {
 		t.Errorf("codex max = %q", got)
 	}
 
-	// cursor-agent.json: no standard tier; composer-2.5 first in advanced, then sonnet and opus.
+	// cursor-agent.json: haiku high at standard; composer-2.5 first in advanced, then sonnet and opus.
 	cursorList := ModelsFor([]Installation{declaring("cursor-agent",
-		"claude-haiku-5-5-low", "claude-sonnet-5-5-medium", "composer-2.5",
+		"claude-haiku-5-5-low", "claude-haiku-5-5-high", "claude-sonnet-5-5-medium", "composer-2.5",
 		"claude-opus-5-5-medium", "claude-opus-5-5-high", "claude-fable-5-2-high")})
 	for rank, wantFirst := range map[int]string{
 		BasicRank:    "claude-haiku-5-5-low",
+		StandardRank: "claude-haiku-5-5-high",
 		AdvancedRank: "composer-2.5",
 		ExpertRank:   "claude-opus-5-5-high",
 		MaxRank:      "claude-fable-5-2-high",

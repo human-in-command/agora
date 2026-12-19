@@ -3,6 +3,7 @@
   "models": [
     {"model": "claude-haiku-{version}-low", "level": "basic"},
     {"model": "claude-haiku-{version}-medium", "level": "basic"},
+    {"model": "claude-haiku-{version}-high", "level": "standard"},
     {"model": "composer-{version}", "level": "advanced"},
     {"model": "claude-sonnet-{version}-medium", "level": "advanced"},
     {"model": "claude-opus-{version}-medium", "level": "advanced"},

@@ -7,6 +7,7 @@ import (
 
 var markCatalog = []byte(`{"models":[
 	{"id":"auto","label":"Auto","default":true},
+	{"id":"claude-haiku-5-5-high","label":"Haiku 5.5 High"},
 	{"id":"claude-opus-5-5-low","label":"Opus 5.5 Low"},
 	{"id":"claude-opus-5-5-medium","label":"Opus 5.5"},
 	{"id":"claude-opus-5-5-high","label":"Opus 5.5 High"},
@@ -136,6 +137,7 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 	}
 	arb := NewDefaultArbiter()
 	for rank, want := range map[int]string{
+		StandardRank: "claude-haiku-5-5-high",
 		AdvancedRank: "claude-sonnet-5-5-medium",
 		ExpertRank:   "claude-opus-5-5-high",
 	} {
@@ -146,10 +148,6 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 		if f := NewLevelFallback(rank, "cursor-agent", want, "", nil, nil, ""); f != nil {
 			t.Fatalf("rank %d: spurious fallback %q", rank, f.Line())
 		}
-	}
-	// Cursor has no model of the standard level.
-	if choice := arb.Choose(models, nil, StandardRank, nil); choice != nil {
-		t.Fatalf("standard level picked %+v, want none", choice)
 	}
 	// The only model of the max level is declared as not ZDR.
 	if choice := arb.Choose(models, nil, MaxRank, nil); choice != nil {
