@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/app"
 	"agora/server/internal/domain"
 	"agora/shared/apiv3"
 	"github.com/jackc/pgx/v5"
@@ -151,81 +150,6 @@ func (rt *Router) registerContentRoutes() {
 // --- Review Decks & Blocks ---
 
 // --- JSON Serializers & Helpers ---
-
-func sanitizeGuestJSONHandle(authorKind, handle, author string) string {
-	switch authorKind {
-	case "system", "systeme":
-		return ""
-	case "human":
-		return handle
-	case "guest":
-		if strings.Contains(handle, "@") || strings.Contains(handle, "#") {
-			if author != "" {
-				return author
-			}
-		}
-		return handle
-	default:
-		if idx := strings.IndexByte(handle, '#'); idx >= 0 {
-			handle = handle[:idx]
-		}
-		if idx := strings.IndexByte(handle, '@'); idx >= 0 {
-			handle = handle[:idx]
-		}
-		return strings.TrimSpace(handle)
-	}
-}
-
-func guestViewToJSON(v app.GuestView) map[string]any {
-	msgs := make([]map[string]any, 0, len(v.Messages))
-	for _, m := range v.Messages {
-		authorKind := m.AuthorKind
-		if authorKind == "" {
-			authorKind = m.Kind
-		}
-		safeHandle := sanitizeGuestJSONHandle(authorKind, m.AuthorHandle, m.Author)
-		msgs = append(msgs, map[string]any{
-			"id":            m.ID,
-			"kind":          authorKind,
-			"type":          m.Kind,
-			"access":        nil,
-			"author":        m.Author,
-			"author_handle": safeHandle,
-			"content":       m.Content,
-			"at":            m.CreatedAt.UTC().Format(time.RFC3339Nano),
-			"answer_to":     nil,
-			"document":      nil,
-			"attachment":    nil,
-		})
-	}
-	docs := make([]map[string]any, 0, len(v.Documents))
-	for _, d := range v.Documents {
-		docs = append(docs, map[string]any{
-			"id":     d.ID,
-			"title":  d.Title,
-			"author": d.Author.Name,
-			"at":     d.CreatedAt.UTC().Format(time.RFC3339Nano),
-		})
-	}
-	return map[string]any{
-		"gateway":         v.Gateway.ID,
-		"thread":          v.Thread.ID,
-		"subject":         v.Thread.Subject,
-		"name":            v.Gateway.Name,
-		"closed":          v.Thread.State != "open",
-		"expires_on":      v.Gateway.ExpiresAt.UTC().Format(time.RFC3339Nano),
-		"permissions":     v.Gateway.NormalizedPermissions(),
-		"allowed":         v.Gateway.AllowedActions(),
-		"history_scope":   v.Gateway.HistoryScope(),
-		"older":           v.Gateway.SinceMessageID != nil,
-		"help":            "Guest gateway: this thread only. Use X-Agora-Passerelle header.",
-		"messages":        msgs,
-		"documents":       docs,
-		"documents_total": len(docs),
-		"last":            v.LastID,
-		"more_remaining":  v.MoreRemaining,
-	}
-}
 
 func (rt *Router) lookupDeckFeedback(ctx context.Context, actor domain.Actor, threadID, deckID int64, nature string) map[string]any {
 	if rt.deps.DB == nil || nature != "decide" {

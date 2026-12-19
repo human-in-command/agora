@@ -202,8 +202,8 @@ func (rt *Router) handleActivateGateway(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	out := rt.enrichGuestViewJSON(r.Context(), res.View)
-	out["token"] = res.Token
-	out["header"] = "X-Agora-Passerelle"
+	out.Token = ptrOf(res.Token)
+	out.Header = ptrOf("X-Agora-Passerelle")
 	WriteJSON(w, http.StatusOK, out)
 }
 
