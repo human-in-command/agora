@@ -178,17 +178,13 @@ func FinishSteers[C BaseConv](c *Core[C], book *HandBook, port SteerPort) {
 	if len(pending) == 0 {
 		return
 	}
-	// A record that is not complete (the end of the run could not be read) decides nothing
-	// about what entered: the hands are not acknowledged, but they are given back to the
-	// queue at once (not left held for the confirmation delay); a message the next turn's
-	// record shows entered is dropped before anything is sent again.
+	// A record that is not complete (the end of the run could not be read, or the server
+	// was still busy) decides nothing: the model may well have received the messages, and a
+	// batch given back would start a new turn that shows them a second time. The hands are
+	// therefore neither acknowledged nor given back here: they stay held by the queue,
+	// which takes them back after the confirmation delay, and they stay in the turn's
+	// persisted record. Duplicates are worse than a late redelivery.
 	if cp, ok := port.(interface{ Complete() bool }); ok && !cp.Complete() {
-		for hand, s := range pending {
-			RecordSteered(c, s.Key, hand, nil)
-			if q, ok := c.Queues.ByKey(s.Key).(InTurnHandoff); ok {
-				q.ReleaseInTurn(hand)
-			}
-		}
 		return
 	}
 	seen := port.EnteredHands()

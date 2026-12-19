@@ -392,7 +392,8 @@ func finishServer(o helperOptions, url, pw string, runFailed bool, stop <-chan s
 	}
 	if err != nil || (!runFailed && !settled(msgs)) {
 		// No complete record (a reading that failed, or the server still busy when the wait
-		// ran out): the connector decides nothing from it, and gives the hands back.
+		// ran out): the connector decides nothing from it — the hands stay held, neither
+		// acknowledged nor given back (the model may have received them).
 		return
 	}
 	appendAnswered(o.out, sid, msgs)

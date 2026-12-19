@@ -25,7 +25,8 @@ import (
 const (
 	steerConfirmWait = 30 * time.Minute
 	steerPollStep    = 2 * time.Second
-	pollLimit        = 10 // messages read at a new step: the last ones only
+	endedMax         = 512 // turn keys remembered as over
+	pollLimit        = 10  // messages read at a new step: the last ones only
 )
 
 var steerSpec = turnspine.SteerSpec{
@@ -100,8 +101,8 @@ func (a *Agent) dropBook(key string) {
 	a.smu.Lock()
 	delete(a.books, key)
 	delete(a.polling, key)
-	if a.ended == nil {
-		a.ended = map[string]bool{}
+	if a.ended == nil || len(a.ended) >= endedMax {
+		a.ended = map[string]bool{} // bounded: a turn this old takes no late hand anyway
 	}
 	a.ended[key] = true
 	a.smu.Unlock()
