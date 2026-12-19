@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -88,16 +87,6 @@ func (s *refusedRepoStore) remove(machineID int64, key string) {
 	delete(s.entries, refusedRepoKey{machineID: machineID, key: key})
 }
 
-var repoRefusalWhyRe = regexp.MustCompile(`^Spawn refused: (?:repository|project) (.+) is not approved on ([^ ]+) for ([^.]+)\.$`)
-
-func parseRepoRefusalFromWhy(why string) (rawPath, machine, tool string) {
-	m := repoRefusalWhyRe.FindStringSubmatch(strings.TrimSpace(why))
-	if len(m) != 4 {
-		return "", "", ""
-	}
-	return strings.TrimSpace(m[1]), strings.TrimSpace(m[2]), strings.TrimSpace(m[3])
-}
-
 func detailString(details map[string]any, key string) string {
 	v, ok := details[key].(string)
 	if !ok {
@@ -131,18 +120,6 @@ func extractRepoRefusalInput(
 		}
 		if v := detailString(ref.Details, "repository"); v != "" {
 			repoName = v
-		}
-	}
-	if rawPath == "" || machineName == "" || tool == "" {
-		whyPath, whyMach, whyTool := parseRepoRefusalFromWhy(ref.Why)
-		if rawPath == "" {
-			rawPath = whyPath
-		}
-		if machineName == "" {
-			machineName = whyMach
-		}
-		if tool == "" {
-			tool = whyTool
 		}
 	}
 	return app.RepoApprovalRefusalInput{

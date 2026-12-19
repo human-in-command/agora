@@ -82,6 +82,18 @@ func NewAlreadyDeliveredRefusal(reason string) error {
 	return &Refusal{Reason: reason, Kind: "deja_livree"}
 }
 
+// ProjectNotApprovedRefusal: sentinel (errors.Is) for a *Refusal of Kind
+// "project_not_approved" — a spawn or resumption in a project the human has not
+// ticked. The kind stays inside the connector (never sent): the connector tells
+// this refusal by its kind, not by reading its text.
+var ProjectNotApprovedRefusal = &Refusal{Kind: "project_not_approved"}
+
+// NewProjectNotApprovedRefusal: the refusal of an unapproved project, whatever
+// the tool, with its reason already formed.
+func NewProjectNotApprovedRefusal(reason string) error {
+	return &Refusal{Reason: reason, Kind: "project_not_approved"}
+}
+
 // SessionEndedRefusal: sentinel (errors.Is) for a *Refusal of Kind
 // "session_ended" — a deposit that crossed the end of its session (the channel
 // vanished at the second the session ended). Nothing is lost: the message was

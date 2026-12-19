@@ -164,10 +164,9 @@ func errorStatus(err error) (*pyjson.Object, bool) {
 }
 
 // notApproved: the spawn was refused because its project is not approved
-// (contract.RefusalRepositoryNotApproved, whatever the tool).
+// (contract.ProjectNotApprovedRefusal, whatever the tool).
 func notApproved(err error) bool {
-	var r *contract.Refusal
-	return errors.As(err, &r) && strings.HasPrefix(r.Reason, contract.RefusalRepositoryNotApproved)
+	return errors.Is(err, contract.ProjectNotApprovedRefusal)
 }
 
 // rereadAfterNotApproved: a spawn refused for "project not approved" may only
