@@ -47,6 +47,9 @@ test('ce qui se corrige : le texte d’un bloc ou d’une section, la légende d
   assert.equal(T.correctedField(texte(1, 'x')), 'content');
   assert.equal(T.correctedField({ type: 'section', content: 'T' }), 'content');
   assert.equal(T.correctedField(piece(2, 'L')), 'caption');
+  assert.equal(T.isCaptionCorrection(piece(2, 'L')), true);
+  assert.equal(T.isCaptionCorrection(texte(1, 'x')), false);
+  assert.equal(T.isCaptionCorrection({ type: 'section', content: 'T' }), false);
   assert.equal(T.textToCorrect(piece(2, null)), '');
   assert.equal(T.textToCorrect(texte(1, '## T\nCorps')), '## T\nCorps');
 });

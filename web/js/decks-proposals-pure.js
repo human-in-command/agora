@@ -59,6 +59,9 @@ export const versionsPath = (tid, id) => `/api/v3/threads/${tid}/blocks/${id}/ve
 /** The field a correction changes: the caption of an attachment, the text otherwise. */
 export function correctedField(b) { return b && b.type === 'attachment' ? 'caption' : 'content'; }
 
+/** Whether a block's correction edits its caption (single-line input) rather than content. */
+export function isCaptionCorrection(b) { return correctedField(b) === 'caption'; }
+
 
 /** The starting text of a correction. */
 export function textToCorrect(b) {
