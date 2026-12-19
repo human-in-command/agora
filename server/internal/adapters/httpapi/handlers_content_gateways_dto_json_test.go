@@ -2,8 +2,15 @@ package httpapi
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
+
+	"agora/server/internal/app"
+	"agora/server/internal/domain"
+	"agora/server/internal/ports"
 )
 
 const gatewayWireBaseURL = "https://odea.example"
@@ -58,5 +65,65 @@ func TestGatewayJSONWireShape(t *testing.T) {
 		check("with code", name, string(raw), expandGatewayDoc(t, withCode[name]))
 		raw, _ = json.Marshal(base.withHiddenEntryLink(gatewayWireBaseURL))
 		check("hidden", name, string(raw), hidden[name])
+	}
+}
+
+// textOf is the string of an optional text, "" when absent or null.
+func textOf(o optionalText) string {
+	if o.text == nil {
+		return ""
+	}
+	return *o.text
+}
+
+// publicGatewayRouter is a router that only knows its public address and clock.
+func publicGatewayRouter(publicURL string) *Router {
+	return &Router{deps: Dependencies{PublicURL: publicURL, Clock: ports.NewFakeClock(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC))}}
+}
+
+// forgedRequest is a request whose Host and forwarded protocol an attacker or a
+// stray proxy chose.
+func forgedRequest() *http.Request {
+	req := httptest.NewRequest(http.MethodPost, "http://forged.example.net:9/api/v3/ui/threads/1/gateways", nil)
+	req.Host = "forged.example.net:9"
+	req.Header.Set("X-Forwarded-Proto", "http")
+	req.Header.Set("X-Forwarded-Host", "forged.example.net")
+	return req
+}
+
+func TestGatewayCreationLinksUsePublicURL(t *testing.T) {
+	gw := domain.GatewayRecord{ID: 5, ThreadID: 20, Name: "Guest"}
+	res := app.CreateGatewayResult{Gateway: gw, Code: "abc123"}
+
+	got := publicGatewayRouter("https://odea.example.com").gatewayWithCodeJSON(forgedRequest(), res)
+	link := "https://odea.example.com/guest#abc123"
+	if textOf(got.Link) != link || textOf(got.DocLink) != "https://odea.example.com/gateway/doc" {
+		t.Fatalf("link = %q, doc link = %q, want the public address", textOf(got.Link), textOf(got.DocLink))
+	}
+	if !strings.Contains(textOf(got.ToSend), link) || !strings.Contains(textOf(got.Doc), "https://odea.example.com/api/v3/gateway/activate") {
+		t.Fatalf("message to send and guide must carry the public address, got %q", textOf(got.ToSend))
+	}
+	if strings.Contains(textOf(got.ToSend), "forged.example.net") || strings.Contains(textOf(got.Doc), "forged.example.net") {
+		t.Fatal("a forged Host or X-Forwarded-* header must not reach the link, the message or the guide")
+	}
+
+	plain := publicGatewayRouter("").gatewayWithCodeJSON(forgedRequest(), res)
+	if textOf(plain.Link) != "http://forged.example.net:9/guest#abc123" {
+		t.Fatalf("without a public address the request address is kept, got %q", textOf(plain.Link))
+	}
+}
+
+func TestGatewayListItemLinksUsePublicURL(t *testing.T) {
+	gw := domain.GatewayRecord{ID: 5, ThreadID: 20, Name: "Guest"}
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	base := publicGatewayRouter("https://odea.example.com").entryBaseURL(forgedRequest())
+
+	shown := gatewayListItem(gw, now, base, "abc123", true)
+	if textOf(shown.Link) != "https://odea.example.com/guest#abc123" || textOf(shown.DocLink) != "https://odea.example.com/gateway/doc" {
+		t.Fatalf("listed link = %q, doc link = %q, want the public address", textOf(shown.Link), textOf(shown.DocLink))
+	}
+	hidden := gatewayListItem(gw, now, base, "", false)
+	if hidden.Link.text != nil || hidden.Code.text != nil || textOf(hidden.DocLink) != "https://odea.example.com/gateway/doc" {
+		t.Fatalf("a reader without the secrets keeps only the guide location on the public address, got %+v", hidden)
 	}
 }

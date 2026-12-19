@@ -2,6 +2,7 @@ package domain
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 )
 
@@ -13,7 +14,7 @@ const fallbackEntryHost = "odea.example"
 // entry link, the ready-to-send message and the agent guide.
 //
 // A configured public address wins everywhere. It is used only when it is a
-// bare origin (http or https scheme, a host, an optional port; no user info,
+// bare origin (http or https scheme, a host, an optional port from 1 to 65535; no user info,
 // path, query or fragment), so a mistyped value never produces a broken link:
 // it is ignored and the address of the request is used, as before.
 //
@@ -52,5 +53,22 @@ func publicOrigin(raw string) (string, bool) {
 	if u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" {
 		return "", false
 	}
+	if !validOriginPort(u) {
+		return "", false
+	}
 	return scheme + "://" + strings.ToLower(u.Host), true
+}
+
+// validOriginPort accepts an origin without a port, or with one from 1 to
+// 65535; a trailing colon (empty port) is refused.
+func validOriginPort(u *url.URL) bool {
+	if strings.HasSuffix(u.Host, ":") {
+		return false
+	}
+	port := u.Port()
+	if port == "" {
+		return true
+	}
+	n, err := strconv.Atoi(port)
+	return err == nil && n >= 1 && n <= 65535
 }

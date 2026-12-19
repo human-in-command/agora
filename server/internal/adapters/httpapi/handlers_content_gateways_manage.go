@@ -196,7 +196,6 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]gatewayResponse, 0, len(list))
 	for _, gw := range list {
-		item := gatewayToJSON(gw, now).withHiddenEntryLink(baseURL)
 		canSeeSecrets := isOperator
 		if !canSeeSecrets && isPersonalAgent {
 			if gw.CreatedByUserID != nil && *gw.CreatedByUserID > 0 {
@@ -205,12 +204,11 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 				canSeeSecrets = *threadOwnerUserID == actor.UserID
 			}
 		}
+		code, hasCode := "", false
 		if canSeeSecrets {
-			if code, ok := rt.deps.Content.RecomputeGatewayCode(gw, now); ok {
-				item = gatewayToJSON(gw, now).withEntryLink(code, baseURL)
-			}
+			code, hasCode = rt.deps.Content.RecomputeGatewayCode(gw, now)
 		}
-		items = append(items, item)
+		items = append(items, gatewayListItem(gw, now, baseURL, code, hasCode))
 	}
 	WriteJSON(w, http.StatusOK, gatewayListResponse{Gateways: items})
 }

@@ -25,6 +25,14 @@ func TestEntryBaseURL(t *testing.T) {
 		{"fragment falls back", "https://odea.example.com#a", false, "req.example.org", "http://req.example.org"},
 		{"user info falls back", "https://user:pw@odea.example.com", false, "req.example.org", "http://req.example.org"},
 		{"missing host falls back", "https://", false, "req.example.org", "http://req.example.org"},
+		{"javascript scheme falls back", "javascript:alert(1)", false, "req.example.org", "http://req.example.org"},
+		{"ipv6 literal with port is kept", "https://[::1]:8443", false, "x", "https://[::1]:8443"},
+		{"ipv6 literal without port is kept", "https://[2001:db8::1]/", false, "x", "https://[2001:db8::1]"},
+		{"inner space falls back", "https://odea .example.com", false, "req.example.org", "http://req.example.org"},
+		{"empty port falls back", "https://odea.example.com:", false, "req.example.org", "http://req.example.org"},
+		{"port zero falls back", "https://odea.example.com:0", false, "req.example.org", "http://req.example.org"},
+		{"port out of range falls back", "https://odea.example.com:99999", false, "req.example.org", "http://req.example.org"},
+		{"non numeric port falls back", "https://odea.example.com:http", false, "req.example.org", "http://req.example.org"},
 		{"garbage falls back", "https://%zz", false, "req.example.org", "http://req.example.org"},
 	}
 	for _, tc := range cases {

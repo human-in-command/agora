@@ -98,6 +98,16 @@ func (g gatewayResponse) withHiddenEntryLink(baseURL string) gatewayResponse {
 	return g
 }
 
+// gatewayListItem renders one gateway of the list: with its entry link when the
+// reader may see the code and it can be recomputed, else with the secrets hidden.
+func gatewayListItem(gw domain.GatewayRecord, now time.Time, baseURL, code string, hasCode bool) gatewayResponse {
+	item := gatewayToJSON(gw, now)
+	if hasCode {
+		return item.withEntryLink(code, baseURL)
+	}
+	return item.withHiddenEntryLink(baseURL)
+}
+
 // gatewayListResponse is the answer of the gateway list.
 type gatewayListResponse struct {
 	Gateways []gatewayResponse `json:"gateways"`
