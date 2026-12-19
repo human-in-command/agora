@@ -40,19 +40,19 @@ func (rt *Router) loadOperatorHumanAgentIDs(ctx context.Context, userID, primary
 // a human finishes a deck review. detail, resume and retours are absent when
 // there are no open remarks or when the summary or detail is empty.
 type deckReviewExitEvent struct {
-	ArchiveDoc string `json:"archive_doc"`
-	Detail     string `json:"detail,omitempty"`
-	Document   int64  `json:"document"`
-	Fil        int64  `json:"fil"`
-	Fini       bool   `json:"fini"`
-	Par        string `json:"par"`
-	Qui        string `json:"qui"`
-	Range      bool   `json:"range"`
-	Resume     string `json:"resume,omitempty"`
-	Retours    bool   `json:"retours,omitempty"`
-	Round      int    `json:"round"`
-	Titre      string `json:"titre"`
-	Travail    bool   `json:"travail"`
+	ArchiveDoc  string `json:"archive_doc"`
+	Detail      string `json:"detail,omitempty"`
+	Document    int64  `json:"document"`
+	ThreadID    int64  `json:"fil"`
+	Finished    bool   `json:"fini"`
+	By          string `json:"par"`
+	ActorName   string `json:"qui"`
+	Filed       bool   `json:"range"`
+	Summary     string `json:"resume,omitempty"`
+	HasFeedback bool   `json:"retours,omitempty"`
+	Round       int    `json:"round"`
+	Title       string `json:"titre"`
+	Work        bool   `json:"travail"`
 }
 
 // buildDeckReviewExitMessage builds the thread system message for a human
@@ -66,23 +66,23 @@ func buildDeckReviewExitMessage(threadID int64, deck domain.Deck, whoName string
 	eventData := deckReviewExitEvent{
 		ArchiveDoc: "archiver",
 		Document:   deck.ID,
-		Fil:        threadID,
-		Fini:       true,
-		Par:        "humain",
-		Qui:        whoName,
-		Range:      true,
+		ThreadID:   threadID,
+		Finished:   true,
+		By:         "humain",
+		ActorName:  whoName,
+		Filed:      true,
 		// the round "I'm done" closes: the round history dates it there (#136)
-		Round:   max(deck.Round, 1),
-		Titre:   deck.Title,
-		Travail: true,
+		Round: max(deck.Round, 1),
+		Title: deck.Title,
+		Work:  true,
 	}
 	if len(remarks) == 0 {
 		return fmt.Sprintf("%s finished with %q", whoName, deck.Title), eventData, true
 	}
 	shortSummary, detail := buildFeedbackSummaries(deck, deck.Blocks, remarks)
-	eventData.Retours = true
+	eventData.HasFeedback = true
 	if shortSummary != "" {
-		eventData.Resume = shortSummary
+		eventData.Summary = shortSummary
 	}
 	if detail != "" {
 		eventData.Detail = detail

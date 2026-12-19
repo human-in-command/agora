@@ -71,9 +71,9 @@ func groupDeckFileEvent(rawEventData []byte, createdAt, now time.Time, in deckFi
 	}
 	newCount := prevCount + 1
 	var blocs []int64
-	if rawBlocsField, ok := prevData["blocs"]; ok {
+	if rawBlocksField, ok := prevData["blocs"]; ok {
 		var rawBlocs []json.RawMessage
-		if json.Unmarshal(rawBlocsField, &rawBlocs) == nil {
+		if json.Unmarshal(rawBlocksField, &rawBlocs) == nil {
 			for _, b := range rawBlocs {
 				var bf float64
 				if json.Unmarshal(b, &bf) == nil && bf > 0 {

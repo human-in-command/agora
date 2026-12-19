@@ -16,10 +16,10 @@ import (
 type documentArchiveEvent struct {
 	ArchiveDoc string `json:"archive_doc"`
 	Document   int64  `json:"document"`
-	Fil        int64  `json:"fil"`
-	Par        string `json:"par"`
-	Qui        string `json:"qui"`
-	Titre      string `json:"titre"`
+	ThreadID   int64  `json:"fil"`
+	By         string `json:"par"`
+	ActorName  string `json:"qui"`
+	Title      string `json:"titre"`
 }
 
 func (rt *Router) handleArchiveDocument(w http.ResponseWriter, r *http.Request) {
@@ -71,10 +71,10 @@ func (rt *Router) handleDocumentArchiveToggle(w http.ResponseWriter, r *http.Req
 	rawEventData, err := json.Marshal(documentArchiveEvent{
 		ArchiveDoc: opVal,
 		Document:   docID,
-		Fil:        threadID,
-		Par:        "humain",
-		Qui:        whoName,
-		Titre:      doc.Title,
+		ThreadID:   threadID,
+		By:         "humain",
+		ActorName:  whoName,
+		Title:      doc.Title,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("marshal document archive event: %w", err))

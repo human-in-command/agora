@@ -113,10 +113,10 @@ func TestDocumentAndDeckLifecycleEventsWireUnchanged(t *testing.T) {
 		after := documentArchiveEvent{
 			ArchiveDoc: op,
 			Document:   docID,
-			Fil:        threadID,
-			Par:        "humain",
-			Qui:        whoName,
-			Titre:      title,
+			ThreadID:   threadID,
+			By:         "humain",
+			ActorName:  whoName,
+			Title:      title,
 		}
 		assertSameWire(t, "documentArchiveEvent/"+op, before, after)
 
@@ -132,11 +132,11 @@ func TestDocumentAndDeckLifecycleEventsWireUnchanged(t *testing.T) {
 		deckAfter := deckLifecycleEvent{
 			ArchiveDoc: op,
 			Document:   docID,
-			Fil:        threadID,
-			Par:        "humain",
-			Qui:        whoName,
-			Titre:      title,
-			Travail:    true,
+			ThreadID:   threadID,
+			By:         "humain",
+			ActorName:  whoName,
+			Title:      title,
+			Work:       true,
 		}
 		assertSameWire(t, "deckLifecycleEvent/archive/"+op, deckBefore, deckAfter)
 	}
@@ -152,13 +152,13 @@ func TestDocumentAndDeckLifecycleEventsWireUnchanged(t *testing.T) {
 			"epingle_doc": ep,
 		}
 		after := deckLifecycleEvent{
-			Document:   docID,
-			EpingleDoc: ep,
-			Fil:        threadID,
-			Par:        "humain",
-			Qui:        whoName,
-			Titre:      title,
-			Travail:    true,
+			Document:  docID,
+			PinDoc:    ep,
+			ThreadID:  threadID,
+			By:        "humain",
+			ActorName: whoName,
+			Title:     title,
+			Work:      true,
 		}
 		assertSameWire(t, "deckLifecycleEvent/pin/"+ep, before, after)
 	}
@@ -316,7 +316,7 @@ func TestGroupDeckFileEventWireUnchanged(t *testing.T) {
 		`{"fichiers":"2"}`,
 		fmt.Sprintf(`{"fichiers":1,"dernier":%q}`, created.Add(-10*time.Minute).Format(time.RFC3339Nano)),
 		fmt.Sprintf(`{"fichiers":1,"dernier":%q}`, now.Add(time.Minute).Format(time.RFC3339)),
-		fmt.Sprintf(`{"fichiers":2,"blocs":[10,0,"bad",20],"dernier":%q,"extra":{"z":1,"a":"<tag>&"}}`, created.Add(time.Minute).Format(time.RFC3339Nano)),
+		fmt.Sprintf(`{"fichiers":2,"blocs":[10,0,"bad",20],"dernier":%q,"extra":{"a":"<tag>&","z":1}}`, created.Add(time.Minute).Format(time.RFC3339Nano)),
 		`{"fichiers":1,"blocs":[]}`,
 	}
 

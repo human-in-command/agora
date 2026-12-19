@@ -19,12 +19,12 @@ import (
 type deckLifecycleEvent struct {
 	ArchiveDoc string `json:"archive_doc,omitempty"`
 	Document   int64  `json:"document"`
-	EpingleDoc string `json:"epingle_doc,omitempty"`
-	Fil        int64  `json:"fil"`
-	Par        string `json:"par"`
-	Qui        string `json:"qui"`
-	Titre      string `json:"titre"`
-	Travail    bool   `json:"travail"`
+	PinDoc     string `json:"epingle_doc,omitempty"`
+	ThreadID   int64  `json:"fil"`
+	By         string `json:"par"`
+	ActorName  string `json:"qui"`
+	Title      string `json:"titre"`
+	Work       bool   `json:"travail"`
 }
 
 func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
@@ -147,11 +147,11 @@ func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 	rawEventData, err := json.Marshal(deckLifecycleEvent{
 		ArchiveDoc: "restaurer",
 		Document:   deckID,
-		Fil:        threadID,
-		Par:        "humain",
-		Qui:        whoName,
-		Titre:      deck.Title,
-		Travail:    true,
+		ThreadID:   threadID,
+		By:         "humain",
+		ActorName:  whoName,
+		Title:      deck.Title,
+		Work:       true,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("marshal deck restore event: %w", err))
@@ -233,13 +233,13 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 		msgText = fmt.Sprintf("%s pinned %q", whoName, deck.Title)
 	}
 	rawEventData, err := json.Marshal(deckLifecycleEvent{
-		Document:   deckID,
-		EpingleDoc: epingleVal,
-		Fil:        threadID,
-		Par:        "humain",
-		Qui:        whoName,
-		Titre:      deck.Title,
-		Travail:    true,
+		Document:  deckID,
+		PinDoc:    epingleVal,
+		ThreadID:  threadID,
+		By:        "humain",
+		ActorName: whoName,
+		Title:     deck.Title,
+		Work:      true,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("marshal deck pin event: %w", err))
@@ -382,11 +382,11 @@ func (rt *Router) applyDeckArchive(ctx context.Context, p deckArchiveParams) (*i
 	rawEventData, err := json.Marshal(deckLifecycleEvent{
 		ArchiveDoc: "archiver",
 		Document:   p.DeckID,
-		Fil:        p.ThreadID,
-		Par:        "humain",
-		Qui:        p.WhoName,
-		Titre:      p.Deck.Title,
-		Travail:    true,
+		ThreadID:   p.ThreadID,
+		By:         "humain",
+		ActorName:  p.WhoName,
+		Title:      p.Deck.Title,
+		Work:       true,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("marshal deck archive event: %w", err)
