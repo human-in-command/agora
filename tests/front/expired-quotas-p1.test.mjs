@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import {
   isQuotaWindowReset,
   levelTier,
+  mainScope,
   ribbonGroupSummary,
   shownWindows,
 } from '../../web/js/plan-metering.js';
@@ -58,4 +59,14 @@ test('ribbonGroupSummary never counts a stale item towards saturation', () => {
   assert.equal(mixed.measuredCount, 1);
   assert.equal(mixed.saturatedCount, 0);
   assert.notEqual(mixed.tier, 'blocked');
+});
+
+test('mainScope drops elapsed-reset windows when now is given', () => {
+  const accWithExpiredPrimary = {
+    provider: 'google',
+    primary_scope: 'claude-gpt',
+    quotas: [expiredWeek, { scope: 'gemini', window: 'week', utilization: 25, measured_at: '2026-12-15T19:30:00Z', resets_at: '2026-12-20T09:00:00Z' }],
+  };
+  assert.equal(mainScope([accWithExpiredPrimary], NOW), 'gemini');
+  assert.equal(mainScope([{ ...accWithExpiredPrimary, quotas: [expiredWeek] }], NOW), '');
 });
