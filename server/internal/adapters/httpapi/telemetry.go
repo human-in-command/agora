@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"log/slog"
 	"math"
 	"sort"
 	"strings"
@@ -293,7 +294,10 @@ func (c *uiTelemetryCollector) Snapshot(now time.Time) uiTelemetrySnapshot {
 		if byKindView[i].Count != byKindView[j].Count {
 			return byKindView[i].Count > byKindView[j].Count
 		}
-		return byKindView[i].Kind < byKindView[j].Kind
+		if byKindView[i].Kind != byKindView[j].Kind {
+			return byKindView[i].Kind < byKindView[j].Kind
+		}
+		return byKindView[i].View < byKindView[j].View
 	})
 
 	recents := make([]map[string]json.RawMessage, 0, len(c.frontRecent))
@@ -352,18 +356,35 @@ func firstStringField(m map[string]json.RawMessage, keys ...string) string {
 	return ""
 }
 
-func firstRawField(m map[string]json.RawMessage, keys ...string) json.RawMessage {
+func firstRawSlogAttr(slogKey string, m map[string]json.RawMessage, keys ...string) slog.Attr {
 	for _, k := range keys {
 		raw, ok := m[k]
 		if !ok {
 			continue
 		}
 		trimmed := strings.TrimSpace(string(raw))
-		if trimmed != "" && trimmed != "null" {
-			return raw
+		if trimmed == "" || trimmed == "null" {
+			continue
 		}
+		var n int64
+		if json.Unmarshal(raw, &n) == nil {
+			return slog.Int64(slogKey, n)
+		}
+		var f float64
+		if json.Unmarshal(raw, &f) == nil {
+			return slog.Float64(slogKey, f)
+		}
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			return slog.String(slogKey, s)
+		}
+		var b bool
+		if json.Unmarshal(raw, &b) == nil {
+			return slog.Bool(slogKey, b)
+		}
+		return slog.String(slogKey, trimmed)
 	}
-	return nil
+	return slog.Any(slogKey, nil)
 }
 
 func truncateRunes(s string, maxRunes int) string {

@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -34,6 +36,20 @@ func TestUITelemetryAcceptedWireUnchanged(t *testing.T) {
 			map[string]any{"accepted": n},
 			uiTelemetryAcceptedResponse{Accepted: n},
 		)
+	}
+}
+
+func TestFirstRawSlogAttrFormatsValues(t *testing.T) {
+	t.Parallel()
+	ev := map[string]json.RawMessage{
+		"status": json.RawMessage("null"),
+		"statut": json.RawMessage(" 12 "),
+	}
+	var textBuf bytes.Buffer
+	textLog := slog.New(slog.NewTextHandler(&textBuf, nil))
+	textLog.Info("e", firstRawSlogAttr("status", ev, "status", "statut"), firstRawSlogAttr("missing", ev, "missing"))
+	if got := textBuf.String(); !strings.Contains(got, "status=12") || !strings.Contains(got, "missing=<nil>") {
+		t.Fatalf("text log = %q, want status=12 and missing=<nil>", got)
 	}
 }
 
