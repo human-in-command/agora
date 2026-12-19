@@ -495,3 +495,13 @@ func TestWelcomeSheetDoesNotAdvertiseOpenAPIJSON(t *testing.T) {
 		t.Errorf("welcome sheet must still advertise GET /api/v3/capabilities.md:\n%s", out)
 	}
 }
+
+func TestWelcomeSheetRulesAdviseForAgentsNotNote(t *testing.T) {
+	rules := strings.Join(WelcomeSheetRules(), "\n")
+	if strings.Contains(rules, "`--note`") {
+		t.Errorf("welcome sheet rules must not advise unsupported --note for odea doc new:\n%s", rules)
+	}
+	if !strings.Contains(rules, "`--for agents`") {
+		t.Errorf("welcome sheet rules must advise --for agents for agent-only documents:\n%s", rules)
+	}
+}
