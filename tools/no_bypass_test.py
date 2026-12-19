@@ -54,6 +54,15 @@ class CeilingTests(unittest.TestCase):
         self.assertEqual(nb.check_json_ceiling(BASELINE, js({"l": ["a"]}), js({"l": ["b"]})), [])
         self.assertEqual(len(nb.check_json_ceiling(BASELINE, js({"l": ["a"]}), js({"l": ["a", "b"]}))), 1)
 
+    def test_forbidden_import_copied_into_a_split_file_accepted_new_pair_refused(self) -> None:
+        base = js({"forbidden_imports": {"server/h/a.go": {"pgx": 1}}})
+        copied = js({"forbidden_imports": {"server/h/a.go": {"pgx": 1}, "server/h/b.go": {"pgx": 1}}})
+        elsewhere = js({"forbidden_imports": {"server/h/a.go": {"pgx": 1}, "server/other/b.go": {"pgx": 1}}})
+        other_import = js({"forbidden_imports": {"server/h/a.go": {"pgx": 1}, "server/h/b.go": {"net/http": 1}}})
+        self.assertEqual(nb.check_json_ceiling(BASELINE, base, copied), [])
+        self.assertEqual(len(nb.check_json_ceiling(BASELINE, base, elsewhere)), 1)
+        self.assertEqual(len(nb.check_json_ceiling(BASELINE, base, other_import)), 1)
+
     def test_frozen_constants_of_the_architecture_test(self) -> None:
         base = "const JS_CAP = 600;\nconst FROZEN_JS_OVER_CAP = {\n  'a.js': 900,\n  'b.js': 700,\n};\n"
         lowered = base.replace("900", "800")

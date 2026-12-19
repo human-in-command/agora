@@ -120,14 +120,28 @@ def _flatten(node: object, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...]
     return {}
 
 
+PAIR_CATEGORIES = {"forbidden_imports"}  # (file, import) entries counted as distinct (folder, import) pairs
+
+
+def _pair(key: tuple[str, ...]) -> tuple[str, str]:
+    return key[1].rpartition("/")[0], key[-1]
+
+
 def compare_ceilings(path: str, base: dict[tuple[str, ...], int], head: dict[tuple[str, ...], int]) -> list[str]:
-    """An existing entry never goes up; a new entry is accepted while its category total does not."""
+    """An existing entry never goes up; a new entry is accepted while its category total does not.
+
+    For a pair category, a new (file, import) entry is accepted when its (folder, import) pair is
+    already allowed on the base: copying an allowed import into a split file adds nothing."""
     errors = []
     new_by_category: dict[str, list[tuple[str, ...]]] = {}
+    base_pairs = {_pair(k) for k in base if k[0] in PAIR_CATEGORIES and len(k) == 3}
     for key, value in sorted(head.items()):
         if key in base:
             if value > base[key]:
                 errors.append(f"{path}: ceiling or exception {'/'.join(key)} goes from {base[key]} to {value}")
+        elif key[0] in PAIR_CATEGORIES and len(key) == 3:
+            if value > 0 and _pair(key) not in base_pairs:
+                errors.append(f"{path}: new allowed {key[0]} pair {key[2]} in {_pair(key)[0]}")
         else:
             new_by_category.setdefault(key[0], []).append(key)
     for category, keys in sorted(new_by_category.items()):
