@@ -9,6 +9,7 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
@@ -27,8 +28,23 @@ function cas(nom, f) {
 
 // -- reading the tokens --------------------------------------------------------
 
-// the stylesheets taken out of odea.css (static/css/) are held to the same rules —
-// read one after the other, in the order of their name.
+// Every non-vendor stylesheet under web/ (odea.css, css/*.css, and any new
+// directory such as passerelle/) is held to the same token and color rules.
+function collectStylesheets(dir, relBase = '') {
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (rel === 'vendor') continue;
+      out.push(...collectStylesheets(path.join(dir, entry.name), rel));
+    } else if (entry.isFile() && entry.name.endsWith('.css')) {
+      out.push(rel);
+    }
+  }
+  return out;
+}
+
+const ALL_CSS_FILES = collectStylesheets(STATIC);
 const FEUILLES = existsSync(STATIC + 'css')
   ? readdirSync(STATIC + 'css').filter((f) => f.endsWith('.css')).sort() : [];
 const CSS = [STATIC + 'odea.css', ...FEUILLES.map((f) => STATIC + 'css/' + f)]
@@ -41,11 +57,11 @@ function isThemeTokenSelector(sel) {
 }
 
 /** The token blocks: theme and palette rules whose body only has custom properties. */
-function blocs() {
+function blocs(cssText = CSS) {
   const out = [];
   const re = /([^{}]+)\{([^{}]*)\}/g;
   let m;
-  while ((m = re.exec(CSS))) {
+  while ((m = re.exec(cssText))) {
     const selectors = m[1].split(',').map((sel) => sel.trim());
     if (selectors.every(isThemeTokenSelector) && ESTJETONS.test(m[2]) && /--[\w-]+\s*:/.test(m[2])) {
       out.push({ sel: m[1].trim(), corps: m[2], debut: m.index, fin: re.lastIndex });
@@ -105,14 +121,34 @@ const hex6 = (v) => {
 
 // -- no hardcoded color outside the token blocks ---------------------
 
-cas('odea.css : aucune couleur en dur hors des blocs de jetons', () => {
-  let reste = CSS;
-  for (const b of blocs().reverse()) reste = reste.slice(0, b.debut) + reste.slice(b.fin);
+function findHardcodedColors(cssText) {
+  let reste = cssText.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const b of blocs(reste).reverse()) reste = reste.slice(0, b.debut) + reste.slice(b.fin);
   reste = reste.replace(/url\((["'])data:image\/svg\+xml,[\s\S]*?\1\)/g, 'url()');
-  const trouves = [...reste.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/g)].map((x) => x[0]);
-  assert.deepEqual(trouves, []);
-  const noms = [...reste.matchAll(/:\s*[^;{}]*\b(white|black|red|blue|green|gray|grey)\b/g)].map((x) => x[1]);
-  assert.deepEqual(noms, []);
+  const hexOrFn = [...reste.matchAll(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/g)].map((x) => x[0]);
+  const named = [...reste.matchAll(/:\s*[^;{}]*\b(white|black|red|blue|green|gray|grey)\b/g)].map((x) => x[1]);
+  return { hexOrFn, named };
+}
+
+cas('stylesheet scan accepts token-only colors and refuses hardcoded colors', () => {
+  assert.ok(ALL_CSS_FILES.includes('passerelle/passerelle.css'), 'non-css/ stylesheets are included');
+  assert.deepEqual(
+    findHardcodedColors(':root { --accent: #123456; } .btn { color: var(--accent); }'),
+    { hexOrFn: [], named: [] },
+  );
+  assert.deepEqual(
+    findHardcodedColors('.btn { color: #123456; background: white; }'),
+    { hexOrFn: ['#123456'], named: ['white'] },
+  );
+});
+
+cas('every stylesheet : aucune couleur en dur hors des blocs de jetons', () => {
+  for (const rel of ALL_CSS_FILES) {
+    const raw = readFileSync(path.join(STATIC, rel), 'utf8');
+    const { hexOrFn, named } = findHardcodedColors(raw);
+    assert.deepEqual(hexOrFn, [], `${rel}: hardcoded hex/rgb/hsl color(s) outside token blocks`);
+    assert.deepEqual(named, [], `${rel}: hardcoded named color(s) outside token blocks`);
+  }
 });
 
 cas('odea.css : chaque var(--x) utilisée est un jeton défini', () => {
