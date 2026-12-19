@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — messages-markdown.js:
  * Markdown block and inline renderer, GFM tables, safe http(s)/mailto links and images,

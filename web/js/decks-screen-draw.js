@@ -1,3 +1,4 @@
+// typecheck-ceiling: 6
 /*
  * Odea v2 — the user's interface, decks-screen-draw.js:
  * the drawing of the deck screen: focus kept across a redraw, the draft banners, the top of the screen, the menu and its actions, the filters, and the rendering of the three zones.

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, reactions.js:
  * reacting to a message with an emoji. When hovering a message, a button in its header opens

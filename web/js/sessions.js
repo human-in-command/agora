@@ -1,3 +1,4 @@
+// typecheck-ceiling: 9
 /*
  * Odea v2 — the user's interface, sessions.js:
  * the "Sessions" screen: all sessions, whatever their threads, to end them by hand: nothing

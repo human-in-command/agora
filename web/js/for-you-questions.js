@@ -1,3 +1,4 @@
+// typecheck-ceiling: 3
 /*
  * Odea v2 — the user's interface, for-you-questions.js:
  * question form (`ptQuestion`, `ptSend`), message posting helper (`ptPost`, `PROGRESS_CHECK`),

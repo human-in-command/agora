@@ -1,3 +1,4 @@
+// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, network-style.js:
  * Art direction for the Network view: active 3D style proxy (`DA`), 2D canvas painters for

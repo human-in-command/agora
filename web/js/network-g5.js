@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, network-g5.js:
  * the "Islands" (G5) layout applied to the Network scene: computes the places of the nodes,

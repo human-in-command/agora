@@ -1,3 +1,4 @@
+// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, plan-metering.js:
  * Pure logic of the plan indicator: 24 h trend series, 7-day credit burn and token curves,

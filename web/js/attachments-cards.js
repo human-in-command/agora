@@ -1,3 +1,4 @@
+// typecheck-ceiling: 3
 /*
  * Odea v2 — the user's interface, attachments-cards.js:
  * preview cards for PDF, ZIP archives, video, audio, text and generic file attachments

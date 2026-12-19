@@ -1,3 +1,4 @@
+// typecheck-ceiling: 20
 /*
  * Odea v2 — the user's interface, decks-screen.js: a review deck with blocks in the
  * full-screen Documents view. The human decides block by block, in one action: Kept, To

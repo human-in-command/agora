@@ -1,3 +1,4 @@
+// typecheck-ceiling: 4
 /*
  * Odea v2 — the user's interface, core.js:
  * Shared core hub: re-exports DOM/time helpers (`core-dom.js`) and labels/identity helpers

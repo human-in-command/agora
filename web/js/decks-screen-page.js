@@ -1,3 +1,4 @@
+// typecheck-ceiling: 4
 /*
  * Odea v2 — the user's interface, decks-screen-page.js:
  * a document read as a page in the deck screen: the reading blocks and their markers, the titles with their highlighting, following the scroll, and the text selection with its comment flow.

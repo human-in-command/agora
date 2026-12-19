@@ -1,3 +1,4 @@
+// typecheck-ceiling: 3
 /*
  * Odea v2 — the user's interface, attachments-media.js:
  * line icons, pushpin icon, authenticated byte/thumbnail caches, download helper, inline

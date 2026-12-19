@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, telemetry.js:
  * silent background sensor (no screen in the user interface). Detects main thread freezes

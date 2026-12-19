@@ -1,3 +1,4 @@
+// typecheck-ceiling: 3
 /*
  * Odea v2 — the user's interface, network-init.js:
  * the start of the Network scene once the 3D bundle is there: the force graph, its composer

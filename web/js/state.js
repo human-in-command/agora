@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, state.js:
  * shared UI state and lightweight shell helpers extracted from app.js so views and core.js

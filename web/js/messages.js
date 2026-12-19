@@ -1,3 +1,4 @@
+// typecheck-ceiling: 10
 /*
  * Odea v2 — the user's interface, messages.js:
  * Orchestrator for message rendering, KaTeX and Mermaid lazy loaders (with CSP-safe

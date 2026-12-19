@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, network-column.js:
  * the painting of a session's column in the Network view, G5 rendering (split out of

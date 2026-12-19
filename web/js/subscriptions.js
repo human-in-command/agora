@@ -1,3 +1,4 @@
+// typecheck-ceiling: 7
 /*
  * Odea v2 — the user's interface, subscriptions.js:
  * the "Subscriptions" screen: collapsible level matrix, grouped sections (Local / Free /

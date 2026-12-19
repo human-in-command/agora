@@ -1,3 +1,4 @@
+// typecheck-ceiling: 7
 /*
  * Odea v2 — the user's interface, tool-sheet.js:
  * the two tool capability views of the Machines screen (#728, Lot 3):

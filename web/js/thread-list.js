@@ -1,3 +1,4 @@
+// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, thread-list.js:
  * the list of threads: filters, "New thread", cards.

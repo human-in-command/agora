@@ -1,3 +1,4 @@
+// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, poll.js:
  * browser singleton wrapping poll-pure.js for all periodic network polls.

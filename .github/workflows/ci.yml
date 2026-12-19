@@ -112,7 +112,7 @@ jobs:
           python-version: "3.12"
 
       - name: Run PR title & release notes unit tests
-        run: python3 -m unittest tools/pr_title_test.py tools/release_notes_test.py tools/odea_publier_test.py
+        run: python3 -m unittest tools/pr_title_test.py tools/release_notes_test.py tools/odea_publier_test.py tools/screens_typecheck_test.py
 
       - name: Validate PR title and breaking section
         if: github.event_name == 'pull_request'

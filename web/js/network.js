@@ -1,3 +1,4 @@
+// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, network.js:
  * the Network view orchestrator: period & overview polling, banner counters, drawer state,

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 4
 /*
  * Odea v2 — the user's interface, composer.js:
  * writing a message: maximum length, "To" selector, ready-made messages (presets).

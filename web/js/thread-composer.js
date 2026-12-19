@@ -1,3 +1,4 @@
+// typecheck-ceiling: 4
 /*
  * Odea v2 — thread-composer.js:
  * Bottom message composer for an open thread: draft persistence, local-first posting with

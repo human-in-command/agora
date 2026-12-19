@@ -1,3 +1,4 @@
+// typecheck-ceiling: 1
 /*
  * Odea v2 — messages-stream.js:
  * Paginated message loading (`loadMessages`), incremental slice mounting (`mountLeRest`),

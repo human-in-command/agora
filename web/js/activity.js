@@ -1,3 +1,4 @@
+// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, activity.js:
  * session activity on screen:

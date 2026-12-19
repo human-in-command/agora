@@ -1,3 +1,4 @@
+// typecheck-ceiling: 3
 /*
  * Odea — filter-bar.js: the filter bar shared by the Usage, Documents and Sessions screens.
  * On one line, right above what it filters: a search field if the screen wants one, its own

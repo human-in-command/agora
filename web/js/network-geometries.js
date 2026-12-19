@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, network-geometries.js:
  * the shared three.js geometries of the Network scene (spheres, rings, column shaft, base,

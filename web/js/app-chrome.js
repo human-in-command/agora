@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — app-chrome.js:
  * Header secondary `...` menu (appearance, language, attachments display, logins, lock),

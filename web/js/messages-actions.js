@@ -1,3 +1,4 @@
+// typecheck-ceiling: 6
 /*
  * Odea v2 — messages-actions.js:
  * Per-message menus (`menuPoints`), permanent erasure dialog (`eraseWindow`), message

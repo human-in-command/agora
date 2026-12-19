@@ -1,3 +1,4 @@
+// typecheck-ceiling: 1
 /*
  * Odea v2 — sessions-cards.js:
  * the three-column overview ("At work", "On standby", "To clean up") and individual session

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 6
 /*
  * Odea v2 — the user's interface, decks-margin.js: in a document to read, the commented
  * passages highlighted in the text and the remark cards of the margin, moved out of
