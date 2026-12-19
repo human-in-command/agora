@@ -249,7 +249,7 @@ func TestForYouPayloadMatchesFormerMap(t *testing.T) {
 		Refs:                   nil,
 		ShortCode:              false,
 		Threads:                []forYouThreadJSON{},
-		UnapprovedRepositories: []json.RawMessage{},
+		UnapprovedRepositories: []forYouUnapprovedRepoJSON{},
 	}
 	assertSameWire(t, "empty_for_you", beforeEmpty, afterEmpty)
 
@@ -257,8 +257,30 @@ func TestForYouPayloadMatchesFormerMap(t *testing.T) {
 	qs := []forYouQuestionJSON{{RequestID: 1, ThreadID: 10, Content: "A < B & C"}}
 	refs := &textRefsResponse{Threads: map[string]textRefThread{"10": {Title: "S & T"}}}
 	guide := &domain.NewcomerGuide{Machine: "box", Agents: []domain.GuideAgent{}, Others: []domain.GuideTool{}}
-	unapproved := []map[string]any{
-		{"machine_id": 1, "name": "repo & co", "spaces": []string{"work"}, "all_spaces": false},
+	unapprovedBefore := []map[string]any{
+		{
+			"all_spaces":   false,
+			"key":          "/srv/work/repo",
+			"machine":      "box",
+			"machine_id":   int64(1),
+			"name":         "repo & co",
+			"path":         "/srv/work/repo",
+			"requested_at": nil,
+			"spaces":       []string{"work"},
+			"tools":        []string{"claude"},
+		},
+	}
+	unapprovedAfter := []forYouUnapprovedRepoJSON{
+		{
+			AllSpaces: false,
+			Key:       "/srv/work/repo",
+			Machine:   "box",
+			MachineID: 1,
+			Name:      "repo & co",
+			Path:      "/srv/work/repo",
+			Spaces:    []string{"work"},
+			Tools:     []string{"claude"},
+		},
 	}
 
 	beforeFull := map[string]any{
@@ -282,14 +304,14 @@ func TestForYouPayloadMatchesFormerMap(t *testing.T) {
 		"gateway_proposals":       []forYouGatewayProposalJSON{},
 		"guide":                   guide,
 		"refs":                    refs,
-		"unapproved_repositories": unapproved,
+		"unapproved_repositories": unapprovedBefore,
 	}
 	afterFull := afterEmpty
 	afterFull.Questions = qs
 	afterFull.Refs = refs
 	afterFull.Guide = guide
 	afterFull.Badge = 2
-	afterFull.UnapprovedRepositories = marshalRawItems(unapproved)
+	afterFull.UnapprovedRepositories = unapprovedAfter
 
 	assertSameWire(t, "full_for_you", beforeFull, afterFull)
 }
@@ -339,13 +361,12 @@ func TestCompactionNotesEdgeCases(t *testing.T) {
 
 func TestFilterForYouByContextUnapprovedRepositories(t *testing.T) {
 	t.Parallel()
-	raw := marshalRawItems([]map[string]any{
-		{"name": "work-repo", "spaces": []string{"work"}, "all_spaces": false},
-		{"name": "personal-repo", "spaces": []string{"personal"}, "all_spaces": false},
-	})
 	payload := &forYouPayloadJSON{
-		Badge:                  2,
-		UnapprovedRepositories: raw,
+		Badge: 2,
+		UnapprovedRepositories: []forYouUnapprovedRepoJSON{
+			{Name: "work-repo", Spaces: []string{"work"}, AllSpaces: false},
+			{Name: "personal-repo", Spaces: []string{"personal"}, AllSpaces: false},
+		},
 	}
 	filterForYouByContext(payload, "work")
 	if len(payload.UnapprovedRepositories) != 1 || payload.Badge != 1 {

@@ -64,38 +64,42 @@ func (rt *Router) handleEntrustSecret(w http.ResponseWriter, r *http.Request) {
 	}
 	rt.publishThreadMessageWakeup(r.Context(), threadID, res.Record.MessageID, domain.MessageKindSystem)
 	if body.ForHuman {
-		rt.publishSecretEvent(r.Context(), "secret.entrusted", threadID, res.OwnerUserID, 0, map[string]any{
-			"secret_id":     res.Record.ID,
-			"thread_id":     res.Record.ThreadID,
-			"label":         res.Label,
-			"author_handle": res.AuthorHandle,
-			"expires_at":    res.Record.ExpiresAt.UTC().Format(time.RFC3339Nano),
-			"ttl_minutes":   res.TTLMinutes,
-			"message_id":    res.Record.MessageID,
-		})
-		rt.publishSecretEvent(r.Context(), "message.created", threadID, res.OwnerUserID, 0, map[string]any{
-			"thread_id":  res.Record.ThreadID,
-			"message_id": res.Record.MessageID,
-		})
-		WriteJSON(w, http.StatusCreated, map[string]any{
-			"id":          res.Record.ID,
-			"thread_id":   res.Record.ThreadID,
-			"label":       res.Label,
-			"for_human":   true,
-			"expires_at":  res.Record.ExpiresAt.UTC().Format(time.RFC3339Nano),
-			"ttl_minutes": res.TTLMinutes,
-			"message_id":  res.Record.MessageID,
+		if raw, err := json.Marshal(secretEntrustedEvent{
+			SecretID:     res.Record.ID,
+			ThreadID:     res.Record.ThreadID,
+			Label:        res.Label,
+			AuthorHandle: res.AuthorHandle,
+			ExpiresAt:    res.Record.ExpiresAt.UTC().Format(time.RFC3339Nano),
+			TTLMinutes:   res.TTLMinutes,
+			MessageID:    res.Record.MessageID,
+		}); err == nil {
+			rt.publishSecretEvent(r.Context(), "secret.entrusted", threadID, res.OwnerUserID, 0, raw)
+		}
+		if raw, err := json.Marshal(secretMessageCreatedEvent{
+			ThreadID:  res.Record.ThreadID,
+			MessageID: res.Record.MessageID,
+		}); err == nil {
+			rt.publishSecretEvent(r.Context(), "message.created", threadID, res.OwnerUserID, 0, raw)
+		}
+		WriteJSON(w, http.StatusCreated, entrustHumanSecretResponse{
+			ID:         res.Record.ID,
+			ThreadID:   res.Record.ThreadID,
+			Label:      res.Label,
+			ForHuman:   true,
+			ExpiresAt:  res.Record.ExpiresAt.UTC().Format(time.RFC3339Nano),
+			TTLMinutes: res.TTLMinutes,
+			MessageID:  res.Record.MessageID,
 		})
 		return
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"id":              res.Record.ID,
-		"message_id":      res.Record.MessageID,
-		"thread_id":       res.Record.ThreadID,
-		"note":            res.Record.Note,
-		"recipient_count": res.Record.RecipientCount,
-		"expires_at":      res.Record.ExpiresAt.UTC().Format(time.RFC3339Nano),
-		"key_id":          res.KeyID,
+	WriteJSON(w, http.StatusCreated, entrustSecretResponse{
+		ID:             res.Record.ID,
+		MessageID:      res.Record.MessageID,
+		ThreadID:       res.Record.ThreadID,
+		Note:           res.Record.Note,
+		RecipientCount: res.Record.RecipientCount,
+		ExpiresAt:      res.Record.ExpiresAt.UTC().Format(time.RFC3339Nano),
+		KeyID:          res.KeyID,
 	})
 }
 
@@ -111,31 +115,12 @@ func (rt *Router) handleListHumanSecrets(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	items := make([]map[string]any, 0, len(list))
+	items := make([]humanSecretListItem, 0, len(list))
 	for _, s := range list {
-		var consumedAt any
-		if s.ConsumedAt != nil {
-			consumedAt = s.ConsumedAt.UTC().Format(time.RFC3339Nano)
-		}
-		var destroyedAt any
-		if s.DestroyedAt != nil {
-			destroyedAt = s.DestroyedAt.UTC().Format(time.RFC3339Nano)
-		}
-		items = append(items, map[string]any{
-			"id":            s.ID,
-			"thread_id":     s.ThreadID,
-			"label":         s.Label,
-			"author_handle": s.AuthorHandle,
-			"author_role":   s.AuthorRole,
-			"created_at":    s.CreatedAt.UTC().Format(time.RFC3339Nano),
-			"expires_at":    s.ExpiresAt.UTC().Format(time.RFC3339Nano),
-			"status":        s.Status,
-			"consumed_at":   consumedAt,
-			"destroyed_at":  destroyedAt,
-		})
+		items = append(items, humanSecretListItemFromMeta(s))
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"items": items,
+	WriteJSON(w, http.StatusOK, humanSecretListResponse{
+		Items: items,
 	})
 }
 
@@ -160,18 +145,20 @@ func (rt *Router) handleRevealHumanSecret(w http.ResponseWriter, r *http.Request
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	rt.publishSecretEvent(r.Context(), "secret.consumed", threadID, res.OwnerUserID, actor.UserID, map[string]any{
-		"secret_id":   res.ID,
-		"thread_id":   res.ThreadID,
-		"consumed_at": res.RevealedAt.UTC().Format(time.RFC3339Nano),
-	})
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":          res.ID,
-		"thread_id":   res.ThreadID,
-		"label":       res.Label,
-		"value":       res.Value,
-		"revealed_at": res.RevealedAt.UTC().Format(time.RFC3339Nano),
-		"consumed":    res.Consumed,
+	if raw, err := json.Marshal(secretConsumedEvent{
+		SecretID:   res.ID,
+		ThreadID:   res.ThreadID,
+		ConsumedAt: res.RevealedAt.UTC().Format(time.RFC3339Nano),
+	}); err == nil {
+		rt.publishSecretEvent(r.Context(), "secret.consumed", threadID, res.OwnerUserID, actor.UserID, raw)
+	}
+	WriteJSON(w, http.StatusOK, revealHumanSecretResponse{
+		ID:         res.ID,
+		ThreadID:   res.ThreadID,
+		Label:      res.Label,
+		Value:      res.Value,
+		RevealedAt: res.RevealedAt.UTC().Format(time.RFC3339Nano),
+		Consumed:   res.Consumed,
 	})
 }
 
@@ -192,15 +179,17 @@ func (rt *Router) handleDestroyHumanSecret(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	rt.publishSecretEvent(r.Context(), "secret.destroyed", threadID, res.OwnerUserID, actor.UserID, map[string]any{
-		"secret_id":    res.ID,
-		"thread_id":    res.ThreadID,
-		"destroyed_at": res.DestroyedAt.UTC().Format(time.RFC3339Nano),
-	})
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":        res.ID,
-		"thread_id": res.ThreadID,
-		"destroyed": res.Destroyed,
+	if raw, err := json.Marshal(secretDestroyedEvent{
+		SecretID:    res.ID,
+		ThreadID:    res.ThreadID,
+		DestroyedAt: res.DestroyedAt.UTC().Format(time.RFC3339Nano),
+	}); err == nil {
+		rt.publishSecretEvent(r.Context(), "secret.destroyed", threadID, res.OwnerUserID, actor.UserID, raw)
+	}
+	WriteJSON(w, http.StatusOK, destroyHumanSecretResponse{
+		ID:        res.ID,
+		ThreadID:  res.ThreadID,
+		Destroyed: res.Destroyed,
 	})
 }
 
@@ -221,9 +210,12 @@ func (rt *Router) publishThreadMessageWakeup(ctx context.Context, threadID, mess
 	if rt.deps.Clock != nil {
 		now = rt.deps.Clock.Now().UTC()
 	}
-	payload := map[string]any{"thread_id": threadID, "kind": kind}
+	payload := threadMessageWakeupEvent{
+		ThreadID: threadID,
+		Kind:     domain.MessageKind(kind),
+	}
 	if messageID > 0 {
-		payload["message_id"] = messageID
+		payload.MessageID = messageID
 	}
 	raw, err := json.Marshal(payload)
 	if err != nil || len(raw) > apiv3.EventPayloadMaxBytes {
@@ -246,9 +238,6 @@ func (rt *Router) publishThreadMessageWakeup(ctx context.Context, threadID, mess
 // human user, each exactly once.
 func (rt *Router) collectThreadWakeupChannels(ctx context.Context, threadID int64) []string {
 	channels := []string{fmt.Sprintf("thread_%d", threadID)}
-	if rt.deps.DB == nil {
-		return channels
-	}
 	var ownerUserID, teamID *int64
 	if err := rt.deps.DB.QueryRow(ctx, `SELECT owner_user_id, team_id FROM threads WHERE id = $1`, threadID).Scan(&ownerUserID, &teamID); err != nil {
 		return channels
@@ -299,12 +288,8 @@ func (rt *Router) appendThreadParticipantChannels(ctx context.Context, threadID 
 	}
 }
 
-func (rt *Router) publishSecretEvent(ctx context.Context, eventType string, threadID, ownerUserID, actorUserID int64, payload map[string]any) {
-	if rt.deps.EventBus == nil {
-		return
-	}
-	raw, err := json.Marshal(payload)
-	if err != nil {
+func (rt *Router) publishSecretEvent(ctx context.Context, eventType string, threadID, ownerUserID, actorUserID int64, raw json.RawMessage) {
+	if rt.deps.EventBus == nil || len(raw) == 0 {
 		return
 	}
 	ev := ports.Event{
@@ -339,10 +324,10 @@ func (rt *Router) handleClaimSecret(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":     res.ID,
-		"secret": res.Secret,
-		"note":   res.Note,
-		"erased": res.Erased,
+	WriteJSON(w, http.StatusOK, claimSecretResponse{
+		ID:     res.ID,
+		Secret: res.Secret,
+		Note:   res.Note,
+		Erased: res.Erased,
 	})
 }

@@ -61,6 +61,17 @@ func AllRequesterKinds() []RequesterKind {
 // Valid reports whether k is one of the closed list.
 func (k RequesterKind) Valid() bool { return inList(k, AllRequesterKinds()) }
 
+// MessageKind is the kind of a thread message (messages.kind).
+type MessageKind string
+
+// AllMessageKinds returns every message kind.
+func AllMessageKinds() []MessageKind {
+	return []MessageKind{MessageKindMessage, MessageKindRequest, MessageKindSystem}
+}
+
+// Valid reports whether k is one of the closed list.
+func (k MessageKind) Valid() bool { return inList(k, AllMessageKinds()) }
+
 // inList reports whether v is one of the listed values.
 func inList[T comparable](v T, all []T) bool {
 	for _, a := range all {

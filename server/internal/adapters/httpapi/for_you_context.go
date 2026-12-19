@@ -1,10 +1,6 @@
 package httpapi
 
-import (
-	"encoding/json"
-
-	"odea/server/internal/domain"
-)
+import "odea/server/internal/domain"
 
 // projectAlertSpaceSet reads a typed project alert's derived `spaces` and
 // `all_spaces`. Both nil means untagged, which `domain.SpaceSetVisible` keeps
@@ -47,7 +43,7 @@ func filterForYouByContext(payload *forYouPayloadJSON, mode string) {
 	payload.GatewayProposals, dropped = keepVisibleCards(payload.GatewayProposals, mode)
 	removed += dropped
 
-	payload.UnapprovedRepositories, dropped = keepVisibleRawSpaces(payload.UnapprovedRepositories, mode)
+	payload.UnapprovedRepositories, dropped = keepVisibleCards(payload.UnapprovedRepositories, mode)
 	removed += dropped
 
 	payload.Decks, dropped = keepVisibleCards(payload.Decks, mode)
@@ -70,18 +66,6 @@ func filterForYouByContext(payload *forYouPayloadJSON, mode string) {
 	if payload.Badge < 0 {
 		payload.Badge = 0
 	}
-}
-
-func keepVisibleRawSpaces(items []json.RawMessage, mode string) ([]json.RawMessage, int) {
-	kept := make([]json.RawMessage, 0, len(items))
-	for _, raw := range items {
-		var sp forYouSpaces
-		_ = json.Unmarshal(raw, &sp)
-		if domain.SpaceSetVisible(sp.spaceSet(), mode) {
-			kept = append(kept, raw)
-		}
-	}
-	return kept, len(items) - len(kept)
 }
 
 func filterProjectAlertsBySpace(items []forYouProjectAlertJSON, mode string) ([]forYouProjectAlertJSON, int) {

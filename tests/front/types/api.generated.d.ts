@@ -402,6 +402,12 @@ export interface AppUISelfDoc {
   routes: Record<string, string> | null;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.approveGatewayProposalResponse */
+export interface ApproveGatewayProposalResponse {
+  action: string;
+  gateway: GatewayResponse;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.arbitrationKindCountJSON */
 export interface ArbitrationKindCountJSON {
   kind: string;
@@ -923,6 +929,14 @@ export interface ClaimDeliveryResponseJSON {
   session_id: number;
   deliverer: string;
   claimed_at: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.claimSecretResponse */
+export interface ClaimSecretResponse {
+  erased: boolean;
+  id: number;
+  note: string | null;
+  secret: string;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.commandUsageAcceptedJSON */
@@ -1653,6 +1667,13 @@ export interface DeliveryThreadRefJSON {
   subject: string;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.destroyHumanSecretResponse */
+export interface DestroyHumanSecretResponse {
+  destroyed: boolean;
+  id: number;
+  thread_id: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.documentDetailResponse */
 export interface DocumentDetailResponse {
   id: number;
@@ -2377,6 +2398,28 @@ export interface EnrollmentJSON {
   decision_note: string;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.entrustHumanSecretResponse */
+export interface EntrustHumanSecretResponse {
+  expires_at: string;
+  for_human: boolean;
+  id: number;
+  label: string;
+  message_id: number;
+  thread_id: number;
+  ttl_minutes: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.entrustSecretResponse */
+export interface EntrustSecretResponse {
+  expires_at: string;
+  id: number;
+  key_id: string;
+  message_id: number;
+  note: string | null;
+  recipient_count: number;
+  thread_id: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.eraseAttachmentJSON */
 export interface EraseAttachmentJSON {
   id: number;
@@ -2625,7 +2668,7 @@ export interface ForYouPayloadJSON {
   refs?: TextRefsResponse;
   short_code: boolean;
   threads: ForYouThreadJSON[] | null;
-  unapproved_repositories: Untyped[] | null;
+  unapproved_repositories: ForYouUnapprovedRepoJSON[] | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.forYouProjectAlertJSON */
@@ -2719,6 +2762,19 @@ export interface ForYouThreadMark {
   since: string;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.forYouUnapprovedRepoJSON */
+export interface ForYouUnapprovedRepoJSON {
+  all_spaces: boolean;
+  key: string;
+  machine: string;
+  machine_id: number;
+  name: string;
+  path: string;
+  requested_at: string | null;
+  spaces: string[] | null;
+  tools: string[] | null;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.forgeAliasJSON */
 export interface ForgeAliasJSON {
   id: number;
@@ -2760,6 +2816,16 @@ export interface GatewayDocumentDepositedJSON {
   version: number;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.gatewayDocumentResponse */
+export interface GatewayDocumentResponse {
+  at: string;
+  author: string;
+  content: string;
+  id: number;
+  title: string;
+  version: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.gatewayListResponse */
 export interface GatewayListResponse {
   gateways: GatewayResponse[] | null;
@@ -2783,6 +2849,22 @@ export interface GatewayMessagePostedJSON {
   author: string;
   content: string;
   reply_to?: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.gatewayProposalResponse */
+export interface GatewayProposalResponse {
+  action: string;
+  created_at: string;
+  duration_h: number;
+  history_scope: string;
+  id: number;
+  message: string;
+  name: string;
+  permissions: string;
+  requester_handle: string;
+  state: string;
+  target_gateway_id: number | null;
+  thread_id: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.gatewayResponse */
@@ -2957,6 +3039,25 @@ export interface HandoffsTelemetryJSON {
   pending: number;
   avg_completion_s: number;
   recent: HandoffRecentJSON[] | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.humanSecretListItem */
+export interface HumanSecretListItem {
+  author_handle: string;
+  author_role: string | null;
+  consumed_at: string | null;
+  created_at: string;
+  destroyed_at: string | null;
+  expires_at: string;
+  id: number;
+  label: string;
+  status: string;
+  thread_id: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.humanSecretListResponse */
+export interface HumanSecretListResponse {
+  items: HumanSecretListItem[] | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.incidentsAcceptedJSON */
@@ -4816,6 +4917,11 @@ export interface RefusalCount {
   count: number;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.rejectGatewayProposalResponse */
+export interface RejectGatewayProposalResponse {
+  proposal: GatewayProposalResponse;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.releaseAnnouncementPayload */
 export interface ReleaseAnnouncementPayload {
   request_id: number;
@@ -4969,6 +5075,16 @@ export interface RequestStatusesResponse {
 export interface RequestThreadResponse {
   id: number;
   subject: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.revealHumanSecretResponse */
+export interface RevealHumanSecretResponse {
+  consumed: boolean;
+  id: number;
+  label: string;
+  revealed_at: string;
+  thread_id: number;
+  value: string;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.rotationResponseJSON */
@@ -7420,7 +7536,7 @@ export interface Routes {
   'DELETE /api/v3/ui/threads/{thread_id}/messages/{message_id}': MessageHiddenResponse;
   'DELETE /api/v3/ui/threads/{thread_id}/messages/{message_id}/reactions/{reaction}': ReactionResultJSON;
   'DELETE /api/v3/ui/threads/{thread_id}/pin': ThreadUnpinnedJSON;
-  'DELETE /api/v3/ui/threads/{thread_id}/secrets/{secret_id}': Record<string, Untyped> | null;
+  'DELETE /api/v3/ui/threads/{thread_id}/secrets/{secret_id}': DestroyHumanSecretResponse;
   'DELETE /api/v3/ui/threads/{thread_id}/wakeups/{number}': DeleteWakeupPayload;
   'GET /api/v3/activity': ActivityResponseJSON;
   'GET /api/v3/activity/history': ActivityHistoryResponseJSON;
@@ -7444,7 +7560,7 @@ export interface Routes {
   'GET /api/v3/connector/sessions/{session_id}/welcome': SessionWelcomeJSON;
   'GET /api/v3/enroll/{code}': EnrollmentJSON;
   'GET /api/v3/forge-aliases': ForgeAliasesPayload;
-  'GET /api/v3/gateway/documents/{doc_id}': Record<string, Untyped> | null;
+  'GET /api/v3/gateway/documents/{doc_id}': GatewayDocumentResponse;
   'GET /api/v3/gateway/me': GatewayMeJSON;
   'GET /api/v3/gateway/thread': GuestViewResponse;
   'GET /api/v3/gateway/wait': GuestViewResponse;
@@ -7491,7 +7607,7 @@ export interface Routes {
   'GET /api/v3/threads/{thread_id}/messages': MessagesPageResponse;
   'GET /api/v3/threads/{thread_id}/proposals/{proposal_id}': ProposalDetailResponse;
   'GET /api/v3/threads/{thread_id}/requests': ThreadRequestsPayload;
-  'GET /api/v3/threads/{thread_id}/secrets/{secret_id}': Record<string, Untyped> | null;
+  'GET /api/v3/threads/{thread_id}/secrets/{secret_id}': ClaimSecretResponse;
   'GET /api/v3/threads/{thread_id}/sheets': ThreadSheetsPayload;
   'GET /api/v3/threads/{thread_id}/wakeups': ListWakeupsPayload;
   'GET /api/v3/ui/activity': UiActivityListResponse;
@@ -7559,7 +7675,7 @@ export interface Routes {
   'GET /api/v3/ui/threads/{thread_id}/permissions': ThreadPermissionsJSON;
   'GET /api/v3/ui/threads/{thread_id}/proposals/{proposal_id}': ProposalDetailResponse;
   'GET /api/v3/ui/threads/{thread_id}/requests': ThreadRequestsPayload;
-  'GET /api/v3/ui/threads/{thread_id}/secrets': Record<string, Untyped> | null;
+  'GET /api/v3/ui/threads/{thread_id}/secrets': HumanSecretListResponse;
   'GET /api/v3/ui/threads/{thread_id}/sheets': UiThreadSheetsPayload;
   'GET /api/v3/ui/threads/{thread_id}/wakeups': ListWakeupsPayload;
   'GET /api/v3/ui/tool-accounts': ListUIToolAccountsResponseJSON;
@@ -7668,10 +7784,10 @@ export interface Routes {
   'POST /api/v3/threads/{thread_id}/documents/{document_id}/restore': DocumentResponse;
   'POST /api/v3/threads/{thread_id}/documents/{document_id}/unpin': DocumentResponse;
   'POST /api/v3/threads/{thread_id}/documents/{document_id}/version': DocumentReplaceResponse;
-  'POST /api/v3/threads/{thread_id}/gateways': Record<string, Untyped> | GatewayResponse | null;
-  'POST /api/v3/threads/{thread_id}/gateways/{pid}/extend': Record<string, Untyped> | GatewayResponse | null;
-  'POST /api/v3/threads/{thread_id}/gateways/{pid}/rearm': Record<string, Untyped> | GatewayResponse | null;
-  'POST /api/v3/threads/{thread_id}/gateways/{pid}/revoke': Record<string, Untyped> | GatewayResponse | null;
+  'POST /api/v3/threads/{thread_id}/gateways': GatewayProposalResponse | GatewayResponse;
+  'POST /api/v3/threads/{thread_id}/gateways/{pid}/extend': GatewayProposalResponse | GatewayResponse;
+  'POST /api/v3/threads/{thread_id}/gateways/{pid}/rearm': GatewayProposalResponse | GatewayResponse;
+  'POST /api/v3/threads/{thread_id}/gateways/{pid}/revoke': GatewayProposalResponse | GatewayResponse;
   'POST /api/v3/threads/{thread_id}/goal': ThreadGoalResultResponse;
   'POST /api/v3/threads/{thread_id}/goal/confirm': ThreadGoalResultResponse;
   'POST /api/v3/threads/{thread_id}/join': JoinThreadPayload;
@@ -7694,8 +7810,8 @@ export interface Routes {
   'POST /api/v3/threads/{thread_id}/remarks/{remark_id}/resolve': RemarkResolutionResponse;
   'POST /api/v3/threads/{thread_id}/reopen': ThreadJSON;
   'POST /api/v3/threads/{thread_id}/requests': CreateRequestPayload;
-  'POST /api/v3/threads/{thread_id}/secrets': Record<string, Untyped> | null;
-  'POST /api/v3/threads/{thread_id}/secrets/{secret_id}/claim': Record<string, Untyped> | null;
+  'POST /api/v3/threads/{thread_id}/secrets': EntrustHumanSecretResponse | EntrustSecretResponse;
+  'POST /api/v3/threads/{thread_id}/secrets/{secret_id}/claim': ClaimSecretResponse;
   'POST /api/v3/threads/{thread_id}/sessions': LaunchResultJSON;
   'POST /api/v3/threads/{thread_id}/wakeups': CreateWakeupPayload;
   'POST /api/v3/ui/actions/{action_id}/close': UiCloseActionResponse | UiCloseActionSeenResponse;
@@ -7707,8 +7823,8 @@ export interface Routes {
   'POST /api/v3/ui/documents/unfile': TakeOutDocumentsResponseJSON;
   'POST /api/v3/ui/enroll/{user_code}/approve': EnrollmentJSON;
   'POST /api/v3/ui/forge-aliases': Record<string, Untyped> | null;
-  'POST /api/v3/ui/gateway-proposals/{id}/approve': Record<string, Untyped> | null;
-  'POST /api/v3/ui/gateway-proposals/{id}/reject': Record<string, Untyped> | null;
+  'POST /api/v3/ui/gateway-proposals/{id}/approve': ApproveGatewayProposalResponse;
+  'POST /api/v3/ui/gateway-proposals/{id}/reject': RejectGatewayProposalResponse;
   'POST /api/v3/ui/handoffs/{handoff_id}/seen': MarkHandoffSeenResponseJSON;
   'POST /api/v3/ui/installations': UiInstallationCodeResponse;
   'POST /api/v3/ui/invitations/accept': InvitationAcceptJSON;
@@ -7802,10 +7918,10 @@ export interface Routes {
   'POST /api/v3/ui/threads/{thread_id}/documents/{document_id}/pin': DocumentResponse;
   'POST /api/v3/ui/threads/{thread_id}/documents/{document_id}/restore': DocumentResponse;
   'POST /api/v3/ui/threads/{thread_id}/documents/{document_id}/unpin': DocumentResponse;
-  'POST /api/v3/ui/threads/{thread_id}/gateways': Record<string, Untyped> | GatewayResponse | null;
-  'POST /api/v3/ui/threads/{thread_id}/gateways/{pid}/extend': Record<string, Untyped> | GatewayResponse | null;
-  'POST /api/v3/ui/threads/{thread_id}/gateways/{pid}/rearm': Record<string, Untyped> | GatewayResponse | null;
-  'POST /api/v3/ui/threads/{thread_id}/gateways/{pid}/revoke': Record<string, Untyped> | GatewayResponse | null;
+  'POST /api/v3/ui/threads/{thread_id}/gateways': GatewayProposalResponse | GatewayResponse;
+  'POST /api/v3/ui/threads/{thread_id}/gateways/{pid}/extend': GatewayProposalResponse | GatewayResponse;
+  'POST /api/v3/ui/threads/{thread_id}/gateways/{pid}/rearm': GatewayProposalResponse | GatewayResponse;
+  'POST /api/v3/ui/threads/{thread_id}/gateways/{pid}/revoke': GatewayProposalResponse | GatewayResponse;
   'POST /api/v3/ui/threads/{thread_id}/goal': ThreadGoalResultResponse;
   'POST /api/v3/ui/threads/{thread_id}/goal/confirm': ThreadGoalResultResponse;
   'POST /api/v3/ui/threads/{thread_id}/join': JoinThreadPayload;
@@ -7829,8 +7945,8 @@ export interface Routes {
   'POST /api/v3/ui/threads/{thread_id}/remarks/{remark_id}/resolve': RemarkResolutionResponse;
   'POST /api/v3/ui/threads/{thread_id}/reopen': ThreadJSON;
   'POST /api/v3/ui/threads/{thread_id}/requests': CreateRequestPayload;
-  'POST /api/v3/ui/threads/{thread_id}/secrets': Record<string, Untyped> | null;
-  'POST /api/v3/ui/threads/{thread_id}/secrets/{secret_id}/reveal': Record<string, Untyped> | null;
+  'POST /api/v3/ui/threads/{thread_id}/secrets': EntrustHumanSecretResponse | EntrustSecretResponse;
+  'POST /api/v3/ui/threads/{thread_id}/secrets/{secret_id}/reveal': RevealHumanSecretResponse;
   'POST /api/v3/ui/threads/{thread_id}/sessions': LaunchResultJSON;
   'POST /api/v3/ui/threads/{thread_id}/sheets/{repo_id}': ThreadSheetVisibilityPayload;
   'POST /api/v3/ui/threads/{thread_id}/wakeups': CreateWakeupPayload;
