@@ -12,7 +12,18 @@ import (
 func (g *Operations) reposDescribe(target string, a A, text *string) (Output, error) {
 	repo, _, err := g.resolveRepo(target)
 	if err != nil {
-		// Create the project first if it does not exist yet.
+		// Refuse before creating: an unknown field must not leave a
+		// half-created project behind.
+		body, err := buildSheetBody(a, text, nil)
+		if err != nil {
+			return Output{}, err
+		}
+		if v := strings.TrimSpace(a.s("remote")); v != "" {
+			body.Set("remote", v)
+		}
+		if !body.Has("base_version") {
+			body.Set("base_version", int64(0))
+		}
 		createBody := pyjson.O("display_name", target)
 		if v := a.s("remote"); v != "" {
 			createBody.Set("remote", v)
@@ -33,6 +44,14 @@ func (g *Operations) reposDescribe(target string, a A, text *string) (Output, er
 		if err != nil {
 			return Output{}, err
 		}
+		r, raw, err := g.sending("PUT", "/api/v3/projects/"+s(repo.Get("id"))+"/sheet", body)
+		if err != nil {
+			return Output{}, err
+		}
+		return Output{
+			Text: fmt.Sprintf("ok project #%s %s · v%s", s(r.Get("id")), s(r.Get("display_name")), s(r.Get("current_version"))),
+			Raw:  raw,
+		}, nil
 	}
 	body, err := buildSheetBody(a, text, repo)
 	if err != nil {

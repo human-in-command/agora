@@ -6,7 +6,9 @@ import (
 	"strconv"
 	"strings"
 
+	"odea/connector/internal/local"
 	"odea/connector/internal/pyjson"
+	"odea/shared/apiv3"
 )
 
 func (g *Operations) projects(a A, text *string) (Output, error) {
@@ -406,6 +408,14 @@ func buildSheetBody(a A, text *string, existing *pyjson.Object) (*pyjson.Object,
 		body.Set("base_version", a.v("version"))
 	} else if !body.Has("base_version") && existing != nil {
 		body.Set("base_version", pyjson.Or(existing.Get("current_version"), int64(0)))
+	}
+	if unknown := apiv3.SheetWriteUnknownFields(body.Keys()); len(unknown) > 0 {
+		why, whatToDo, _ := apiv3.SheetWriteRefusal(unknown)
+		return nil, &local.LocalRefusal{
+			Code:     string(apiv3.CodeInvalidFields),
+			Why:      why,
+			WhatToDo: whatToDo,
+		}
 	}
 	return body, nil
 }
