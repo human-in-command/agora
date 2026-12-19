@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -17,28 +16,28 @@ const permissionWaitInstruction = "Reply in the session's tool."
 
 // buildPermissionWaitCard renders a permission wait card (or a wait read from
 // raw activity) for the UI.
-func buildPermissionWaitCard(c ports.PermissionWaitCard, source string) map[string]any {
-	card := map[string]any{
-		"type":         domain.ActionTypePermissionWait,
-		"source":       source,
-		"session_id":   c.SessionID,
-		"handle":       c.Handle,
-		"agent_type":   nullableString(c.AgentType),
-		"repo":         nullableString(c.Repo),
-		"machine":      c.Machine,
-		"session_code": c.SessionCode,
-		"session_role": nullableString(c.SessionRole),
-		"since":        c.Key,
-		"tool":         nullableString(c.Tool),
-		"description":  nullableString(c.Description),
-		"instruction":  permissionWaitInstruction,
-		"seen":         c.Seen,
+func buildPermissionWaitCard(c ports.PermissionWaitCard, source string) *permissionWaitCard {
+	card := &permissionWaitCard{
+		AgentType:   nullableStrPtr(c.AgentType),
+		Description: nullableStrPtr(c.Description),
+		Handle:      c.Handle,
+		Instruction: permissionWaitInstruction,
+		Machine:     c.Machine,
+		Repo:        nullableStrPtr(c.Repo),
+		Seen:        c.Seen,
+		SessionCode: c.SessionCode,
+		SessionID:   c.SessionID,
+		SessionRole: nullableStrPtr(c.SessionRole),
+		Since:       c.Key,
+		Source:      source,
+		Tool:        nullableStrPtr(c.Tool),
+		Type:        domain.ActionTypePermissionWait,
 	}
 	if source == "action" {
-		card["id"] = c.ID
-		card["requested_on"] = c.RequestedAt.UTC().Format(time.RFC3339Nano)
+		card.ID = permissionWaitID{action: c.ID}
+		card.RequestedOn = c.RequestedAt.UTC().Format(time.RFC3339Nano)
 	} else {
-		card["id"] = fmt.Sprintf("activity-%d", c.SessionID)
+		card.ID = permissionWaitID{activitySession: c.SessionID}
 	}
 	return card
 }
@@ -138,16 +137,12 @@ func (rt *Router) loadThreadActivityPermissionWaits(ctx context.Context, ownerUs
 // mergeThreadPermissionWaits keeps one entry per session of the thread, most
 // precise first: an open permission request, otherwise the wait card (seen or
 // not), otherwise the wait read from raw activity. Oldest wait first.
-func mergeThreadPermissionWaits(requests, waitCards, activity []any, inThread map[int64]struct{}) []any {
-	out := make([]any, 0, len(requests))
+func mergeThreadPermissionWaits(requests, waitCards, activity []permissionCard, inThread map[int64]struct{}) []permissionCard {
+	out := make([]permissionCard, 0, len(requests))
 	taken := map[int64]struct{}{}
-	add := func(list []any, filter bool) {
+	add := func(list []permissionCard, filter bool) {
 		for _, c := range list {
-			m, ok := c.(map[string]any)
-			if !ok {
-				continue
-			}
-			sid, _ := m["session_id"].(int64)
+			sid := c.sessionID()
 			if filter {
 				if _, ok := inThread[sid]; !ok {
 					continue
@@ -164,20 +159,11 @@ func mergeThreadPermissionWaits(requests, waitCards, activity []any, inThread ma
 	add(waitCards, true)
 	add(activity, false)
 	sort.SliceStable(out, func(i, j int) bool {
-		return cardSince(out[i]) < cardSince(out[j])
+		return out[i].since() < out[j].since()
 	})
 	return out
 }
-func cardSince(c any) string {
-	m, ok := c.(map[string]any)
-	if !ok {
-		return ""
-	}
-	if v, ok := m["since"].(string); ok {
-		return v
-	}
-	return ""
-}
+
 func isPermissionWaitType(t string) bool {
 	return strings.EqualFold(strings.TrimSpace(t), domain.ActionTypePermissionWait)
 }

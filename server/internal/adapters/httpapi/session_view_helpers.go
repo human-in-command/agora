@@ -30,24 +30,12 @@ var defaultSessionCapabilityKeys = []string{
 	"odea/account.quota.read",
 }
 
-func defaultSessionCapabilitiesMap() map[string]any {
-	out := make(map[string]any, len(defaultSessionCapabilityKeys))
+// defaultSessionCapabilities is the capability table of a session before any
+// declaration: every known capability absent, at its own level.
+func defaultSessionCapabilities() map[string]capabilityEntryJSON {
+	out := make(map[string]capabilityEntryJSON, len(defaultSessionCapabilityKeys))
 	for _, k := range defaultSessionCapabilityKeys {
-		lvl := "session"
-		switch k {
-		case "odea/host.session.spawn", "odea/session.terminate", "odea/session.effort.set", "odea/host.sessions.list", "odea/host.models.list":
-			lvl = "installation"
-		case "odea/host.fs.browse":
-			lvl = "machine"
-		case "odea/account.quota.read":
-			lvl = "tool_account"
-		}
-		out[k] = map[string]any{
-			"state":  "no",
-			"kind":   string(apiv3.CapabilityUnavailable),
-			"reason": "not declared: no active connector",
-			"level":  lvl,
-		}
+		out[k] = absentCapabilityEntry(string(apiv3.CapabilityUnavailable), "not declared: no active connector", capabilityLevel(k))
 	}
 	return out
 }
@@ -305,7 +293,7 @@ func mergeStringEntriesIfAbsent(dst map[string]string, rawSrc any) {
 	}
 }
 
-func parseSessionCapabilitiesSummary(raw []byte, hasActiveDeliverer bool) map[string]any {
+func parseSessionCapabilitiesSummary(raw []byte, hasActiveDeliverer bool) sessionCapabilitiesSummaryJSON {
 	present, missing := parseSessionCapabilitiesRaw(raw)
 	yes := make([]string, 0, len(present))
 	for k := range present {
@@ -328,10 +316,7 @@ func parseSessionCapabilitiesSummary(raw []byte, hasActiveDeliverer bool) map[st
 			no[k] = defaultReason
 		}
 	}
-	return map[string]any{
-		"yes": yes,
-		"no":  no,
-	}
+	return sessionCapabilitiesSummaryJSON{No: no, Yes: yes}
 }
 
 func extractCapabilityReliability(raw []byte, key string) any {

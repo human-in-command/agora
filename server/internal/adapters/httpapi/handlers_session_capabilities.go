@@ -38,12 +38,6 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 	}
 	now := rt.deps.Clock.Now().UTC()
 
-	// Fallback when no direct DB pool is wired (service-only unit tests).
-	if rt.deps.DB == nil {
-		rt.handleGetSessionCapabilitiesFallback(w, r, actor, sessionID)
-		return
-	}
-
 	snap, err := rt.deps.Sessions.GetSessionCapabilitiesSnapshot(r.Context(), actor, sessionID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -101,44 +95,6 @@ func (rt *Router) handleGetSessionCapabilities(w http.ResponseWriter, r *http.Re
 	})
 }
 
-func (rt *Router) handleGetSessionCapabilitiesFallback(w http.ResponseWriter, r *http.Request, actor domain.Actor, sessionID int64) {
-	detail, err := rt.deps.Sessions.GetSession(r.Context(), actor, sessionID)
-	if err != nil {
-		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	caps := defaultSessionCapabilitiesMap()
-	wakeYes := detail.EndedAt == nil && strings.EqualFold(detail.WakeMode, "push")
-	wakeReason := "no active push deliverer"
-	if wakeYes {
-		wakeReason = "delivered by connector"
-		caps["odea/session.wake.push"] = map[string]any{
-			"state":  "yes",
-			"kind":   "yes",
-			"reason": nil,
-			"level":  "session",
-		}
-	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"session_id":         detail.ID,
-		"code":               detail.Code,
-		"handle":             detail.Handle(),
-		"agent_type":         detail.AgentType,
-		"wake_mode":          detail.WakeMode,
-		"wakeup":             map[string]any{"mode": detail.WakeMode, "source": "declaration", "yes": wakeYes, "reason": wakeReason},
-		"waiting":            nil,
-		"vocabulary_version": 2,
-		"declaration":        nil,
-		"source":             nil,
-		"capabilities":       caps,
-		"metrics":            nil,
-		"launched":           []map[string]any{},
-		"usage":              nil,
-		"quota":              nil,
-		"effort":             nil,
-	})
-}
-
 func (rt *Router) lookupSessionInTurn(ctx context.Context, sessionID int64) *bool {
 	if rt.deps.Orchestration == nil {
 		return nil
@@ -163,7 +119,7 @@ func buildDeclaredModelsMapFromRaw(machineID int64, rows []ports.InstallationDec
 	return out
 }
 
-func buildSessionWakeupSummary(wakeMode string, endedAt *time.Time, deliverer *string, caps map[string]any) map[string]any {
+func buildSessionWakeupSummary(wakeMode string, endedAt *time.Time, deliverer *string, caps map[string]capabilityEntryJSON) map[string]any {
 	hasDeliverer := endedAt == nil && deliverer != nil && *deliverer == "connector"
 	wakeSource := "declaration"
 	wakeReason := "no active push deliverer"
@@ -172,13 +128,14 @@ func buildSessionWakeupSummary(wakeMode string, endedAt *time.Time, deliverer *s
 		wakeSource = "ended"
 		wakeReason = "session has ended"
 		wakeYes = false
-	} else if wc, ok := caps["odea/session.wake.push"].(map[string]any); ok {
-		if st, _ := wc["state"].(string); st == "yes" {
+	} else if wc, ok := caps["odea/session.wake.push"]; ok {
+		switch wc.State {
+		case "yes":
 			wakeYes = true
 			wakeSource = "connector"
 			wakeReason = "delivered by connector"
-		} else if st == "no" {
-			if r, _ := wc["reason"].(string); r != "" && r != "not declared: no active connector" {
+		case "no":
+			if r := wc.reasonText(); r != "" && r != "not declared: no active connector" {
 				wakeYes = false
 				wakeSource = "connector"
 				wakeReason = r
@@ -357,33 +314,28 @@ func inferMissingCapabilityKind(reason string) apiv3.CapabilityAbsenceKind {
 	return domain.InferMissingCapabilityKind(reason)
 }
 
-func buildPresentCapabilityEntry(key string, rawVal any) map[string]any {
-	entry := map[string]any{
-		"state":  "yes",
-		"kind":   "yes",
-		"reason": nil,
-		"level":  capabilityLevel(key),
-	}
+func buildPresentCapabilityEntry(key string, rawVal any) capabilityEntryJSON {
+	entry := presentCapabilityEntry(capabilityLevel(key))
 	vm, ok := rawVal.(map[string]any)
 	if !ok {
 		return entry
 	}
 	if via := stringFromAnyMap(vm, "via"); via != "" {
-		entry["via"] = via
+		entry.Via = &via
 	}
 	if rel := normalizeReliability(stringFromAnyMap(vm, "reliability", "fiabilite")); rel != "" {
-		entry["reliability"] = rel
+		entry.Reliability = &rel
 	}
 	if prec := stringFromAnyMap(vm, "precision"); prec != "" {
-		entry["precision"] = prec
+		entry.Precision = &prec
 	}
 	if modes, ok := vm["modes"]; ok && modes != nil {
-		entry["modes"] = modes
+		entry.Modes = unescapedJSON(modes)
 	}
 	return entry
 }
 
-func applyCapabilityScopeDeclaration(caps map[string]any, scope string, raw []byte, allowAnyScope bool) (declaredKeys map[string]bool) {
+func applyCapabilityScopeDeclaration(caps map[string]capabilityEntryJSON, scope string, raw []byte, allowAnyScope bool) (declaredKeys map[string]bool) {
 	declaredKeys = make(map[string]bool)
 	_, presentMap, missingMap, missingKindsMap, missingCodesMap := extractDeclarationParts(raw)
 	for k, rawVal := range presentMap {
@@ -400,12 +352,7 @@ func applyCapabilityScopeDeclaration(caps map[string]any, scope string, raw []by
 		declaredKeys[k] = true
 		reason, _ := rawVal.(string)
 		kind := resolveMissingCapabilityKind(k, reason, missingKindsMap, missingCodesMap)
-		caps[k] = map[string]any{
-			"state":  "no",
-			"kind":   string(kind),
-			"reason": reason,
-			"level":  capabilityLevel(k),
-		}
+		caps[k] = absentCapabilityEntry(string(kind), reason, capabilityLevel(k))
 	}
 	return declaredKeys
 }
@@ -434,19 +381,14 @@ func extractCapabilitiesDeclarationMeta(sessionCaps []byte) (declObj any, source
 	return declObj, sourceVal
 }
 
-func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[string]any, any, any) {
-	caps := defaultSessionCapabilitiesMap()
+func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[string]capabilityEntryJSON, any, any) {
+	caps := defaultSessionCapabilities()
 	declObj, sourceVal := extractCapabilitiesDeclarationMeta(in.SessionCaps)
 
 	// Ended sessions have zero effective capabilities.
 	if in.EndedAt != nil {
 		for k := range caps {
-			caps[k] = map[string]any{
-				"state":  "no",
-				"kind":   string(apiv3.CapabilityUnavailable),
-				"reason": "session has ended",
-				"level":  "session",
-			}
+			caps[k] = absentCapabilityEntry(string(apiv3.CapabilityUnavailable), "session has ended", "session")
 		}
 		return caps, declObj, sourceVal
 	}
@@ -457,12 +399,7 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 	if !in.HasAccount {
 		for k := range caps {
 			if capabilityLevel(k) == "tool_account" {
-				caps[k] = map[string]any{
-					"state":  "no",
-					"kind":   string(apiv3.CapabilityUnavailable),
-					"reason": "no account attached to this session",
-					"level":  "tool_account",
-				}
+				caps[k] = absentCapabilityEntry(string(apiv3.CapabilityUnavailable), "no account attached to this session", "tool_account")
 			}
 		}
 	} else {
@@ -476,12 +413,7 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 	// declaration did not already settle odea/session.wake.push (preserving
 	// explicit wake refusals such as IDE_TURN "receives on the next IDE turn").
 	if !sessionDeclared["odea/session.wake.push"] && in.Deliverer != nil && *in.Deliverer == "connector" {
-		caps["odea/session.wake.push"] = map[string]any{
-			"state":  "yes",
-			"kind":   "yes",
-			"reason": nil,
-			"level":  "session",
-		}
+		caps["odea/session.wake.push"] = presentCapabilityEntry("session")
 	}
 	return caps, declObj, sourceVal
 }

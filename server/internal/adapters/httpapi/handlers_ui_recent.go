@@ -196,34 +196,34 @@ func groupSilentByThread(candidates []silentCandidate) []*silentThreadGroup {
 }
 
 // silentSessionItem builds one session entry of a silent-thread group.
-func silentSessionItem(c silentCandidate, presMap map[int64]ports.SessionPresence, sessSpaces map[int64]domain.SpaceSet) map[string]any {
-	var lastMsgStr any
+func silentSessionItem(c silentCandidate, presMap map[int64]ports.SessionPresence, sessSpaces map[int64]domain.SpaceSet) silentSessionJSON {
+	var lastMsg *string
 	if c.lastMessageAt != nil {
-		lastMsgStr = c.lastMessageAt.UTC().Format(time.RFC3339Nano)
+		lastMsg = ptrOf(c.lastMessageAt.UTC().Format(time.RFC3339Nano))
 	}
-	var presenceVal any
+	var presence *string
 	inTurn := false
 	if p, ok := presMap[c.sessionID]; ok {
 		if p.Presence != "" {
-			presenceVal = p.Presence
+			presence = ptrOf(p.Presence)
 		}
 		if p.PulseState == "alive_busy" || (p.InTurn != nil && *p.InTurn) {
 			inTurn = true
 		}
 	}
-	return map[string]any{
-		"session_id":      c.sessionID,
-		"code":            c.code,
-		"handle":          c.handle,
-		"address":         c.handle + "#" + c.code,
-		"role":            derefStrPtr(c.role),
-		"silent_min":      c.silentMin,
-		"last_message_at": lastMsgStr,
-		"presence":        presenceVal,
-		"in_turn":         inTurn,
-		"spaces":          nonNilStrings(sessSpaces[c.sessionID].Keys),
-		"all_spaces":      sessSpaces[c.sessionID].AllSpaces,
+	item := silentSessionJSON{
+		Address:       c.handle + "#" + c.code,
+		Code:          c.code,
+		Handle:        c.handle,
+		InTurn:        inTurn,
+		LastMessageAt: lastMsg,
+		Presence:      presence,
+		Role:          derefStrPtr(c.role),
+		SessionID:     c.sessionID,
+		SilentMin:     c.silentMin,
 	}
+	item.setSpaces(sessSpaces[c.sessionID])
+	return item
 }
 
 func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request) {
@@ -239,7 +239,7 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 	}
 	thresholdMin := clampSilentThreshold(queryInt(r, "threshold_min", 30))
 	now := rt.deps.Clock.Now().UTC()
-	threadsOut := make([]map[string]any, 0)
+	threadsOut := make([]silentThreadJSON, 0)
 	totalSessions := 0
 
 	if rt.deps.DB != nil {
@@ -271,26 +271,18 @@ func (rt *Router) handleUISilentSessions(w http.ResponseWriter, r *http.Request)
 		threadContexts := rt.loadThreadContexts(r.Context(), actor.UserID, groupThreadIDs)
 
 		for _, g := range groups {
-			sessItems := make([]map[string]any, 0, len(g.sessions))
+			sessItems := make([]silentSessionJSON, 0, len(g.sessions))
 			for _, c := range g.sessions {
 				sessItems = append(sessItems, silentSessionItem(c, presMap, sessSpaces))
 				totalSessions++
 			}
-			threadsOut = append(threadsOut, map[string]any{
-				"thread_id":  g.threadID,
-				"subject":    g.subject,
-				"spaces":     nonNilStrings(threadContexts[g.threadID].spaces.Keys),
-				"all_spaces": threadContexts[g.threadID].spaces.AllSpaces,
-				"sessions":   sessItems,
-			})
+			thread := silentThreadJSON{Sessions: sessItems, Subject: g.subject, ThreadID: g.threadID}
+			thread.setSpaces(threadContexts[g.threadID].spaces)
+			threadsOut = append(threadsOut, thread)
 		}
 	}
 
 	// The work/personal context filter: the other context's threads and sessions leave.
 	threadsOut, totalSessions = filterSilentThreadsByContext(threadsOut, contextMode)
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"threshold_min": thresholdMin,
-		"threads":       threadsOut,
-		"sessions":      totalSessions,
-	})
+	WriteJSON(w, http.StatusOK, silentSessionsResponse{Sessions: totalSessions, Threads: threadsOut, ThresholdMin: thresholdMin})
 }

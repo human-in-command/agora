@@ -352,7 +352,7 @@ func buildToolAccountMachineEntry(ta ports.OverviewToolAccountRow, mn string, pm
 	if v := stringFromRawMap(pm, "erreur", "error"); v != "" {
 		entry.Error = &v
 	}
-	if ec := domain.ExtractMachineErrorCode(rawMapToAnyMap(pm), rawMapToAnyMap(decl)); ec != "" {
+	if ec := domain.ExtractMachineErrorCode(decodeDeclarationObject(pm), decodeDeclarationObject(decl)); ec != "" {
 		code := string(ec)
 		entry.ErrorCode = &code
 	}

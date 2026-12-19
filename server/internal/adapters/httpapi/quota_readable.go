@@ -89,10 +89,12 @@ func normalizeAccountMachineState(raw string) string {
 	}
 }
 
-// rawMapToAnyMap decodes a raw declaration object into the decoded form the
-// domain quota readers consume. A nil or non-object input yields a nil map,
-// exactly as decoding it directly would.
-func rawMapToAnyMap(m map[string]json.RawMessage) (out map[string]any) {
+// decodeDeclarationObject decodes a raw declaration object into the document the
+// domain quota readers (EvaluateQuotaReadable, ExtractMachineErrorCode) take:
+// connector JSONB whose keys and values the server never defines. It is the one
+// place that bridge is made, and it feeds no response. A nil or non-object input
+// yields a nil map, exactly as decoding it directly would.
+func decodeDeclarationObject(m map[string]json.RawMessage) (out map[string]any) {
 	b, err := json.Marshal(m)
 	if err != nil {
 		return nil
@@ -112,7 +114,7 @@ func anyToRawMap(v any) map[string]json.RawMessage {
 }
 
 func buildQuotaReadableJSON(caps map[string]json.RawMessage, latestMeasured *time.Time, now time.Time) uiQuotaReadable {
-	qr := domain.EvaluateQuotaReadable(rawMapToAnyMap(caps), latestMeasured, now)
+	qr := domain.EvaluateQuotaReadable(decodeDeclarationObject(caps), latestMeasured, now)
 	out := uiQuotaReadable{State: qr.State}
 	if qr.Code != "" {
 		v := string(qr.Code)

@@ -8,8 +8,8 @@ import (
 // forYouPermissions lists the permission cards of the viewer's active sessions:
 // the open permission requests, then the blockages not yet seen of sessions
 // that have no open request card.
-func (rt *Router) forYouPermissions(ctx context.Context, userID int64, now time.Time) []map[string]any {
-	out := make([]map[string]any, 0)
+func (rt *Router) forYouPermissions(ctx context.Context, userID int64, now time.Time) []permissionCard {
+	out := make([]permissionCard, 0)
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT pr.id, pr.request_id, pr.session_id, pr.kind, COALESCE(pr.tool, ''),
 		       pr.input, pr.input_truncated, COALESCE(pr.input_sha256, ''),
@@ -39,7 +39,7 @@ func (rt *Router) forYouPermissions(ctx context.Context, userID int64, now time.
 				&row.SessionCode, &row.SessionRole, &row.Handle, &row.AgentType,
 				&row.Repo, &row.Machine,
 			); err == nil {
-				out = append(out, buildUIPermissionCard(row))
+				out = append(out, permissionCard{request: buildUIPermissionCard(row)})
 			}
 		}
 	}
@@ -48,12 +48,10 @@ func (rt *Router) forYouPermissions(ctx context.Context, userID int64, now time.
 
 // appendPermissionWaitCards adds the permission wait cards not yet seen, for
 // sessions that do not already have an open permission request card.
-func (rt *Router) appendPermissionWaitCards(ctx context.Context, userID int64, cards []map[string]any) []map[string]any {
+func (rt *Router) appendPermissionWaitCards(ctx context.Context, userID int64, cards []permissionCard) []permissionCard {
 	withRequest := make(map[int64]struct{}, len(cards))
 	for _, pc := range cards {
-		if sid, ok := pc["session_id"].(int64); ok {
-			withRequest[sid] = struct{}{}
-		}
+		withRequest[pc.sessionID()] = struct{}{}
 	}
 	for _, wc := range rt.loadOpenPermissionWaitCards(ctx, userID) {
 		if wc.Seen {
@@ -62,7 +60,7 @@ func (rt *Router) appendPermissionWaitCards(ctx context.Context, userID int64, c
 		if _, dup := withRequest[wc.SessionID]; dup {
 			continue
 		}
-		cards = append(cards, buildPermissionWaitCard(wc, "action"))
+		cards = append(cards, permissionCard{wait: buildPermissionWaitCard(wc, "action")})
 	}
 	return cards
 }
