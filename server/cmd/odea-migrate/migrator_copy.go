@@ -203,77 +203,56 @@ func (m *Migrator) copyTable(ctx context.Context, tx pgx.Tx, mctx *migrateCtx, s
 	return cp.total, nil
 }
 
+// firstPresent returns the value of the first preferred column present in raw.
+func firstPresent(names []string, raw map[string]any) any {
+	for _, name := range names {
+		if v, ok := raw[name]; ok {
+			return v
+		}
+	}
+	return nil
+}
+
+// fallbackString returns the string default of a column, or "".
+func fallbackString(def any) string {
+	if s, ok := def.(string); ok {
+		return s
+	}
+	return ""
+}
+
+// nullable maps a converter result to a value, nil when the source was NULL.
+func nullable[T any](v T, ok bool, err error) (any, error) {
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, nil
+	}
+	return v, nil
+}
+
 func extractColumn(c colSpec, raw map[string]any) (any, error) {
 	if c.kind == kindConst {
 		return c.defaultVal, nil
 	}
-	var src any
-	var found bool
-	for _, name := range c.sqNames {
-		if v, ok := raw[name]; ok {
-			src = v
-			found = true
-			break
-		}
-	}
-	if !found {
-		src = nil
-	}
+	src := firstPresent(c.sqNames, raw)
 
 	switch c.kind {
 	case kindText:
 		return asNullableString(src), nil
 	case kindTextNonNull:
-		fb := ""
-		if s, ok := c.defaultVal.(string); ok {
-			fb = s
-		}
-		return asNonNullString(src, fb), nil
+		return asNonNullString(src, fallbackString(c.defaultVal)), nil
 	case kindInt64:
-		n, ok, err := asInt64(src)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, nil
-		}
-		return n, nil
+		return nullable(asInt64(src))
 	case kindInt32:
-		n, ok, err := asInt32(src)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, nil
-		}
-		return n, nil
+		return nullable(asInt32(src))
 	case kindFloat64:
-		f, ok, err := asFloat64(src)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, nil
-		}
-		return f, nil
+		return nullable(asFloat64(src))
 	case kindBool:
-		b, ok, err := parseBool(src)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, nil
-		}
-		return b, nil
+		return nullable(parseBool(src))
 	case kindTimestamp:
-		t, ok, err := parseTimestamp(src)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, nil
-		}
-		return t, nil
+		return nullable(parseTimestamp(src))
 	case kindJSONB:
 		return parseJSONB(src, ""), nil
 	case kindJSONBNonNullObj:
@@ -281,11 +260,7 @@ func extractColumn(c colSpec, raw map[string]any) (any, error) {
 	case kindJSONBNonNullArr:
 		return parseJSONB(src, "[]"), nil
 	case kindEnum:
-		fb := ""
-		if s, ok := c.defaultVal.(string); ok {
-			fb = s
-		}
-		return mapEnum(src, c.enumMap, fb), nil
+		return mapEnum(src, c.enumMap, fallbackString(c.defaultVal)), nil
 	default:
 		return src, nil
 	}
