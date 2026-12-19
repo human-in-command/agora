@@ -181,17 +181,6 @@ func TestSendPostsToPromptAsync(t *testing.T) {
 	}
 }
 
-// A cut or a timeout leaves the answer unknown: the hand stays handed (the record of the
-// turn decides at its end), never given back to be sent again under another hand.
-func TestSendWithAnUnknownAnswerStaysHanded(t *testing.T) {
-	t.Parallel()
-	cut := &serverPort{url: "http://127.0.0.1:5000", sid: "ses_x", hc: &http.Client{Transport: fakeTransport(
-		func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF })}}
-	if !cut.Send("9-3", "x") {
-		t.Fatal("an unknown answer is not a refusal: the hand stays handed")
-	}
-}
-
 func TestLaunchHookFillsFilesAndKeepsThePasswordOutOfTheCommand(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -250,6 +239,12 @@ func TestUncertainSendIsVerified(t *testing.T) {
 		})}}
 	if missing.Send("9-2", "x") {
 		t.Fatal("a message the server does not have is not sent")
+	}
+	// The check unanswered too (a busy server): unknown, the hand stays handed.
+	busy := &serverPort{url: "http://127.0.0.1:5000", sid: "ses_x", hc: &http.Client{Transport: fakeTransport(
+		func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF })}}
+	if !busy.Send("9-3", "x") {
+		t.Fatal("an unknown answer is not a refusal: the hand stays handed")
 	}
 }
 

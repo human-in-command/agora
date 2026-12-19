@@ -173,14 +173,32 @@ func (p *serverPort) Send(hand, text string) bool {
 	req.SetBasicAuth(serverUser, p.pw)
 	resp, err := p.hc.Do(req)
 	if err != nil {
-		// The answer is unknown (a timeout, a cut): the server may have the message, and a
-		// busy server would not answer a check any better. The hand stays handed: the turn's
-		// record decides at its end (entered, or back in the queue). Giving it back now would
-		// send the same messages a second time under another hand.
-		return true
+		// The answer is unknown (a timeout, a cut): the server may have the message. It is
+		// asked for it by its id. Only a definite "no" gives the hand back to the queue; when
+		// the check is unanswered too (a busy server), the hand stays handed and the turn's
+		// record decides at its end: giving it back now would send the same messages again
+		// under another hand.
+		have, known := p.recorded(p.messageID(hand))
+		return have || !known
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusOK
+}
+
+// recorded: `GET /session/{id}/message/{messageID}` — whether the server has this message;
+// known is false when the server did not answer.
+func (p *serverPort) recorded(id string) (have, known bool) {
+	req, err := http.NewRequest(http.MethodGet, p.url+"/session/"+p.sid+"/message/"+id, nil)
+	if err != nil {
+		return false, false
+	}
+	req.SetBasicAuth(serverUser, p.pw)
+	resp, err := p.hc.Do(req)
+	if err != nil {
+		return false, false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK, true
 }
 
 // turnIsClosed: the helper wrote that the run is over.
