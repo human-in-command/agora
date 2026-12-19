@@ -5,9 +5,9 @@ package domain
 // such row; the two kinds are numbered by two separate sequences, so a number
 // alone could name one of each in the same thread.
 
-// GuestDeckNumberShift is added to the number of a deck-only document when a
-// visible document row carries the same number in that thread. Every other
-// document keeps its own number.
+// GuestDeckNumberShift is added to the number of a deck made in the guest's own
+// thread and without a documents row, so that it can never be taken for a row.
+// A deck attached into the thread from another one, and a row, keep their number.
 const GuestDeckNumberShift int64 = 1 << 32
 
 // GuestSeesDocument reports whether a document is shown to the guest of gw.
@@ -35,24 +35,27 @@ func GuestSeesDocument(gw GatewayRecord, doc Document, deckState string) bool {
 	return true
 }
 
-// DeckBackedByRow reports whether a deck of its own thread is represented by a
-// row of the documents table: the guest then reads it through that row, never as
-// a deck of its own.
+// DeckBackedByRow reports whether a deck is represented by a row of the
+// documents table, made in its own thread: the guest then reads it through that
+// row only. When the row is archived the deck is gone with it, whether the deck
+// was made in the guest's thread or attached into it.
 func DeckBackedByRow(deck Deck) bool {
-	return deck.IsOrigin && deck.LegacyDocumentID != nil
+	return deck.LegacyDocumentID != nil
 }
 
-// GuestDeckNumber is the number a guest reads for a deck-only document:
-// the deck's own number, shifted when a visible document row has the same one.
-func GuestDeckNumber(deckID int64, rowSameNumber bool) int64 {
-	if rowSameNumber {
-		return deckID + GuestDeckNumberShift
+// GuestDeckNumber is the number a guest reads for a deck with no documents row:
+// the deck's own number when it was attached into the thread, that number
+// shifted when it was made in the thread. The number never depends on the other
+// documents of the thread, so it never changes.
+func GuestDeckNumber(deck Deck) int64 {
+	if deck.IsOrigin {
+		return deck.ID + GuestDeckNumberShift
 	}
-	return deckID
+	return deck.ID
 }
 
 // SplitGuestNumber gives the number a guest asked for as the underlying number
-// and whether it is a shifted deck number.
+// and whether it names a deck made in the thread (a shifted number).
 func SplitGuestNumber(number int64) (int64, bool) {
 	if number >= GuestDeckNumberShift {
 		return number - GuestDeckNumberShift, true

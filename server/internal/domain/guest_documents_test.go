@@ -40,28 +40,30 @@ func TestGuestSeesDocumentOneFilterAtATime(t *testing.T) {
 func TestDeckBackedByRow(t *testing.T) {
 	row := int64(7)
 	if !DeckBackedByRow(Deck{IsOrigin: true, LegacyDocumentID: &row}) {
-		t.Fatal("a deck of its own thread with a documents row is backed by it")
+		t.Fatal("a deck made in the thread with a documents row is backed by it")
 	}
-	if DeckBackedByRow(Deck{IsOrigin: true}) {
+	if !DeckBackedByRow(Deck{IsOrigin: false, LegacyDocumentID: &row}) {
+		t.Fatal("a deck attached from another thread is backed by the row it has there, archived or not")
+	}
+	if DeckBackedByRow(Deck{IsOrigin: true}) || DeckBackedByRow(Deck{}) {
 		t.Fatal("a deck with no documents row is not backed")
-	}
-	if DeckBackedByRow(Deck{IsOrigin: false, LegacyDocumentID: &row}) {
-		t.Fatal("the row of a deck attached from another thread does not belong to this thread")
 	}
 }
 
 func TestGuestNumbersNeverCollide(t *testing.T) {
-	if got := GuestDeckNumber(12, false); got != 12 {
-		t.Fatalf("number without a same-numbered row = %d, want 12", got)
+	made := Deck{ID: 12, IsOrigin: true}
+	attached := Deck{ID: 12}
+	if got := GuestDeckNumber(attached); got != 12 {
+		t.Fatalf("number of an attached deck = %d, want its own, 12", got)
 	}
-	shifted := GuestDeckNumber(12, true)
-	if shifted == 12 || shifted < GuestDeckNumberShift {
-		t.Fatalf("shifted number = %d must differ from the row number", shifted)
+	shifted := GuestDeckNumber(made)
+	if shifted != 12+GuestDeckNumberShift {
+		t.Fatalf("number of a deck made in the thread = %d, want 12 shifted", shifted)
 	}
-	if id, isShifted := SplitGuestNumber(shifted); id != 12 || !isShifted {
-		t.Fatalf("SplitGuestNumber(%d) = %d, %v, want 12, true", shifted, id, isShifted)
+	if id, fromThread := SplitGuestNumber(shifted); id != 12 || !fromThread {
+		t.Fatalf("SplitGuestNumber(%d) = %d, %v, want 12, true", shifted, id, fromThread)
 	}
-	if id, isShifted := SplitGuestNumber(12); id != 12 || isShifted {
-		t.Fatalf("SplitGuestNumber(12) = %d, %v, want 12, false", id, isShifted)
+	if id, fromThread := SplitGuestNumber(12); id != 12 || fromThread {
+		t.Fatalf("SplitGuestNumber(12) = %d, %v, want 12, false", id, fromThread)
 	}
 }

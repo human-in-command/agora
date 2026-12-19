@@ -28,8 +28,13 @@ type guestDocsRepo struct {
 }
 
 func (r *guestDocsRepo) GetDocument(_ context.Context, threadID, docID int64) (domain.Document, error) {
-	if doc, ok := r.rows[docID]; ok && doc.ThreadID == threadID {
-		return doc, nil
+	if doc, ok := r.rows[docID]; ok {
+		if doc.ThreadID == threadID {
+			return doc, nil
+		}
+		if dk, attached := r.decks[derefID(doc.DeckID)]; attached && deckLinkedTo(dk, threadID) {
+			return doc, nil
+		}
 	}
 	return domain.Document{}, domain.ErrNotFound
 }
@@ -40,6 +45,13 @@ func (r *guestDocsRepo) GetDeck(_ context.Context, threadID, deckID int64, _ boo
 		return domain.Deck{}, domain.ErrNotFound
 	}
 	return dk, nil
+}
+
+func derefID(id *int64) int64 {
+	if id == nil {
+		return 0
+	}
+	return *id
 }
 
 func deckLinkedTo(dk domain.Deck, threadID int64) bool {
@@ -137,13 +149,14 @@ func TestGuestDocumentsCreatedInTheThread(t *testing.T) {
 			repo := &guestDocsRepo{rows: map[int64]domain.Document{}, decks: map[int64]domain.Deck{tc.deck.ID: tc.deck}}
 			s := guestTestService(repo)
 
-			_, listed := guestTestList(t, s, gw, repo)[tc.deck.ID]
+			number := domain.GuestDeckNumber(tc.deck)
+			_, listed := guestTestList(t, s, gw, repo)[number]
 			if listed != tc.visible {
 				t.Fatalf("listed = %v, want %v", listed, tc.visible)
 			}
-			doc, err := guestTestRead(s, gw, tc.deck.ID)
+			doc, err := guestTestRead(s, gw, number)
 			if tc.visible {
-				if err != nil || doc.ID != tc.deck.ID || !strings.Contains(doc.Content, "text") {
+				if err != nil || doc.ID != number || !strings.Contains(doc.Content, "text") {
 					t.Fatalf("read = %+v, %v, want the deck", doc, err)
 				}
 				return
@@ -154,6 +167,9 @@ func TestGuestDocumentsCreatedInTheThread(t *testing.T) {
 			var ref *domain.Refusal
 			if !errors.As(err, &ref) {
 				t.Fatalf("hidden document must be refused as not found, got %v", err)
+			}
+			if _, err := guestTestRead(s, gw, tc.deck.ID); err == nil {
+				t.Fatalf("a deck made in the thread must not be readable under its plain number")
 			}
 		})
 	}
@@ -169,7 +185,8 @@ func TestGuestNeverSeesInternalRemarksNorAgentNames(t *testing.T) {
 	repo := &guestDocsRepo{rows: map[int64]domain.Document{}, decks: map[int64]domain.Deck{21: dk}}
 	s := guestTestService(repo)
 
-	doc, err := guestTestRead(s, gw, 21)
+	number := domain.GuestDeckNumber(dk)
+	doc, err := guestTestRead(s, gw, number)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,7 +200,7 @@ func TestGuestNeverSeesInternalRemarksNorAgentNames(t *testing.T) {
 			t.Fatalf("guest document leaks %q: %+v", secret, doc)
 		}
 	}
-	if listed := guestTestList(t, s, gw, repo)[21]; listed.Author.Name != "reviewer" {
+	if listed := guestTestList(t, s, gw, repo)[number]; listed.Author.Name != "reviewer" {
 		t.Fatalf("listed author = %q, want the role of the session", listed.Author.Name)
 	}
 }
@@ -211,39 +228,42 @@ func TestGuestDeckOfAnotherThread(t *testing.T) {
 	}
 }
 
-// TestGuestNumbersOfTwoSequences: a row of the documents table and a deck with the
-// same number in one thread are two documents; each number opens exactly what the
-// list shows under it, and no other number opens the deck.
+// TestGuestNumbersOfTwoSequences: a row of the documents table and a deck made in
+// the thread with the same number are two documents under two numbers, and the
+// number of the deck does not move when a row of that number appears later.
 func TestGuestNumbersOfTwoSequences(t *testing.T) {
 	gw := guestTestGateway()
-	row := domain.Document{ID: 21, ThreadID: guestTestThread, Title: "Row 21", Content: "row content", Audience: "human", CreatedAt: guestTestAfter, Version: 1}
 	repo := &guestDocsRepo{
-		rows:  map[int64]domain.Document{21: row},
+		rows:  map[int64]domain.Document{},
 		decks: map[int64]domain.Deck{21: guestTestDeck(21, "deck content"), 22: guestTestDeck(22, "deck 22")},
 	}
 	s := guestTestService(repo)
+	deckNumber := domain.GuestDeckNumber(repo.decks[21])
 
-	listed := guestTestList(t, s, gw, repo)
-	shifted := domain.GuestDeckNumber(21, true)
-	if len(listed) != 3 || listed[21].Title != "Row 21" || !strings.Contains(listed[shifted].Title, "deck content") || !strings.Contains(listed[22].Title, "deck 22") {
-		t.Fatalf("list = %+v, want row 21, deck 21 under %d and deck 22", listed, shifted)
+	before := guestTestList(t, s, gw, repo)
+	if len(before) != 2 || !strings.Contains(before[deckNumber].Title, "deck content") {
+		t.Fatalf("list before = %+v, want the two decks under shifted numbers", before)
 	}
-	for number, doc := range listed {
+
+	// a visible row of the same number appears later (restored, or deposited)
+	repo.rows[21] = domain.Document{ID: 21, ThreadID: guestTestThread, Title: "Row 21", Content: "row content", Audience: "human", CreatedAt: guestTestAfter, Version: 1}
+	after := guestTestList(t, s, gw, repo)
+	if len(after) != 3 || after[21].Title != "Row 21" || !strings.Contains(after[deckNumber].Title, "deck content") {
+		t.Fatalf("list after = %+v, want row 21 and the deck still under %d", after, deckNumber)
+	}
+	for number, doc := range after {
 		got, err := guestTestRead(s, gw, number)
 		if err != nil || got.ID != number || got.Title != doc.Title {
 			t.Fatalf("number %d opens %+v, %v, want what the list shows: %q", number, got, err, doc.Title)
 		}
 	}
-	if _, err := guestTestRead(s, gw, domain.GuestDeckNumber(22, true)); err == nil {
-		t.Fatal("a shifted number must not open a deck whose number no visible row shares")
-	}
-	if _, err := guestTestRead(s, gw, domain.GuestDeckNumber(404, true)); err == nil {
-		t.Fatal("a shifted number of nothing must not open anything")
+	if _, err := guestTestRead(s, gw, domain.GuestDeckNumber(guestTestDeck(404, ""))); err == nil {
+		t.Fatal("the shifted number of nothing must not open anything")
 	}
 }
 
 // TestGuestHiddenRowDoesNotShadowADeck: a row that the guest must not see does
-// not hide the deck of the same number, and does not make it change number.
+// not hide the deck of the same number.
 func TestGuestHiddenRowDoesNotShadowADeck(t *testing.T) {
 	gw := guestTestGateway()
 	hidden := domain.Document{ID: 21, ThreadID: guestTestThread, Title: "Row for agents", Audience: "agents", CreatedAt: guestTestAfter}
@@ -252,17 +272,18 @@ func TestGuestHiddenRowDoesNotShadowADeck(t *testing.T) {
 		decks: map[int64]domain.Deck{21: guestTestDeck(21, "deck content")},
 	}
 	s := guestTestService(repo)
+	number := domain.GuestDeckNumber(repo.decks[21])
 
 	listed := guestTestList(t, s, gw, repo)
-	if len(listed) != 1 || !strings.Contains(listed[21].Title, "deck content") {
-		t.Fatalf("list = %+v, want only the deck, under its own number", listed)
+	if len(listed) != 1 || !strings.Contains(listed[number].Title, "deck content") {
+		t.Fatalf("list = %+v, want only the deck", listed)
 	}
-	got, err := guestTestRead(s, gw, 21)
+	got, err := guestTestRead(s, gw, number)
 	if err != nil || strings.Contains(got.Title, "agents") || !strings.Contains(got.Content, "deck content") {
-		t.Fatalf("read 21 = %+v, %v, want the deck, never the hidden row", got, err)
+		t.Fatalf("read = %+v, %v, want the deck, never the hidden row", got, err)
 	}
-	if _, err := guestTestRead(s, gw, domain.GuestDeckNumber(21, true)); err == nil {
-		t.Fatal("the shifted number exists only while a visible row shares the number")
+	if _, err := guestTestRead(s, gw, 21); err == nil {
+		t.Fatal("number 21 names the hidden row, not the deck made in the thread")
 	}
 }
 
@@ -281,9 +302,55 @@ func TestGuestDraftRowOfADeckStaysHidden(t *testing.T) {
 	if listed := guestTestList(t, s, gw, repo); len(listed) != 0 {
 		t.Fatalf("list = %+v, want nothing", listed)
 	}
-	for _, n := range []int64{rowID, deckID} {
+	for _, n := range []int64{rowID, deckID, domain.GuestDeckNumber(dk)} {
 		if _, err := guestTestRead(s, gw, n); err == nil {
 			t.Fatalf("number %d opened a document withdrawn to draft", n)
+		}
+	}
+}
+
+// TestGuestArchivedRowOfAnAttachedDeck: a document the owner archived is gone for
+// the guest, even though only its documents row is archived and its deck, attached
+// into the thread, is not.
+func TestGuestArchivedRowOfAnAttachedDeck(t *testing.T) {
+	gw := guestTestGateway()
+	archivedAt := guestTestAfter
+	deckID, rowID := int64(32), int64(320)
+	attached := func(archived bool) *guestDocsRepo {
+		dk := guestTestDeck(deckID, "attached")
+		dk.ThreadID, dk.OriginThreadID, dk.IsOrigin = 99, 99, false
+		dk.LegacyDocumentID = &rowID
+		dk.AttachedThreads = []domain.DeckThreadLink{
+			{DeckID: deckID, ThreadID: 99, IsOrigin: true, AttachedAt: guestTestBefore},
+			{DeckID: deckID, ThreadID: guestTestThread, AttachedAt: guestTestAfter},
+		}
+		row := domain.Document{ID: rowID, ThreadID: 99, DeckID: &deckID, Title: "Attached row", Content: "attached", Audience: "human", CreatedAt: guestTestAfter}
+		if archived {
+			row.ArchivedAt = &archivedAt
+		}
+		return &guestDocsRepo{rows: map[int64]domain.Document{rowID: row}, decks: map[int64]domain.Deck{deckID: dk}}
+	}
+
+	repo := attached(false)
+	s := guestTestService(repo)
+	if listed := guestTestList(t, s, gw, repo); len(listed) != 1 || listed[rowID].Title != "Attached row" {
+		t.Fatalf("list = %+v, want the attached document under its row number", listed)
+	}
+	if got, err := guestTestRead(s, gw, rowID); err != nil || got.Title != "Attached row" {
+		t.Fatalf("read of the row number = %+v, %v", got, err)
+	}
+	if _, err := guestTestRead(s, gw, deckID); err == nil {
+		t.Fatal("the deck number of a document the list shows under its row number must not open it a second time")
+	}
+
+	repo = attached(true)
+	s = guestTestService(repo)
+	if listed := guestTestList(t, s, gw, repo); len(listed) != 0 {
+		t.Fatalf("list = %+v, want nothing once the owner archived the document", listed)
+	}
+	for _, n := range []int64{rowID, deckID} {
+		if _, err := guestTestRead(s, gw, n); err == nil {
+			t.Fatalf("number %d opened a document the owner archived", n)
 		}
 	}
 }

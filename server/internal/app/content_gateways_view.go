@@ -35,26 +35,26 @@ func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Ac
 	return s.guestDocumentByNumber(ctx, gw, number)
 }
 
+// guestDocumentsListMax bounds the documents and the decks the guest list reads,
+// oldest first; reading a document by number has no such bound.
+const guestDocumentsListMax = 1000
+
 var errGuestDocumentNotFound = domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
 
 // guestDocumentByNumber opens what the guest's list shows under a number, with
-// the same filters as the list. A number names a row of the documents table when
-// a visible one carries it; otherwise a deck-only document of that number; a
-// shifted number names the deck-only document whose number a visible row also
-// carries. The two sequences are never mixed up.
+// the same filters as the list. A plain number names a row of the documents table
+// when a visible one carries it, otherwise a deck attached into the thread; a
+// shifted number names a deck made in the thread. The two sequences are never
+// mixed up, and a row the guest may not see does not hide a deck.
 func (s *ContentService) guestDocumentByNumber(ctx context.Context, gw domain.GatewayRecord, number int64) (domain.Document, error) {
 	id, shifted := domain.SplitGuestNumber(number)
-	doc, rowVisible, err := s.visibleGatewayRow(ctx, gw, id)
-	if err != nil {
-		return domain.Document{}, err
+	if !shifted {
+		doc, rowVisible, err := s.visibleGatewayRow(ctx, gw, id)
+		if err != nil || rowVisible {
+			return doc, err
+		}
 	}
-	if !shifted && rowVisible {
-		return doc, nil
-	}
-	if shifted && !rowVisible {
-		return domain.Document{}, errGuestDocumentNotFound
-	}
-	return s.gatewayDeckAsDocument(ctx, gw, id, number)
+	return s.gatewayDeckAsDocument(ctx, gw, id, shifted)
 }
 
 // visibleGatewayRow reads a row of the documents table of the gateway's thread
@@ -76,10 +76,10 @@ func (s *ContentService) visibleGatewayRow(ctx context.Context, gw domain.Gatewa
 }
 
 // gatewayDeckAsDocument projects a deck of the gateway thread without a backing
-// documents row, created there or attached into it, as a guest-visible document
-// under the given number. Internal remarks and thread topology are never included
-// in the projection.
-func (s *ContentService) gatewayDeckAsDocument(ctx context.Context, gw domain.GatewayRecord, deckID, number int64) (domain.Document, error) {
+// documents row, made in the thread (fromThread) or attached into it, as a
+// guest-visible document. Internal remarks and thread topology are never
+// included in the projection.
+func (s *ContentService) gatewayDeckAsDocument(ctx context.Context, gw domain.GatewayRecord, deckID int64, fromThread bool) (domain.Document, error) {
 	deck, derr := s.repo.GetDeck(ctx, gw.ThreadID, deckID, false)
 	if derr != nil {
 		if errors.Is(derr, domain.ErrNotFound) {
@@ -87,14 +87,14 @@ func (s *ContentService) gatewayDeckAsDocument(ctx context.Context, gw domain.Ga
 		}
 		return domain.Document{}, derr
 	}
-	if deck.ArchivedAt != nil || domain.DeckBackedByRow(deck) {
+	if deck.IsOrigin != fromThread || deck.ArchivedAt != nil || domain.DeckBackedByRow(deck) {
 		return domain.Document{}, errGuestDocumentNotFound
 	}
 	projected := projectAttachedDeckForGateway(deck, gw.ThreadID)
 	if !domain.GuestSeesDocument(gw, projected, deck.State) {
 		return domain.Document{}, errGuestDocumentNotFound
 	}
-	projected.ID = number
+	projected.ID = domain.GuestDeckNumber(deck)
 	projected.Author.Name = domain.GuestAuthorName(projected.Author, gw)
 	return projected, nil
 }
@@ -191,11 +191,11 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 		lastID = *thread.LastMessageID
 	}
 
-	docs, err := s.repo.ListDocuments(ctx, gw.ThreadID, false, apiv3.PageLimitDefault)
+	docs, err := s.repo.ListDocuments(ctx, gw.ThreadID, false, guestDocumentsListMax)
 	if err != nil {
 		return GuestView{}, err
 	}
-	decks, err := s.repo.ListDecks(ctx, gw.ThreadID, false, apiv3.PageLimitDefault)
+	decks, err := s.repo.ListDecks(ctx, gw.ThreadID, false, guestDocumentsListMax)
 	if err != nil {
 		return GuestView{}, err
 	}
@@ -241,10 +241,6 @@ func (s *ContentService) guestVisibleDocuments(ctx context.Context, gw domain.Ga
 			visibleDocs = append(visibleDocs, doc)
 		}
 	}
-	rowNumbers := make(map[int64]struct{}, len(visibleDocs))
-	for _, doc := range visibleDocs {
-		rowNumbers[doc.ID] = struct{}{}
-	}
 	for _, dk := range decks {
 		if dk.ArchivedAt != nil || domain.DeckBackedByRow(dk) {
 			continue
@@ -254,8 +250,7 @@ func (s *ContentService) guestVisibleDocuments(ctx context.Context, gw domain.Ga
 		}
 		projected := projectAttachedDeckForGateway(dk, gw.ThreadID)
 		if domain.GuestSeesDocument(gw, projected, dk.State) {
-			_, sameNumber := rowNumbers[dk.ID]
-			projected.ID = domain.GuestDeckNumber(dk.ID, sameNumber)
+			projected.ID = domain.GuestDeckNumber(dk)
 			projected.Author.Name = domain.GuestAuthorName(projected.Author, gw)
 			visibleDocs = append(visibleDocs, projected)
 		}
