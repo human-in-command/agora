@@ -1,4 +1,3 @@
-// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, network.js:
  * the Network view orchestrator: period & overview polling, banner counters, drawer state,
@@ -103,6 +102,7 @@ let showTerminated = false;
 try { showTerminated = localStorage.getItem(TERMINATED_STORE) === '1'; } catch (e) { /* without ended ones */ }
 
 const LAYERS_STORE = 'odea.network.layers';
+/** @type {{ projects: boolean, teams: boolean, organization: boolean, sharedOnly: boolean }} */
 let networkLayers = { ...DEFAULT_NETWORK_LAYERS };
 try {
   const saved = JSON.parse(localStorage.getItem(LAYERS_STORE) || 'null');
@@ -503,7 +503,7 @@ function closeDrawer() { $('#ov-drawer').hidden = true; }
 $('#ov-drawer-close').addEventListener('click', closeDrawer);
 
 document.addEventListener('keydown', (ev) => {
-  if (ev.key !== 'Escape' || appEl.hidden || lockVisible()) return;
+  if (ev.key !== 'Escape' || /** @type {HTMLElement} */ (appEl).hidden || lockVisible()) return;
   if (!$('#ov-drawer').hidden) { closeDrawer(); return; }
   if (current !== 'reseau') return;
   if (ovThreadSel !== null || ovSessSel !== null) closeOvSheet();

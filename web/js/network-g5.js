@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, network-g5.js:
  * the "Islands" (G5) layout applied to the Network scene: computes the places of the nodes,
@@ -103,7 +102,7 @@ export function setG5() {
     && Math.abs((graph.g5Memory.format || format) - format) / format < 0.25 ? graph.g5Memory : null;
   // the clock drives the glides; a replayed slice is always drawn afresh
   const now = Date.now(), glideMs = REDUCED ? 0 : GLIDE.ms;
-  const lay = (from, at, tighten = false) => layoutG5(entry, { format, elevation: G5_CAMERA.elevation, memoire: from, now: at, glideMs, tighten });
+  const lay = (from, at, tighten = false) => layoutG5(entry, /** @type {any} */ ({ format, elevation: G5_CAMERA.elevation, memoire: from, now: at, glideMs, tighten }));
   const d = lay(memory, inReplay ? undefined : now, !!graph.layersChanged);
   if (!inReplay) graph.g5Memory = d.memoire;
   scheduleGlide(d.gliding);
@@ -188,7 +187,7 @@ export function finishG5() {
 export function setColumn(v) {
   if (!v.colonne) return;
   const on = !!rendered().g5;
-  v.colonne.visible = on; v.aretes.visible = on && (!v.unite || !!DA.gardeFut);
+  v.colonne.visible = on; v.aretes.visible = on && (!v.unite || !!/** @type {any} */ (DA).gardeFut);
   if (v.socle) v.socle.visible = on;
   if (v.colArmature) { v.colArmature.base.visible = on; v.colArmature.cap.visible = on; }
   if (v.unite) for (const o of v.unite.objets) if (!on) o.visible = false;
