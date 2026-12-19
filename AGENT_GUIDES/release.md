@@ -5,7 +5,7 @@ How changes are recorded, how a version is cut, and how connector binaries reach
 ## Versioning
 
 - [Semantic Versioning](https://semver.org/). Before `1.0.0`, a minor bump (`0.x.0`) may break the CLI or API; a patch (`0.x.y`) does not.
-- No compatibility aliases before 1.0: a rename ships atomically with all callers, docs and tests ([ADR 0001](../adr/0001-pre-1-0-no-compat-aliases.md)).
+- No compatibility aliases before 1.0: a rename ships atomically with all callers, docs and tests ([ADR 0001](../docs/adr/0001-pre-1-0-no-compat-aliases.md)).
 - The server, the image and the connector share one version, carried by the Git tag `v<version>`, placed by the PO on a green `main`.
 
 ### Test versions and stable versions
@@ -40,9 +40,7 @@ Release notes are generated automatically from merged pull requests when a versi
 - **At tag time**: `.github/workflows/release.yml` resolves merged PRs since the previous tag, applies `type:<type>` (and `breaking`) labels so `.github/release.yml` groups them cleanly, creates the GitHub Release with `gh release create --generate-notes` (including the `compare/vA...vB` link), and attaches `changelog.json` (`version`, `date`, `previous_version`, `entries`) as a release asset. Nothing is written back to `main`.
 - Never put a private tracker ID, host or person in a PR title or description.
 
-## Announcing a Change to Agents
-
-A change that makes an open agent session act differently (a command, an option, a rule, a refusal) appends one line to `server/internal/domain/agent_news.go` in the same PR: written for an agent, saying what to do now, and naming the newer connector when it needs one. Never edit the ID, order or presence of an existing entry. A fix with no effect on agents adds none.
+A change that makes an open session act differently is also announced to agents: [agent-texts](agent-texts.md#announcing-a-change-to-agents).
 
 ## Cutting a Version (maintainers)
 
@@ -59,7 +57,7 @@ A published tag or release is never moved or rewritten: fix forward with a new p
 
 Workstations download the `odea` connector from their own Odea instance, never from a third party, and verify it before replacing themselves.
 
-- Each instance has its own Ed25519 signing key. On enrollment, the connector pins the instance's public key (trust on first use); every update is checked against the SHA-256 digest and signature, then canary self-tested with automatic rollback. Details: [SECURITY.md](../../.github/SECURITY.md#security-architecture).
+- Each instance has its own Ed25519 signing key. On enrollment, the connector pins the instance's public key (trust on first use); every update is checked against the SHA-256 digest and signature, then canary self-tested with automatic rollback. Details: [SECURITY.md](../.github/SECURITY.md#security-architecture).
 - The Docker image signs and publishes the bundled binaries into its binaries directory on first boot.
 - Outside Docker, publish with `tools/odea-publier` (stdlib Python + `openssl`):
 
