@@ -1,4 +1,6 @@
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -37,6 +39,49 @@ class CompareTest(unittest.TestCase):
         self.assertEqual(len(out), 3)
         self.assertIn("lower the ceiling to 1", out[1])
         self.assertIn("c.js: 1 errors, ceiling 0", out[2])
+
+
+class StrictCeilingsTest(unittest.TestCase):
+    def test_missing_file_is_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ceilings, problems = st.read_strict_ceilings(Path(tmp) / "missing.json")
+            self.assertEqual(ceilings, {})
+            self.assertEqual(len(problems), 1)
+            self.assertIn("missing strict ceilings file", problems[0])
+
+    def test_write_and_read_roundtrip_drops_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ceilings.json"
+            st.write_strict_ceilings({"b.js": 3, "a-pure.js": 0, "c.js": 1}, path)
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(list(raw.keys()), ["b.js", "c.js"])
+            ceilings, problems = st.read_strict_ceilings(path)
+            self.assertEqual(problems, [])
+            self.assertEqual(ceilings, {"b.js": 3, "c.js": 1})
+
+    def test_invalid_entries_are_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ceilings.json"
+            path.write_text(json.dumps({
+                "ok.js": 2,
+                "zero.js": 0,
+                "neg.js": -1,
+                "flag.js": True,
+                "dir/bad.js": 1,
+            }), encoding="utf-8")
+            ceilings, problems = st.read_strict_ceilings(path)
+            self.assertEqual(ceilings, {"ok.js": 2})
+            self.assertEqual(len(problems), 4)
+
+    def test_new_module_requires_zero_and_regression_or_unreported_drop_fails(self):
+        ceilings = {"existing-pure.js": 4, "improved.js": 5}
+        counts = {"existing-pure.js": 6, "improved.js": 2, "new-module.js": 1}
+        out = st.compare(counts, ceilings)
+        self.assertEqual(out, [
+            "existing-pure.js: 6 errors, ceiling 4",
+            "improved.js: 2 errors, ceiling 5 — lower the ceiling to 2",
+            "new-module.js: 1 errors, ceiling 0",
+        ])
 
 
 if __name__ == "__main__":
