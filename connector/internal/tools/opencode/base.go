@@ -44,7 +44,7 @@ func (a *Agent) newConv(job, root string, l contract.Launch, model, thinking str
 // usage on the conversation — the verdict itself is the base's Classify.
 func (a *Agent) collectFacts(c *conversation, output, errs string) turnspine.Facts {
 	r := ParseOutput(output)
-	a.noteResult(c, r)
+	a.noteResult(c, r, output)
 	f := turnspine.Facts{
 		Tool:        Tool,
 		Session:     r.Session,

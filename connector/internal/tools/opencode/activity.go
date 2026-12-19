@@ -9,7 +9,6 @@ package opencode
 
 import (
 	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
 )
 
 // tokens: the persisted total of a conversation.
@@ -26,38 +25,18 @@ type tokens struct {
 	ContextAt string `json:"context_at,omitempty"`
 }
 
-// addResult (pure): the usage of a finished turn added to the total; the
-// context follows the last step. A turn without a step leaves everything as is.
-func addResult(t *tokens, r Result, at string) *tokens {
-	if r.Steps == 0 {
-		return t
-	}
-	if t == nil {
-		t = &tokens{}
-	}
-	t.Input += r.Usage.Input
-	t.Output += r.Usage.Output
-	t.CacheRead += r.Usage.CacheRead
-	t.CacheWrite += r.Usage.CacheWrite
-	t.Requests += r.Usage.Requests
-	t.Turns++
-	if r.Context > 0 {
-		t.Context, t.ContextAt = r.Context, at
-	}
-	return t
-}
-
-// noteResult: the session and usage of a finished turn, persisted.
-func (a *Agent) noteResult(c *conversation, r Result) {
+// noteResult: the session of a finished turn, and the last of its steps (the
+// others were counted while it ran: stepcount.go), persisted.
+func (a *Agent) noteResult(c *conversation, r Result, output string) {
 	if r.Session != "" {
 		a.attach(c, r.Session, "turn output")
 	}
-	if r.Steps == 0 {
+	if c == nil {
 		return
 	}
+	a.settleCount(c, output)
 	a.Mu.Lock()
-	c.Tokens = addResult(c.Tokens, r, turnspine.NowISO())
-	if m := c.Model; m != "" {
+	if m := c.Model; m != "" && c.Tokens != nil {
 		c.TurnModel = m
 	}
 	a.Mu.Unlock()

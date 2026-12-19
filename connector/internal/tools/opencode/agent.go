@@ -31,9 +31,10 @@ import (
 // continued); opencode adds its own fields.
 type conversation struct {
 	turnspine.Record
-	Conversation string  `json:"conversation,omitempty"` // OpenCode's session (`ses_…`)
-	Variant      string  `json:"variant,omitempty"`      // the reasoning level of the spawn
-	Tokens       *tokens `json:"tokens,omitempty"`
+	Conversation string   `json:"conversation,omitempty"` // OpenCode's session (`ses_…`)
+	Variant      string   `json:"variant,omitempty"`      // the reasoning level of the spawn
+	Tokens       *tokens  `json:"tokens,omitempty"`
+	Counted      *counted `json:"counted,omitempty"` // the steps of the current turn already in Tokens
 	// coldStartMargin: extra startup grace when launching against a cold
 	// endpoint (warm == false); zero when already warm or not applicable.
 	coldStartMargin time.Duration // runtime, not serialized

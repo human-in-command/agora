@@ -121,6 +121,7 @@ func (a *Agent) watchTurn(c *conversation, ev *persistedTurn) {
 		if !current || finished {
 			return
 		}
+		a.countProgress(c, ev)
 		st, statErr := os.Stat(ev.Output)
 		var written int64
 		if statErr == nil {
