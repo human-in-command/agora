@@ -43,6 +43,8 @@ const (
 // goal looks like a volatile status log rather than a stable compass.
 const VolatileGoalHintMessage = "The thread goal is meant to be a stable compass (why the thread exists), not a running status log. Consider keeping ticket lists, commit hashes, dates, or progress updates in messages or documents instead."
 
+// A free-text thread goal has no structured field to read: these patterns only judge its
+// format (identifiers, hashes, dates, status markers) and answer with closed slugs.
 var (
 	// Matches issue/ticket identifiers such as ABC-12 or PROJ-456.
 	reVolatileGoalTicketID = regexp.MustCompile(`\b[A-Z]{2,12}-\d{1,6}\b`)

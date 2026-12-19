@@ -6,6 +6,7 @@ import (
 	"strings"
 )
 
+// An identifier format (the level a model id ends with), not a rule by model name.
 var usageModelEffortSuffixRE = regexp.MustCompile(`(?i)-(low|medium|high|xhigh|max)$`)
 
 const maxUsageReasoningLen = 40

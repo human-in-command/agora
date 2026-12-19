@@ -19,7 +19,8 @@ const versionMark = "{version}"
 
 const versionPattern = `(\d+(?:-\d+)*)`
 
-// modelLine is one line of the grid: a model and the level it serves.
+// modelLine is one line of the grid: a model and the level it serves. Model ids are matched
+// against data files (an id pattern per line), never by a rule written for one model name.
 type modelLine struct {
 	model AvailableModel // Rank, Account, Tool, Effort, SettingsID; ID as written in the file
 	// versioned says that ID holds {version}.

@@ -44,7 +44,8 @@ const (
 
 var (
 	welcomePersonalHomeRe = regexp.MustCompile(`^(/home/[^/]+|/Users/[^/]+|/root|[A-Za-z]:\\Users\\[^\\]+)([/\\])`)
-	welcomeClaudeModelRe  = regexp.MustCompile(`(?i)^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-([a-z]\w*))?(?:-\d{8})?$`)
+	// A display format for a model id (family, version), not a rule by model name.
+	welcomeClaudeModelRe = regexp.MustCompile(`(?i)^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-([a-z]\w*))?(?:-\d{8})?$`)
 )
 
 // Welcome sheet formatting constants.

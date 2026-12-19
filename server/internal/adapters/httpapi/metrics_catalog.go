@@ -19,6 +19,7 @@ const (
 )
 
 var (
+	// Identifier formats (date suffix, level suffix), not rules by model name.
 	reModelDateSuffix  = regexp.MustCompile(`^(.+)-\d{8}$`)
 	reModelLevelSuffix = regexp.MustCompile(`-(low|medium|high|xhigh|max)$`)
 )
