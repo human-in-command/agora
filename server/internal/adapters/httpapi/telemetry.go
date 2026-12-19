@@ -202,9 +202,9 @@ func (c *uiTelemetryCollector) RecordFront(events []map[string]json.RawMessage, 
 		rawEntry := make(map[string]json.RawMessage, len(ev)+1)
 		for k, v := range ev {
 			if (kind == "js_error" || kind == "js_unhandled_rejection") && (k == "detail" || k == "details" || k == "message") {
-				var s string
-				if json.Unmarshal(v, &s) == nil {
-					rawEntry[k] = unescapedJSON(truncateRunes(strings.TrimSpace(s), telemetryMaxJSErrorLen))
+				var s *string
+				if json.Unmarshal(v, &s) == nil && s != nil {
+					rawEntry[k] = unescapedJSON(truncateRunes(strings.TrimSpace(*s), telemetryMaxJSErrorLen))
 					continue
 				}
 			}
@@ -352,15 +352,15 @@ func firstStringField(m map[string]json.RawMessage, keys ...string) string {
 	return ""
 }
 
-func firstAnyField(m map[string]json.RawMessage, keys ...string) any {
+func firstRawField(m map[string]json.RawMessage, keys ...string) json.RawMessage {
 	for _, k := range keys {
 		raw, ok := m[k]
 		if !ok {
 			continue
 		}
-		var v any
-		if json.Unmarshal(raw, &v) == nil && v != nil {
-			return v
+		trimmed := strings.TrimSpace(string(raw))
+		if trimmed != "" && trimmed != "null" {
+			return raw
 		}
 	}
 	return nil

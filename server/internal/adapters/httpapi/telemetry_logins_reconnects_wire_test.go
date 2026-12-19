@@ -68,6 +68,7 @@ func TestUITelemetrySnapshotAndResetWireUnchanged(t *testing.T) {
 	rawEvents := `[
 		null,
 		{"kind":"js_error","view":"for-you","detail":` + func() string { b, _ := json.Marshal(longDetail); return string(b) }() + `,"nested":{"z":1,"a":"<tag>&"},"lineno":42},
+		{"kind":"js_error","detail":null,"message":12},
 		{"genre":"appel_lent","vue":"reseau","path":"/api/v3/ui/overview?a=1&b=2","dureeMs":512.5,"status":200}
 	]`
 
@@ -81,13 +82,13 @@ func TestUITelemetrySnapshotAndResetWireUnchanged(t *testing.T) {
 	}
 
 	gotCount := c.RecordFront(newEvents, now)
-	if gotCount != 2 {
-		t.Fatalf("RecordFront = %d, want 2", gotCount)
+	if gotCount != 3 {
+		t.Fatalf("RecordFront = %d, want 3", gotCount)
 	}
 
 	// Build the former Snapshot output on the same inputs.
 	ts := now.UTC().Format(time.RFC3339Nano)
-	oldRecents := make([]map[string]any, 0, 2)
+	oldRecents := make([]map[string]any, 0, 3)
 	for _, ev := range oldEvents {
 		if ev == nil {
 			continue
@@ -141,10 +142,11 @@ func TestUITelemetrySnapshotAndResetWireUnchanged(t *testing.T) {
 			},
 		},
 		"front_serveur": map[string]any{
-			"total_evenements": int64(2),
+			"total_evenements": int64(3),
 			"par_genre_vue": []map[string]any{
 				{"kind": "appel_lent", "view": "reseau", "count": int64(1)},
 				{"kind": "js_error", "view": "for-you", "count": int64(1)},
+				{"kind": "js_error", "view": "unknown", "count": int64(1)},
 			},
 			"recents": oldRecents,
 		},

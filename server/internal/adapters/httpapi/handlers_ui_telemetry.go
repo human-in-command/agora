@@ -46,16 +46,16 @@ func (rt *Router) handleUITelemetry(w http.ResponseWriter, r *http.Request) {
 					"kind", kind,
 					"view", firstStringField(ev, "view", "vue"),
 					"path", firstStringField(ev, "path", "chemin", "route", "cible"),
-					"duration_ms", firstAnyField(ev, "duration_ms", "duree_ms", "dureeMs", "ms"),
+					"duration_ms", firstRawField(ev, "duration_ms", "duree_ms", "dureeMs", "ms"),
 					"details", details,
-					"status", firstAnyField(ev, "status", "statut"),
+					"status", firstRawField(ev, "status", "statut"),
 					"batch_size", accepted,
 				}
 				if isJSError {
 					attrs = append(attrs,
 						"filename", firstStringField(ev, "filename"),
-						"lineno", firstAnyField(ev, "lineno"),
-						"colno", firstAnyField(ev, "colno"),
+						"lineno", firstRawField(ev, "lineno"),
+						"colno", firstRawField(ev, "colno"),
 					)
 				}
 				rt.deps.Logger.Info("ui telemetry", attrs...)
