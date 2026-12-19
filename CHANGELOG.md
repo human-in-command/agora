@@ -10,7 +10,7 @@ Odea 1.0 is the first stable line. Since v0.5.0: a project is an approved folder
 
 Renamed, with no alias (the old names are no longer read):
 
-- Headers `X-Agora-{Token,Session,Alias,Interface,Passerelle}` become `X-Odea-*`; the binary response header is `X-Odea-Sha256`. External gateway services must send `X-Odea-Passerelle` (guide at `/gateway/doc`). Open web tabs show a transient 401 until reloaded.
+- Headers `X-Agora-{Token,Session,Alias,Interface,Passerelle}` become `X-Odea-*`; the binary response header is `X-Odea-Sha256`. External gateway services must send `X-Odea-Passerelle` (guide at `/gateway/doc`). A page left open before the update is refused (403 `interface_header_missing`) with the message "This page is older than the server and can no longer talk to it. Reload the page."
 - Capabilities `agora/{session,host,account}.*` become `odea/…` (migration `000064` renames the stored keys), and OpenAPI extensions `x-agora-*` become `x-odea-*`.
 - The 13 `agora_*` metric series are no longer emitted; collectors, dashboards and alerts must use the `odea_*` series, which start from zero.
 - Onboarding download routes become `/api/v3/onboarding/odea/…`.
