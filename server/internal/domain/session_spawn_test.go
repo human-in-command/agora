@@ -31,3 +31,37 @@ func TestParseActionLaunchLevel(t *testing.T) {
 		})
 	}
 }
+
+func TestLaunchLevelKept(t *testing.T) {
+	neon := `{"model":"gemini-4-neon-high","level":"advanced","rank":30}`
+	cases := []struct {
+		name, model, effort, raw, want string
+	}{
+		{"model reported without its effort", "gemini-4-neon", "", neon, "advanced"},
+		{"model reported with the launch effort", "gemini-4-neon", "high", neon, "advanced"},
+		{"same model keeps the level", "gemini-4-neon-high", "", neon, "advanced"},
+		{"same model under another spelling", "google/Gemini-4-Neon-High", "", neon, "advanced"},
+		{"model changed on the way", "gemini-4-neon-xhigh", "", neon, ""},
+		{"no level in the launch", "gemini-4-neon-high", "", `{"model":"gemini-4-neon-high"}`, ""},
+		{"no launch", "gemini-4-neon-high", "", ``, ""},
+		{"effort read and the same", "claude-opus-5-5", "Medium", `{"model":"claude-opus-5-5","reasoning":"medium","level":"advanced"}`, "advanced"},
+		{"effort read and changed", "claude-opus-5-5", "high", `{"model":"claude-opus-5-5","reasoning":"medium","level":"advanced"}`, ""},
+		{"effort not read", "claude-opus-5-5", "", `{"model":"claude-opus-5-5","reasoning":"medium","level":"advanced"}`, "advanced"},
+		{"max is never kept", "claude-fable-5-2", "", `{"model":"claude-fable-5-2","level":"max"}`, ""},
+		{"launch without a model", "gemini-4-neon-high", "", `{"level":"advanced"}`, ""},
+		{"launch on the tool's own pick", "gemini-4-neon-high", "", `{"model":"auto","level":"advanced"}`, ""},
+	}
+	for _, tc := range cases {
+		if got := LaunchLevelKept("gemini", tc.model, tc.effort, []byte(tc.raw)); got != tc.want {
+			t.Errorf("%s: LaunchLevelKept = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestRankOfLaunchLevel(t *testing.T) {
+	for level, want := range map[string]int{"": 0, "basic": BasicRank, "advanced": AdvancedRank, "expert": ExpertRank, "max": 0, "nonsense": 0} {
+		if got := RankOfLaunchLevel(level); got != want {
+			t.Errorf("RankOfLaunchLevel(%q) = %d, want %d", level, got, want)
+		}
+	}
+}

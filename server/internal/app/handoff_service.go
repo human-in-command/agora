@@ -145,10 +145,9 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 	levelChoices, levelLegacy := s.levelConfigOf(ctx, sess.OwnerUserID)
 	// A model already resolved (the delayed launch of a handoff) is not arbitrated again.
 	if sess.OwnerUserID > 0 && reqModel == "" {
-		rankToArbitrate := targetRank
-		if rankToArbitrate == 0 {
-			rankToArbitrate = domain.ContinuationRank(currentTool, inheritedModel, inheritedReasoning, levelChoices, levelLegacy)
-		}
+		// The level of the launch holds from one relay to the next while the model of the
+		// launch still runs; the one named for the handoff wins.
+		rankToArbitrate := domain.SuccessorRank(targetRank, inheritedLevel, currentTool, inheritedModel, inheritedReasoning, levelChoices, levelLegacy)
 		if rankToArbitrate == 0 {
 			rankToArbitrate = in.UnknownRank
 		}
@@ -312,8 +311,10 @@ func (s *OrchestrationService) prepareHandoffLaunch(
 
 	fallbackCredit := strings.TrimSpace(in.HandoffNote) != "" && strings.EqualFold(strings.TrimSpace(in.TriggerKind), "auto")
 
+	// The level kept is recorded on the successor, unless an effort was asked for it: the
+	// model it gets may then be of another level, which its own model tells.
 	effectiveLevel := reqLevel
-	if effectiveLevel == "" && reqModel == "" {
+	if effectiveLevel == "" && reqModel == "" && reqReasoning == "" {
 		effectiveLevel = inheritedLevel
 	}
 

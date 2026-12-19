@@ -18,6 +18,7 @@ import (
 // inheritedSetup returns what a session runs on: its model, effort and level,
 // with the depth of its launch chain and the parameters of its last launch.
 func (s *OrchestrationService) inheritedSetup(ctx context.Context, sess domain.SessionDetail) (model, reasoning, level string, depth int, prevSpawnParams map[string]any) {
+	var launchParams []byte
 	depth = 1
 	if m, rsn, _, mErr := s.repo.GetSessionHandoffMetadata(ctx, sess.ID); mErr == nil {
 		model = m
@@ -29,7 +30,7 @@ func (s *OrchestrationService) inheritedSetup(ctx context.Context, sess domain.S
 		}
 		if len(prevSpawn.Parameters) > 0 {
 			_ = json.Unmarshal(prevSpawn.Parameters, &prevSpawnParams)
-			level = domain.ParseActionLaunchLevel(prevSpawn.Parameters)
+			launchParams = prevSpawn.Parameters
 		}
 	}
 	if model == "" && prevSpawnParams != nil {
@@ -42,6 +43,8 @@ func (s *OrchestrationService) inheritedSetup(ctx context.Context, sess domain.S
 			reasoning = strings.TrimSpace(r)
 		}
 	}
+	// The level of the launch holds while the session runs the model of that launch.
+	level = domain.LaunchLevelKept(inferSessionTool(sess.Adapter, sess.AgentType), model, reasoning, launchParams)
 	return model, reasoning, level, depth, prevSpawnParams
 }
 
