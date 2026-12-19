@@ -1,0 +1,7 @@
+# Frozen differences between server/api/openapi.v3.yaml and the health routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/health $.deep_check: field missing from code
+GET /api/v3/health $.machines_count: field missing from code
+GET /api/v3/health $.read_error: field missing from code
+GET /api/v3/health $.schema: field missing from code
+GET /api/v3/health $: spec lists no required keys, the code requires some

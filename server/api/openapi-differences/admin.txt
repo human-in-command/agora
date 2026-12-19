@@ -1,0 +1,221 @@
+# Frozen differences between server/api/openapi.v3.yaml and the admin routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+DELETE /api/v3/admin/presets/{preset_id} $.deleted: field missing from spec
+DELETE /api/v3/admin/presets/{preset_id} $.ok: field missing from spec
+DELETE /api/v3/admin/presets/{preset_id} $: spec lists no required keys, the code requires some
+GET /api/v3/admin/enrollments $.items: nullable in code, not in spec
+GET /api/v3/admin/enrollments $.items[].age_s: field missing from code
+GET /api/v3/admin/enrollments $.items[].delivered_at: field missing from code
+GET /api/v3/admin/enrollments $.items[].machine_active: field missing from code
+GET /api/v3/admin/enrollments $.items[].replace: field missing from code
+GET /api/v3/admin/enrollments $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/admin/enrollments $: spec lists no required keys, the code requires some
+GET /api/v3/admin/machines $.items: nullable in code, not in spec
+GET /api/v3/admin/machines $.items[].active_sessions: field missing from spec
+GET /api/v3/admin/machines $.items[].id: field missing from spec
+GET /api/v3/admin/machines $.items[].identities: nullable in code, not in spec
+GET /api/v3/admin/machines $.items[].identities[].machine_id: field missing from code
+GET /api/v3/admin/machines $.items[].identities[]: spec lists no required keys, the code requires some
+GET /api/v3/admin/machines $.items[].is_interface: field missing from spec
+GET /api/v3/admin/machines $.items[].machine: field missing from spec
+GET /api/v3/admin/machines $.items[].mine: field missing from spec
+GET /api/v3/admin/machines $.items[].retired: field missing from spec
+GET /api/v3/admin/machines $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/admin/machines $.machines: field missing from spec
+GET /api/v3/admin/machines $: spec lists no required keys, the code requires some
+GET /api/v3/admin/presets $.items: nullable in code, not in spec
+GET /api/v3/admin/presets $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/admin/presets $: spec lists no required keys, the code requires some
+GET /api/v3/admin/refusals $.items: nullable in code, not in spec
+GET /api/v3/admin/refusals $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/admin/refusals $: spec lists no required keys, the code requires some
+GET /api/v3/admin/write-refusals $.items: nullable in code, not in spec
+GET /api/v3/admin/write-refusals $.items[].agent_type: field missing from code
+GET /api/v3/admin/write-refusals $.items[].follow_up: field missing from code
+GET /api/v3/admin/write-refusals $.items[].handle: field missing from code
+GET /api/v3/admin/write-refusals $.items[].session_code: field missing from code
+GET /api/v3/admin/write-refusals $.items[].thread_subject: field missing from code
+GET /api/v3/admin/write-refusals $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/admin/write-refusals $: spec lists no required keys, the code requires some
+PATCH /api/v3/admin/presets/{preset_id} $: spec lists no required keys, the code requires some
+POST /api/v3/admin/enrollments/{user_code}/approve $.age_s: field missing from code
+POST /api/v3/admin/enrollments/{user_code}/approve $.delivered_at: field missing from code
+POST /api/v3/admin/enrollments/{user_code}/approve $.machine_active: field missing from code
+POST /api/v3/admin/enrollments/{user_code}/approve $.replace: field missing from code
+POST /api/v3/admin/enrollments/{user_code}/approve $: spec lists no required keys, the code requires some
+POST /api/v3/admin/enrollments/{user_code}/deny $.age_s: field missing from code
+POST /api/v3/admin/enrollments/{user_code}/deny $.delivered_at: field missing from code
+POST /api/v3/admin/enrollments/{user_code}/deny $.machine_active: field missing from code
+POST /api/v3/admin/enrollments/{user_code}/deny $.replace: field missing from code
+POST /api/v3/admin/enrollments/{user_code}/deny $: spec lists no required keys, the code requires some
+POST /api/v3/admin/machines/{id}/revoke $.ok: field missing from spec
+POST /api/v3/admin/machines/{id}/revoke $.reason: field missing from code
+POST /api/v3/admin/machines/{id}/revoke $.revoked_by: field missing from code
+POST /api/v3/admin/machines/{id}/revoke $: spec lists no required keys, the code requires some
+POST /api/v3/admin/machines/{id}/withdraw $.ok: field missing from spec
+POST /api/v3/admin/machines/{id}/withdraw $.revoked_at: field missing from code
+POST /api/v3/admin/machines/{id}/withdraw $.revoked_now: field missing from code
+POST /api/v3/admin/machines/{id}/withdraw $: spec lists no required keys, the code requires some
+POST /api/v3/admin/presets $: spec lists no required keys, the code requires some
+POST /api/v3/admin/threads/{thread_id}/close $.access: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.access_editable: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.access_reason: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.archived_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.changed: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.closed_by: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.closed_by_creator: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.created_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.created_by: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.decisions: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.decisions_total: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.ended_wakeups: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.goal_date: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.goal_stale: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.guests: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.human_name: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.human_quote: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.last_activity_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.last_message_id: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.mandate: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.me: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.me_participant: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.participants: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.pending_invitations: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.refers_to: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.reminders: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.renamed: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.reopened_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.scope: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.team: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.team_visibility: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.tier: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.tints: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.type: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.visible_to: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $.wakeups: field missing from code
+POST /api/v3/admin/threads/{thread_id}/close $: spec lists no required keys, the code requires some
+POST /api/v3/admin/threads/{thread_id}/goal $.access: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.access_editable: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.access_reason: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.archived_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.changed: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.closed_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.closed_by: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.closed_by_creator: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.closed_reason: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.conclusion: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.confirmed: field missing from spec
+POST /api/v3/admin/threads/{thread_id}/goal $.created_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.created_by: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.decisions: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.decisions_total: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.ended_wakeups: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.goal_reviewed_at: field missing from spec
+POST /api/v3/admin/threads/{thread_id}/goal $.goal_reviewed_by: field missing from spec
+POST /api/v3/admin/threads/{thread_id}/goal $.guests: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.hint: field missing from spec
+POST /api/v3/admin/threads/{thread_id}/goal $.human_name: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.human_quote: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.last_activity_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.last_message_id: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.mandate: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.me: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.me_participant: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.participants: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.pending_invitations: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.refers_to: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.reminders: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.renamed: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.reopened_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.scope: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.team: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.team_visibility: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.tier: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.tints: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.type: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.visible_to: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $.wakeups: field missing from code
+POST /api/v3/admin/threads/{thread_id}/goal $: spec lists no required keys, the code requires some
+POST /api/v3/admin/threads/{thread_id}/rename $.access: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.access_editable: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.access_reason: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.archived_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.changed: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.closed_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.closed_by: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.closed_by_creator: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.closed_reason: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.conclusion: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.created_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.created_by: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.decisions: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.decisions_total: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.ended_wakeups: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.goal_date: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.goal_stale: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.guests: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.human_name: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.human_quote: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.last_activity_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.last_message_id: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.mandate: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.me: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.me_participant: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.participants: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.pending_invitations: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.refers_to: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.reminders: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.reopened_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.scope: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.team: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.team_visibility: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.tier: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.tints: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.type: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.visible_to: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $.wakeups: field missing from code
+POST /api/v3/admin/threads/{thread_id}/rename $: spec lists no required keys, the code requires some
+POST /api/v3/admin/threads/{thread_id}/reopen $.access: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.access_editable: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.access_reason: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.archived_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.changed: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.closed_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.closed_by: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.closed_by_creator: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.closed_reason: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.conclusion: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.created_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.created_by: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.decisions: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.decisions_total: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.ended_wakeups: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.goal_date: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.goal_stale: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.guests: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.human_name: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.human_quote: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.last_activity_at: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.last_message_id: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.mandate: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.me: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.me_participant: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.participants: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.pending_invitations: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.refers_to: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.reminders: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.renamed: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.scope: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.team: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.team_visibility: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.tier: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.tints: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.type: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.visible_to: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $.wakeups: field missing from code
+POST /api/v3/admin/threads/{thread_id}/reopen $: spec lists no required keys, the code requires some
+route missing from spec: GET /api/v3/admin/feedback
+route missing from spec: GET /api/v3/admin/overview
+route missing from spec: GET /api/v3/admin/telemetry/functional
+route missing from spec: PATCH /api/v3/admin/feedback/{id}
+route missing from spec: POST /api/v3/admin/threads/{thread_id}/goal/confirm

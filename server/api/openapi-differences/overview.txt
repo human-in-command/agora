@@ -1,0 +1,15 @@
+# Frozen differences between server/api/openapi.v3.yaml and the overview routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/overview $.liaisons: field missing from spec
+GET /api/v3/ui/overview $.organizations: field missing from spec
+GET /api/v3/ui/overview $.sharing: field missing from spec
+GET /api/v3/ui/overview $.teams: field missing from spec
+GET /api/v3/ui/overview $.window.counts: spec lists no required keys, the code requires some
+GET /api/v3/ui/overview $.window.guests: nullable in code, not in spec
+GET /api/v3/ui/overview $.window.humans: nullable in code, not in spec
+GET /api/v3/ui/overview $.window.recent: spec lists no required keys, the code requires some
+GET /api/v3/ui/overview $.window.sessions: nullable in code, not in spec
+GET /api/v3/ui/overview $.window.threads: nullable in code, not in spec
+GET /api/v3/ui/overview $.window.thresholds: spec lists no required keys, the code requires some
+GET /api/v3/ui/overview $.window: spec lists no required keys, the code requires some
+GET /api/v3/ui/overview $: spec lists no required keys, the code requires some

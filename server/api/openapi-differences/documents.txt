@@ -1,0 +1,31 @@
+# Frozen differences between server/api/openapi.v3.yaml and the documents routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/documents $.counts: spec lists no required keys, the code requires some
+GET /api/v3/ui/documents $.items: nullable in code, not in spec
+GET /api/v3/ui/documents $.items[].access_mode: field missing from spec
+GET /api/v3/ui/documents $.items[].all_spaces: field missing from spec
+GET /api/v3/ui/documents $.items[].attached_count: field missing from spec
+GET /api/v3/ui/documents $.items[].attached_threads: field missing from spec
+GET /api/v3/ui/documents $.items[].context_projects: field missing from spec
+GET /api/v3/ui/documents $.items[].deck_state: field missing from spec
+GET /api/v3/ui/documents $.items[].excerpt: field missing from spec
+GET /api/v3/ui/documents $.items[].has_files: field missing from spec
+GET /api/v3/ui/documents $.items[].has_images: field missing from spec
+GET /api/v3/ui/documents $.items[].has_text: field missing from spec
+GET /api/v3/ui/documents $.items[].is_origin: field missing from spec
+GET /api/v3/ui/documents $.items[].news: spec lists no required keys, the code requires some
+GET /api/v3/ui/documents $.items[].origin_thread_id: field missing from spec
+GET /api/v3/ui/documents $.items[].origin_thread_subject: field missing from spec
+GET /api/v3/ui/documents $.items[].preview_attachment_ids: field missing from spec
+GET /api/v3/ui/documents $.items[].round: field missing from spec
+GET /api/v3/ui/documents $.items[].spaces: field missing from spec
+GET /api/v3/ui/documents $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/documents $: spec lists no required keys, the code requires some
+POST /api/v3/ui/documents/file $.done: field missing from code
+POST /api/v3/ui/documents/file $.woken: field missing from spec
+POST /api/v3/ui/documents/file $: spec lists no required keys, the code requires some
+POST /api/v3/ui/documents/new $.filed: field missing from code
+POST /api/v3/ui/documents/new $: spec lists no required keys, the code requires some
+POST /api/v3/ui/documents/unfile $.filed: field missing from code
+POST /api/v3/ui/documents/unfile $: spec lists no required keys, the code requires some
+route missing from spec: GET /api/v3/ui/documents/{document_id}

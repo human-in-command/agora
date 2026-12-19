@@ -1,0 +1,391 @@
+# Frozen differences between server/api/openapi.v3.yaml and the sessions routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+DELETE /api/v3/sessions/{session_id} $.adapter: field missing from code
+DELETE /api/v3/sessions/{session_id} $.code: field missing from code
+DELETE /api/v3/sessions/{session_id} $.deliverer: field missing from code
+DELETE /api/v3/sessions/{session_id} $.identity: field missing from code
+DELETE /api/v3/sessions/{session_id} $.last_seen_at: field missing from code
+DELETE /api/v3/sessions/{session_id} $.presence: field missing from code
+DELETE /api/v3/sessions/{session_id} $.presence_at: field missing from code
+DELETE /api/v3/sessions/{session_id} $.presence_note: field missing from code
+DELETE /api/v3/sessions/{session_id} $.relaunch_of: field missing from code
+DELETE /api/v3/sessions/{session_id} $.relaunch_state: field missing from code
+DELETE /api/v3/sessions/{session_id} $.role: field missing from code
+DELETE /api/v3/sessions/{session_id} $.role_cleared: field missing from code
+DELETE /api/v3/sessions/{session_id} $.session_key: field missing from code
+DELETE /api/v3/sessions/{session_id} $.started_at: field missing from code
+DELETE /api/v3/sessions/{session_id} $.wake_mode: field missing from code
+DELETE /api/v3/sessions/{session_id} $.wakeup: field missing from code
+DELETE /api/v3/sessions/{session_id} $: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/served-welcome $: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.birth.level_fallback: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.birth.thread: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.birth: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.breadcrumbs.items: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.breadcrumbs.items[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.breadcrumbs: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.client_zdr_threads: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.code: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.gaps.items: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.gaps.items[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.gaps: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.handle: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.identity: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.invitations: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.invitations[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.machine: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.news: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.question_human: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.repo: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.requests.items: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.requests.items[].external: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.requests.items[].received_mode: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.requests.items[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.requests: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.role: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.session.presence: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.session.wakeup: field missing from code
+GET /api/v3/sessions/{session_id}/welcome $.session: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.session_id: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.shared_external_threads: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $.stale: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.stale[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.threads.items: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.threads.items[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.threads.others: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.threads.others[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.threads.unread: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/welcome $.threads.unread[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.threads: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/welcome $.welcome: field missing from spec
+GET /api/v3/sessions/{session_id}/welcome $: spec lists no required keys, the code requires some
+GET /api/v3/ui/sessions $.now: field missing from code
+GET /api/v3/ui/sessions $.sessions: nullable in code, not in spec
+GET /api/v3/ui/sessions $.sessions[].account_label: field missing from spec
+GET /api/v3/ui/sessions $.sessions[].all_spaces: field missing from spec
+GET /api/v3/ui/sessions $.sessions[].answer.until: required in code, optional in spec
+GET /api/v3/ui/sessions $.sessions[].answer: nullable in code, not in spec
+GET /api/v3/ui/sessions $.sessions[].end.code: field missing from code
+GET /api/v3/ui/sessions $.sessions[].end: spec lists no required keys, the code requires some
+GET /api/v3/ui/sessions $.sessions[].end_reason: nullable in code, not in spec
+GET /api/v3/ui/sessions $.sessions[].handoff.abandoned_at: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.action: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.deposited_at: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.done_at: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.due_at: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.end_mode: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.end_wait_at: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.feedback: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.previous: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.requested_on: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.requester: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.seen_at: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.successor: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.triggered_context: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff.triggered_threshold: field missing from code
+GET /api/v3/ui/sessions $.sessions[].handoff: nullable in code, not in spec
+GET /api/v3/ui/sessions $.sessions[].handoff: spec lists no required keys, the code requires some
+GET /api/v3/ui/sessions $.sessions[].last_activity: spec lists no required keys, the code requires some
+GET /api/v3/ui/sessions $.sessions[].level: field missing from spec
+GET /api/v3/ui/sessions $.sessions[].origin.action_id: field missing from code
+GET /api/v3/ui/sessions $.sessions[].origin.requester: field missing from code
+GET /api/v3/ui/sessions $.sessions[].origin.thread_id: field missing from code
+GET /api/v3/ui/sessions $.sessions[].origin: spec lists no required keys, the code requires some
+GET /api/v3/ui/sessions $.sessions[].provider: field missing from spec
+GET /api/v3/ui/sessions $.sessions[].spaces: field missing from spec
+GET /api/v3/ui/sessions $.sessions[].takeover_of.code: field missing from spec
+GET /api/v3/ui/sessions $.sessions[].takeover_of.feedback: field missing from code
+GET /api/v3/ui/sessions $.sessions[].takeover_of.handoff: field missing from code
+GET /api/v3/ui/sessions $.sessions[].takeover_of.trigger: field missing from code
+GET /api/v3/ui/sessions $.sessions[].takeover_of: nullable in code, not in spec
+GET /api/v3/ui/sessions $.sessions[].takeover_of: spec lists no required keys, the code requires some
+GET /api/v3/ui/sessions $.sessions[].threads: spec lists no required keys, the code requires some
+GET /api/v3/ui/sessions $.sessions[].tool_account_id: field missing from spec
+GET /api/v3/ui/sessions $.sessions[].usage: field missing from spec
+GET /api/v3/ui/sessions $.sessions[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/sessions $: spec lists no required keys, the code requires some
+PATCH /api/v3/sessions/{session_id} $.agent_type: field missing from spec
+PATCH /api/v3/sessions/{session_id} $.end_reason: field missing from code
+PATCH /api/v3/sessions/{session_id} $.ended_at: field missing from code
+PATCH /api/v3/sessions/{session_id} $.handle: field missing from spec
+PATCH /api/v3/sessions/{session_id} $.id: field missing from spec
+PATCH /api/v3/sessions/{session_id} $.identity: field missing from code
+PATCH /api/v3/sessions/{session_id} $.machine: field missing from spec
+PATCH /api/v3/sessions/{session_id} $.measured_at: field missing from spec
+PATCH /api/v3/sessions/{session_id} $.name: field missing from spec
+PATCH /api/v3/sessions/{session_id} $.pid: field missing from spec
+PATCH /api/v3/sessions/{session_id} $.reason: field missing from code
+PATCH /api/v3/sessions/{session_id} $.relaunch_of: field missing from code
+PATCH /api/v3/sessions/{session_id} $.repo: field missing from spec
+PATCH /api/v3/sessions/{session_id} $.role_cleared: field missing from code
+PATCH /api/v3/sessions/{session_id} $.task_contract: field missing from spec
+PATCH /api/v3/sessions/{session_id} $.wakeup: field missing from code
+PATCH /api/v3/sessions/{session_id} $: spec lists no required keys, the code requires some
+POST /api/v3/sessions $.deliverer: field missing from code
+POST /api/v3/sessions $.ignored[].held_by: field missing from spec
+POST /api/v3/sessions $.ignored[]: spec lists no required keys, the code requires some
+POST /api/v3/sessions $.repository_id: field missing from spec
+POST /api/v3/sessions $.wakeup: field missing from code
+POST /api/v3/sessions $.wakeup_note: field missing from code
+POST /api/v3/sessions $: spec lists no required keys, the code requires some
+POST /api/v3/sessions/launch $.account_label: field missing from spec
+POST /api/v3/sessions/launch $.action: field missing from spec
+POST /api/v3/sessions/launch $.action_id: field missing from spec
+POST /api/v3/sessions/launch $.attached_docs: field missing from spec
+POST /api/v3/sessions/launch $.depth: field missing from code
+POST /api/v3/sessions/launch $.detail: field missing from code
+POST /api/v3/sessions/launch $.effort: field missing from spec
+POST /api/v3/sessions/launch $.finished_at: field missing from code
+POST /api/v3/sessions/launch $.folder: field missing from code
+POST /api/v3/sessions/launch $.level_fallback: spec lists no required keys, the code requires some
+POST /api/v3/sessions/launch $.machine: field missing from code
+POST /api/v3/sessions/launch $.model: field missing from spec
+POST /api/v3/sessions/launch $.provider: field missing from spec
+POST /api/v3/sessions/launch $.rank: field missing from spec
+POST /api/v3/sessions/launch $.repository: field missing from code
+POST /api/v3/sessions/launch $.requested_on: field missing from code
+POST /api/v3/sessions/launch $.requester: field missing from code
+POST /api/v3/sessions/launch $.requester_kind: field missing from code
+POST /api/v3/sessions/launch $.role: field missing from code
+POST /api/v3/sessions/launch $.session_id: field missing from code
+POST /api/v3/sessions/launch $.task_contract: field missing from spec
+POST /api/v3/sessions/launch $.type: field missing from code
+POST /api/v3/sessions/launch $.url: field missing from code
+POST /api/v3/sessions/launch $: spec lists no required keys, the code requires some
+POST /api/v3/sessions/me/deliver $.message: required in code, optional in spec
+POST /api/v3/sessions/spawn $.account_label: field missing from spec
+POST /api/v3/sessions/spawn $.action: field missing from spec
+POST /api/v3/sessions/spawn $.action_id: field missing from spec
+POST /api/v3/sessions/spawn $.attached_docs: field missing from spec
+POST /api/v3/sessions/spawn $.depth: field missing from code
+POST /api/v3/sessions/spawn $.detail: field missing from code
+POST /api/v3/sessions/spawn $.effort: field missing from spec
+POST /api/v3/sessions/spawn $.finished_at: field missing from code
+POST /api/v3/sessions/spawn $.folder: field missing from code
+POST /api/v3/sessions/spawn $.level_fallback: spec lists no required keys, the code requires some
+POST /api/v3/sessions/spawn $.machine: field missing from code
+POST /api/v3/sessions/spawn $.model: field missing from spec
+POST /api/v3/sessions/spawn $.provider: field missing from spec
+POST /api/v3/sessions/spawn $.rank: field missing from spec
+POST /api/v3/sessions/spawn $.repository: field missing from code
+POST /api/v3/sessions/spawn $.requested_on: field missing from code
+POST /api/v3/sessions/spawn $.requester: field missing from code
+POST /api/v3/sessions/spawn $.requester_kind: field missing from code
+POST /api/v3/sessions/spawn $.role: field missing from code
+POST /api/v3/sessions/spawn $.session_id: field missing from code
+POST /api/v3/sessions/spawn $.task_contract: field missing from spec
+POST /api/v3/sessions/spawn $.type: field missing from code
+POST /api/v3/sessions/spawn $.url: field missing from code
+POST /api/v3/sessions/spawn $: spec lists no required keys, the code requires some
+POST /api/v3/sessions/{session_id}/effort $.action_id: field missing from spec
+POST /api/v3/sessions/{session_id}/effort $.brief_message_id: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.depth: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.detail: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.finished_at: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.folder: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.machine: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.reasoning: field missing from spec
+POST /api/v3/sessions/{session_id}/effort $.repository: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.requested_on: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.requester: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.requester_kind: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.role: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.thread_id: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.tool: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.type: field missing from code
+POST /api/v3/sessions/{session_id}/effort $.url: field missing from code
+POST /api/v3/sessions/{session_id}/effort $: spec lists no required keys, the code requires some
+POST /api/v3/sessions/{session_id}/handoff-note $.action: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.action: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.action_id: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.agent_id: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.end_mode: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.end_wait_at: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.feedback.at: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.feedback.deadline: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.feedback.due_at: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.feedback.returned_at: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.feedback: spec lists no required keys, the code requires some
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.handoff_note: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.has_note: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.previous: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.requested_at: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.requested_on: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.requester: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.requester_handle: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.requester_kind: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.session_id: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.successor: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.successor_session_id: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.trigger: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.trigger_kind: field missing from spec
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.triggered_context: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff.triggered_threshold: field missing from code
+POST /api/v3/sessions/{session_id}/handoff-note $.handoff: spec lists no required keys, the code requires some
+POST /api/v3/sessions/{session_id}/handoff-note $: spec lists no required keys, the code requires some
+POST /api/v3/sessions/{session_id}/handoffs $.end_plan: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.action: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.action_id: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.agent_id: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.end_mode: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.end_wait_at: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.feedback.at: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.feedback.deadline: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.feedback.due_at: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.feedback.returned_at: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.feedback: spec lists no required keys, the code requires some
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.handoff_note: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.has_note: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.previous: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.requested_at: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.requested_on: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.requester: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.requester_handle: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.requester_kind: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.session_id: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.successor: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.successor_session_id: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.trigger: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.trigger_kind: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.triggered_context: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff.triggered_threshold: field missing from code
+POST /api/v3/sessions/{session_id}/handoffs $.handoff: spec lists no required keys, the code requires some
+POST /api/v3/sessions/{session_id}/handoffs $.id: field missing from spec
+POST /api/v3/sessions/{session_id}/handoffs $.level_fallback: spec lists no required keys, the code requires some
+POST /api/v3/sessions/{session_id}/handoffs $: spec lists no required keys, the code requires some
+POST /api/v3/sessions/{session_id}/terminate $.action: field missing from spec
+POST /api/v3/sessions/{session_id}/terminate $.action_id: field missing from spec
+POST /api/v3/sessions/{session_id}/terminate $.brief_message_id: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.depth: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.detail: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.finished_at: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.folder: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.id: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.launch_id: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.machine: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.repository: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.requested_on: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.requester: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.requester_kind: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.role: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.state: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.thread_id: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.tool: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.type: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.url: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $.via: field missing from code
+POST /api/v3/sessions/{session_id}/terminate $: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/handoffs $.results: nullable in code, not in spec
+POST /api/v3/ui/sessions/handoffs $.results[].code: field missing from code
+POST /api/v3/ui/sessions/handoffs $.results[].handoff: field missing from code
+POST /api/v3/ui/sessions/handoffs $.results[].handoff_id: field missing from spec
+POST /api/v3/ui/sessions/handoffs $.results[].line: field missing from code
+POST /api/v3/ui/sessions/handoffs $.results[].state: field missing from spec
+POST /api/v3/ui/sessions/handoffs $.results[]: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/handoffs $: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/terminate $.results: nullable in code, not in spec
+POST /api/v3/ui/sessions/terminate $.results[].action: field missing from code
+POST /api/v3/ui/sessions/terminate $.results[].action_id: field missing from spec
+POST /api/v3/ui/sessions/terminate $.results[].mode: field missing from code
+POST /api/v3/ui/sessions/terminate $.results[].state: field missing from spec
+POST /api/v3/ui/sessions/terminate $.results[].via: field missing from code
+POST /api/v3/ui/sessions/terminate $.results[]: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/terminate $: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/{session_id}/effort $.action_id: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/effort $.brief_message_id: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.depth: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.detail: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.finished_at: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.folder: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.machine: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.reasoning: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/effort $.repository: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.requested_on: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.requester: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.requester_kind: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.role: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.thread_id: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.tool: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.type: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $.url: field missing from code
+POST /api/v3/ui/sessions/{session_id}/effort $: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/{session_id}/handoffs $.end_plan: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.action: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.action_id: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.agent_id: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.end_mode: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.end_wait_at: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.feedback.at: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.feedback.deadline: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.feedback.due_at: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.feedback.returned_at: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.feedback: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.handoff_note: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.has_note: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.previous: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.requested_at: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.requested_on: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.requester: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.requester_handle: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.requester_kind: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.session_id: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.successor: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.successor_session_id: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.trigger: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.trigger_kind: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.triggered_context: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff.triggered_threshold: field missing from code
+POST /api/v3/ui/sessions/{session_id}/handoffs $.handoff: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/{session_id}/handoffs $.id: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/handoffs $.level_fallback: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/{session_id}/handoffs $: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/{session_id}/role $.adapter: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.deliverer: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.end_reason: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.ended_at: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.id: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/role $.identity: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.last_seen_at: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.presence: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.presence_at: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.presence_note: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.reason: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.relaunch_of: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.relaunch_state: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.role_cleared: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.session_key: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.started_at: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.wake_mode: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $.wakeup: field missing from code
+POST /api/v3/ui/sessions/{session_id}/role $: spec lists no required keys, the code requires some
+POST /api/v3/ui/sessions/{session_id}/terminate $.action: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/terminate $.action_id: field missing from spec
+POST /api/v3/ui/sessions/{session_id}/terminate $.brief_message_id: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.depth: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.detail: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.finished_at: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.folder: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.id: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.launch_id: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.machine: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.repository: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.requested_on: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.requester: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.requester_kind: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.role: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.state: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.thread_id: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.tool: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.type: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.url: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $.via: field missing from code
+POST /api/v3/ui/sessions/{session_id}/terminate $: spec lists no required keys, the code requires some
+route missing from code: GET /api/v3/sessions/candidates
+route missing from spec: GET /api/v3/sessions
+route missing from spec: GET /api/v3/sessions/me
+route missing from spec: GET /api/v3/sessions/{session_id}
+route missing from spec: GET /api/v3/ui/sessions/handoffs
+route missing from spec: POST /api/v3/sessions/{session_id}/handoff
+route missing from spec: POST /api/v3/ui/sessions/launch
+route missing from spec: POST /api/v3/ui/sessions/spawn
+route missing from spec: POST /api/v3/ui/sessions/{session_id}/compact

@@ -1,0 +1,6 @@
+# Frozen differences between server/api/openapi.v3.yaml and the permissions routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/permissions/{id}/answer $.decided_at: field missing from spec
+POST /api/v3/ui/permissions/{id}/answer $.reason: field missing from spec
+POST /api/v3/ui/permissions/{id}/answer $.request_id: field missing from spec
+POST /api/v3/ui/permissions/{id}/answer $: spec lists no required keys, the code requires some

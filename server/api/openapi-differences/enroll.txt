@@ -1,0 +1,13 @@
+# Frozen differences between server/api/openapi.v3.yaml and the enroll routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/enroll $: spec lists no required keys, the code requires some
+POST /api/v3/enroll/installation $.token_file: field missing from code
+POST /api/v3/enroll/installation $: spec lists no required keys, the code requires some
+POST /api/v3/enroll/installation/verify $.machine: field missing from code
+POST /api/v3/enroll/installation/verify $.merged_into: field missing from spec
+POST /api/v3/enroll/installation/verify $: spec lists no required keys, the code requires some
+POST /api/v3/enroll/token $.publication_key: field missing from code
+POST /api/v3/enroll/token $.token_file: field missing from code
+POST /api/v3/enroll/token $: spec lists no required keys, the code requires some
+route missing from spec: GET /api/v3/enroll/{code}
+route missing from spec: POST /api/v3/ui/enroll/{user_code}/approve

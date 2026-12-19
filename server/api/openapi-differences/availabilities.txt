@@ -1,0 +1,8 @@
+# Frozen differences between server/api/openapi.v3.yaml and the availabilities routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+DELETE /api/v3/ui/availabilities/{availability_id} $: spec lists no required keys, the code requires some
+GET /api/v3/ui/availabilities/{availability_id}/activity $.items: nullable in code, not in spec
+GET /api/v3/ui/availabilities/{availability_id}/activity $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/availabilities/{availability_id}/activity $: spec lists no required keys, the code requires some
+PATCH /api/v3/ui/availabilities/{availability_id} $: spec lists no required keys, the code requires some
+POST /api/v3/ui/availabilities $: spec lists no required keys, the code requires some
