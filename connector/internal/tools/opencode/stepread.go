@@ -32,6 +32,9 @@ func (s *stepRead) advance(out string) int {
 		return s.steps
 	}
 	defer func() { _ = f.Close() }()
+	if st, err := f.Stat(); err == nil && st.Size() < s.off {
+		s.off, s.steps, s.have = 0, 0, false // the stream was replaced: start again
+	}
 	if _, err := f.Seek(s.off, io.SeekStart); err != nil {
 		return s.steps
 	}

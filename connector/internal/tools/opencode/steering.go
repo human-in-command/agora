@@ -361,6 +361,9 @@ func (a *Agent) waitSteer() {
 // finishSteers: the turn is over — each hand still pending is decided by what the
 // turn's output says (entered: acknowledged; not seen: back in the queue).
 func (a *Agent) finishSteers(key, tk string, steered map[string][]string, output string) {
+	a.smu.Lock()
+	delete(a.reads, key) // the turn is over: its step reader goes
+	a.smu.Unlock()
 	if tk == "" {
 		return
 	}

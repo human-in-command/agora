@@ -2,8 +2,10 @@ package opencode
 
 import (
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -56,5 +58,35 @@ func TestServerIsReadOncePerNewStep(t *testing.T) {
 	r.read(out, fetch)
 	if reads != 5 {
 		t.Fatalf("got %d", reads)
+	}
+}
+
+// A shrunk stream starts again from its beginning.
+func TestStepReadRestartsOnAShrunkStream(t *testing.T) {
+	t.Parallel()
+	out := filepath.Join(t.TempDir(), "t.out")
+	_ = os.WriteFile(out, []byte(`{"type":"step_start"}`+"\n"+`{"type":"step_start"}`+"\n"), 0o600)
+	r := &stepRead{}
+	if r.advance(out) != 2 {
+		t.Fatal("two steps")
+	}
+	_ = os.WriteFile(out, []byte(`{"type":"step_start"}`+"\n"), 0o600)
+	if n := r.advance(out); n != 1 {
+		t.Fatalf("the replaced stream counts from 0: %d", n)
+	}
+}
+
+// The server cannot be read: what the helper wrote down at the end of the run answers.
+func TestAnsweredFallsBackToTheOutput(t *testing.T) {
+	t.Parallel()
+	msgs, _ := parseMessages([]byte(listing))
+	out := filepath.Join(t.TempDir(), "t.out")
+	_ = os.WriteFile(out, []byte(strings.Join(enteredLines("ses_x", msgs), "\n")+"\n"), 0o600)
+	p := &serverPort{url: "http://127.0.0.1:1", pw: "pw", sid: "ses_x", out: out, reads: &stepRead{},
+		hc: &http.Client{Transport: fakeTransport(func(*http.Request) (*http.Response, error) {
+			return nil, errors.New("down")
+		})}}
+	if h := p.EnteredHands(); !h["9-1"] || h["9-2"] {
+		t.Fatalf("%v", h)
 	}
 }
