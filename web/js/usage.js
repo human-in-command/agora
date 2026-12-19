@@ -20,6 +20,7 @@ import { apiPriceSplit, assignSlots, baseModel, cacheRewriteBadge, cacheRewriteS
   reasoningFilterLabel, rowsInBar, sessionLaunchLevel, sessionModelReasoningKeys,
   sessionReasoningLevels, sessionReasoningSummary } from './usage-pure.js';
 import { keysByMetric, measuredMetric } from './usage-metric-pure.js';
+import { callsReported, summarizeCalls } from './usage-calls-pure.js';
 import { TIER_SLOTS, USAGE_METRICS, USAGE_PRESETS, buildUsageApiQuery, isHighContextSession,
   buildUsageProviderRibbon, computeInvestigationKpis, computeTierComparison, formatMetricValue, isAnomalySession,
   rowMetricValue, sessionAnomalies, sessionStatusTags, tierInsight, tokenSplitBars, usageMetricBars } from './usage-investigation-pure.js';
@@ -339,6 +340,7 @@ function render() {
   const insight = tierInsight(tiers, metric);
   const billing = computeBillingTierBreakdown(sortedRows);
   const hasAnomFilter = (filters.status || []).includes('anomaly');
+  const unreported = metric === 'requests' ? summarizeCalls(sortedRows).unreportedRows : 0;
   const cacheEff = summarizeCacheEfficiency(sortedRows);
   const hasColdFilter = (filters.status || []).includes('cold_reload');
 
@@ -370,6 +372,7 @@ function render() {
         activeLevels: filters.level || [],
         onToggleLevel: (lvl) => setFilters(toggleValue(filters, 'level', lvl)),
       })),
+    unreported ? h('p', { class: 'faint', text: tp('usage.calls_unreported_note', { n: tn('ss.n_sessions', unreported) }) }) : null,
     investigationTable(sortedRows, anomCountPool, dim),
     secondaryRings(sortedRows),
   ] : [
@@ -533,7 +536,7 @@ function investigationRow(s, maxQuota) {
         bars.cacheRead ? ` · ${fmtUsage(bars.cacheRead)} cache` : '')),
     // 5. Req · Peak ctx
     h('div', { class: 'co-req-cell' },
-      h('b', { class: (s.requests || 0) >= HIGH_REQUEST_THRESHOLD ? 'is-bad' : null, text: s.requests ? `${formatInteger(s.requests)} req` : '—' }),
+      h('b', { class: (s.requests || 0) >= HIGH_REQUEST_THRESHOLD ? 'is-bad' : null, text: callsReported(s) ? (s.requests ? `${formatInteger(s.requests)} req` : '—') : tr('usage.calls_not_measured') }),
       ctx > 0 ? h('small', { class: ctxHigh ? 'is-warn' : null, text: tp('usage.ctx_peak', { ctx: fmtUsage(ctx) }) }) : null),
     // 6. Signals
     h('div', { class: 'co-sigs' }, signalNodes.length ? signalNodes : h('span', { class: 'co-nc', text: '—' })),

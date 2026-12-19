@@ -6,6 +6,7 @@
 /** @typedef {import('../../tests/front/types/api.js').UIUsageSessionRow} UIUsageSessionRow */
 
 import { tp } from './i18n-pure.js';
+import { callsReported } from './usage-calls-pure.js';
 
 export const USAGE_BILLING_TIERS = Object.freeze(['free', 'paid', 'local']);
 
@@ -59,22 +60,26 @@ export function usageAccountLabel(key, providerNameFn) {
  * the frozen color slot, and global totals. Model calls (`requests`, the collected
  * `tokens_request_count`) lead the breakdown; token figures stay below it.
  */
-/** @param {UIUsageSessionRow[]|null} rows @returns {{rows: Array.<{key: string, slot: number, sessions: number, calls: number, activeTokens: number, tokens: number, label: string, sessionShare: number, callShare: number, activeShare: number, tokenShare: number}>, totalSessions: number, totalCalls: number, totalActiveTokens: number, totalTokens: number}} */
+/** @param {UIUsageSessionRow[]|null} rows @returns {{rows: Array.<{key: string, slot: number, sessions: number, calls: number, activeTokens: number, tokens: number, label: string, sessionShare: number, callShare: number, callsMeasured: boolean, callSessions: number, activeShare: number, tokenShare: number}>, totalSessions: number, totalCalls: number, callsLead: boolean, totalActiveTokens: number, totalTokens: number}} */
 export function computeBillingTierBreakdown(rows) {
   const order = ['free', 'paid', 'local', 'unclassified'];
-  const acc = new Map(order.map((t) => [t, { key: t, slot: USAGE_BILLING_SLOTS[t], sessions: 0, calls: 0, activeTokens: 0, tokens: 0 }]));
+  const acc = new Map(order.map((t) => [t, { key: t, slot: USAGE_BILLING_SLOTS[t], sessions: 0, calls: 0, callSessions: 0, activeTokens: 0, tokens: 0 }]));
   let totalSessions = 0;
   let totalCalls = 0;
+  let totalCallSessions = 0;
   let totalActiveTokens = 0;
   let totalTokens = 0;
   for (const s of rows || []) {
     const tier = sessionBillingTier(s);
-    const calls = Number(s.requests) || 0;
+    // A tool that reports no call counter adds neither calls nor a share of them.
+    const reported = callsReported(s);
+    const calls = reported ? Number(s.requests) || 0 : 0;
     const active = (Number(s.input) || 0) + (Number(s.output) || 0);
     const tokens = Number(s.tokens) || 0;
     const a = acc.get(tier);
     a.sessions += 1;
     a.calls += calls;
+    if (reported) { a.callSessions += 1; totalCallSessions += 1; }
     a.activeTokens += active;
     a.tokens += tokens;
     totalSessions += 1;
@@ -89,9 +94,13 @@ export function computeBillingTierBreakdown(rows) {
       ...a,
       label: billingTierLabel(a.key),
       sessionShare: totalSessions ? a.sessions / totalSessions : 0,
+      callsMeasured: a.callSessions > 0,
       callShare: totalCalls ? a.calls / totalCalls : 0,
       activeShare: totalActiveTokens ? a.activeTokens / totalActiveTokens : 0,
       tokenShare: totalTokens ? a.tokens / totalTokens : 0,
     }));
-  return { rows: out, totalSessions, totalCalls, totalActiveTokens, totalTokens };
+  // The band's bar follows the calls only when every tier measures them: a tier with
+  // unreported calls would otherwise read as a tier without any.
+  const callsLead = totalCalls > 0 && out.every((r) => r.callsMeasured);
+  return { rows: out, totalSessions, totalCalls, callsLead, totalActiveTokens, totalTokens };
 }

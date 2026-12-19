@@ -55,7 +55,8 @@ func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, 
 		       COALESCE(SUM(am.output_tokens), 0),
 		       COALESCE(SUM(am.cache_read_tokens), 0),
 		       COALESCE(SUM(am.cache_write_tokens), 0),
-		       COALESCE(SUM(am.requests), 0)
+		       COALESCE(SUM(am.requests), 0),
+		       (sm.tokens_request_count IS NOT NULL)
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
@@ -65,7 +66,7 @@ func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, 
 		WHERE m.owner_user_id = $1
 		  AND a.agent_type NOT IN ('human', 'humain')
 		  AND ((s.ended_at IS NULL AND s.started_at < $3) OR am.session_id IS NOT NULL)
-		GROUP BY s.id, a.id, m.id, ta.id, sm.context_used, sm.context_max, sm.nature
+		GROUP BY s.id, a.id, m.id, ta.id, sm.context_used, sm.context_max, sm.nature, sm.tokens_request_count
 	`, ownerUserID, since, until)
 	if err != nil {
 		return nil, fmt.Errorf("list usage sessions: %w", err)
@@ -80,7 +81,7 @@ func (r *SessionRepo) ListUsageSessions(ctx context.Context, ownerUserID int64, 
 			&row.ToolAccountID, &row.AccountProvider, &row.AccountLabel, &row.BillingTier,
 			&row.Model, &row.Reasoning, &row.StartedAt, &row.EndedAt,
 			&row.ContextUsed, &row.ContextMax, &row.ContextNature,
-			&row.InTok, &row.OutTok, &row.CRTok, &row.CWTok, &row.Requests,
+			&row.InTok, &row.OutTok, &row.CRTok, &row.CWTok, &row.Requests, &row.RequestsReported,
 		); err != nil {
 			return nil, fmt.Errorf("scan usage session: %w", err)
 		}

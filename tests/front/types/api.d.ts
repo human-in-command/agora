@@ -203,6 +203,8 @@ export interface UIUsageSessionRow {
   context_max: number | null;
   context_nature: string;
   requests: number;
+  /** `not_reported` when the tool sends no model-call counter: `requests` then says nothing. */
+  requests_measure?: 'measured' | 'not_reported';
   messages_total: number;
   open: boolean;
   started_at: string;

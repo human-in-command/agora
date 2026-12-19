@@ -61,7 +61,7 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 		t.Fatalf("measured_since = %s, want null", got)
 	}
 
-	// Filled response: nullable semantics and the exact 39 session keys.
+	// Filled response: nullable semantics and the exact 40 session keys.
 	tier := domain.BillingTierPaid
 	share := 12.5
 	acc := int64(3)
@@ -73,7 +73,8 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 			Tool: "gemini", Machine: "m", Repository: "r", Spaces: []string{},
 			Level: usageStrPtr("advanced"), ToolAccountID: &acc,
 			BillingTier: &tier, QuotaSharePct: &share, ThreadID: &tid,
-			Bars: [][5]int64{{1, 2, 3, 4, 5}},
+			RequestsMeasure: domain.RequestsNotReported,
+			Bars:            [][5]int64{{1, 2, 3, 4, 5}},
 		}},
 		Repositories: []uiUsageNamedGroup{{Name: "repo", Color: &slot}},
 		Threads:      []uiUsageThreadGroup{{ID: 11, Subject: "thread 11"}},
@@ -86,7 +87,7 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 	filledBody := string(filledRaw)
 	for _, want := range []string{
 		`"code":null`, `"role":"dev"`, `"spaces":[]`, `"level":"advanced"`,
-		`"tool_account_id":3`, `"billing_tier":"paid"`, `"quota_share_pct":12.5`,
+		`"tool_account_id":3`, `"billing_tier":"paid"`, `"quota_share_pct":12.5`, `"requests_measure":"not_reported"`,
 		`"thread_id":11`, `"thread_subject":null`, `"ended_at":null`,
 		`"context_used":null`, `"context_max":null`, `"context_nature":null`,
 		`"bars":[[1,2,3,4,5]]`, `"color":4`, `"reasoning":"high"`, `"cache_efficiency":null`,
@@ -110,7 +111,7 @@ func TestUIUsageResponseJSONContract(t *testing.T) {
 		"tool_account_id", "provider", "account_label", "billing_tier", "quota_share_pct",
 		"messages", "messages_total", "launcher", "thread_id", "thread_subject", "tokens",
 		"input", "output", "cache_read", "cache_write", "context_used", "context_max",
-		"context_nature", "requests", "open", "started_at", "ended_at", "bars",
+		"context_nature", "requests", "requests_measure", "open", "started_at", "ended_at", "bars",
 		"cache_efficiency",
 	}
 	sess := sessList[0]

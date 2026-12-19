@@ -8,6 +8,7 @@
 /** @typedef {import('../../tests/front/types/api.js').UIUsageSessionRow} UIUsageSessionRow @typedef {import('../../tests/front/types/api.js').QuotaAccount} QuotaAccount @typedef {import('../../tests/front/types/api.js').QuotaDelta} QuotaDelta @typedef {import('../../tests/front/types/api.js').UsagePayload} UsagePayload @typedef {import('../../tests/front/types/api.js').QuotaWindow} QuotaWindow */
 
 import { currentAppLanguage, tp, translate } from './i18n-pure.js';
+import { summarizeCalls, callsReported } from './usage-calls-pure.js';
 import { formatDecimal, formatInteger, formatPercent, formatShare, parisParts } from './formats-pure.js';
 import {
   CHART_SLOTS,
@@ -127,7 +128,7 @@ export function rowMetricValue(s, metric = 'quota') {
     case 'quota': return s.quota_share_pct != null && Number.isFinite(Number(s.quota_share_pct)) ? Number(s.quota_share_pct) : 0;
     case 'active': return sessionActiveTokens(s);
     case 'sessions': return 1;
-    case 'requests': return Number(s.requests) || 0;
+    case 'requests': return callsReported(s) ? Number(s.requests) || 0 : 0;
     case 'raw':
     default: return Number(s.tokens) || 0;
   }
@@ -223,7 +224,7 @@ export function computeInvestigationKpis(rows, quotaDeltas = {}, chosenProvider 
   const sums = sumRows(list);
   const pc = cachedShares(sums);
   const active = (sums.input || 0) + (sums.output || 0);
-  const requests = list.reduce((a, s) => a + (Number(s.requests) || 0), 0);
+  const calls = summarizeCalls(list);
   const price = priceSummary(list);
   const rewrites = countCacheRewrites(list);
 
@@ -298,9 +299,10 @@ export function computeInvestigationKpis(rows, quotaDeltas = {}, chosenProvider 
       rewrites,
     },
     requestsAndCost: {
-      requests,
+      requests: calls.calls,
       sessions: list.length,
-      avgReqPerSession: list.length ? requests / list.length : 0,
+      callSessions: calls.reportedRows, // 0: not measured (not zero); the average skips unreported sessions
+      avgReqPerSession: calls.reportedRows ? calls.calls / calls.reportedRows : 0,
       price,
     },
     anomalies: {
@@ -415,13 +417,13 @@ export function computeTierComparison(rows, metric = 'quota', lang) {
   const byTier = new Map();
   for (const s of list) {
     const key = sessionLaunchLevel(s) || 'unknown';
-    const cur = byTier.get(key) || { key, sessions: 0, totalMetric: 0, activeTokens: 0, quotaSum: 0, rawTokens: 0, requests: 0 };
+    const cur = byTier.get(key) || { key, sessions: 0, totalMetric: 0, activeTokens: 0, quotaSum: 0, rawTokens: 0, requests: 0, callSessions: 0 };
     cur.sessions += 1;
     cur.totalMetric += rowMetricValue(s, metric);
     cur.activeTokens += sessionActiveTokens(s);
     cur.quotaSum += s.quota_share_pct != null ? Number(s.quota_share_pct) : 0;
     cur.rawTokens += Number(s.tokens) || 0;
-    cur.requests += Number(s.requests) || 0;
+    cur.requests += Number(s.requests) || 0; cur.callSessions += callsReported(s) ? 1 : 0;
     byTier.set(key, cur);
   }
 
@@ -437,7 +439,8 @@ export function computeTierComparison(rows, metric = 'quota', lang) {
     ...e,
     slot: TIER_SLOTS[e.key] || 0,
     label: e.key === 'unknown' ? translate(l, 'usage.tiers_unknown') : launchLevelLabel(e.key, l),
-    avgPerSession: e.sessions ? e.totalMetric / e.sessions : 0,
+    callsUnmeasured: metric === 'requests' && e.callSessions === 0,
+    avgPerSession: e.sessions ? e.totalMetric / (metric === 'requests' ? e.callSessions || 1 : e.sessions) : 0,
     activeAvgPerSession: e.sessions ? e.activeTokens / e.sessions : 0,
     quotaAvgPerSession: e.sessions ? e.quotaSum / e.sessions : 0,
     share: totalMetric > 0 ? e.totalMetric / totalMetric : 0,
