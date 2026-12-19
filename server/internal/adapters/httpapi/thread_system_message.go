@@ -7,13 +7,9 @@ import (
 	"odea/server/internal/domain"
 )
 
-func (rt *Router) insertThreadParitySystemMessage(ctx context.Context, th domain.ThreadSummary, content, event string, data map[string]any) int64 {
+func (rt *Router) insertThreadParitySystemMessage(ctx context.Context, th domain.ThreadSummary, content, event string, dataJSON json.RawMessage) int64 {
 	if rt.deps.DB == nil {
 		return 0
-	}
-	var dataJSON []byte
-	if len(data) > 0 {
-		dataJSON, _ = json.Marshal(data)
 	}
 	now := rt.deps.Clock.Now().UTC()
 	var msgID int64
