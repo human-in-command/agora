@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,9 +94,8 @@ func feedbackSummaryCases() map[string]feedbackSummaryCase {
 
 // TestBuildFeedbackSummaries pins the short and the detailed feedback summary for
 // decision tallies, remark lists and their mix. The expected strings were
-// produced before buildFeedbackSummaries was split into steps. A deck with
-// several statuses that no choice names is left out: their order is the order of
-// a map iteration, and changes from one run to the next.
+// produced before buildFeedbackSummaries was split into steps. Statuses that no
+// choice names are covered by TestDecisionTallySummaryUnknownStatusesSorted.
 func TestBuildFeedbackSummaries(t *testing.T) {
 	want := map[string][2]string{
 		"decide_and_remarks": {"1 oui, 1 non · 2 remarks", "- **Decisions**: 1 oui, 1 non\n  - **Oui** (1): `#1` (Alpha)\n  - **Non** (1): `#2` (Beta)\n- **Remarks (2)**:\n  - On `#1` · Alpha (`odea block read 20 1`): Une\n  - Global: Deux"},
@@ -113,5 +113,41 @@ func TestBuildFeedbackSummaries(t *testing.T) {
 		if short != want[name][0] || detail != want[name][1] {
 			t.Errorf("%s: summary changed\n got: %q | %q\nwant: %q | %q", name, short, detail, want[name][0], want[name][1])
 		}
+	}
+}
+
+// TestDecisionTallySummaryUnknownStatusesSorted pins the order of statuses that
+// no choice names: sorted by key, after the known statuses in their choice
+// order. They were previously appended in map iteration order, which changed
+// from one run to the next.
+func TestDecisionTallySummaryUnknownStatusesSorted(t *testing.T) {
+	choices := []domain.DeckChoice{{Key: "yes", Label: "Oui"}, {Key: "no", Label: "Non"}}
+	status := func(s string) *string { return &s }
+	text := func(id int64, st string) domain.Block {
+		c := "content"
+		return domain.Block{ID: id, Type: "text", Content: &c, Choices: choices, Status: status(st)}
+	}
+	blocks := []domain.Block{
+		text(1, "yes"),
+		text(2, "zeta"),
+		text(3, "no"),
+		text(4, "alpha"),
+		text(5, "mid"),
+	}
+	tally, lines := decisionTallySummary(blocks)
+	wantTally := "1 oui, 1 non, 1 alpha, 1 mid, 1 zeta"
+	if tally != wantTally {
+		t.Errorf("tally = %q, want %q", tally, wantTally)
+	}
+	wantLines := []string{
+		"- **Decisions**: 1 oui, 1 non, 1 alpha, 1 mid, 1 zeta",
+		"  - **Oui** (1): `#1` (content)",
+		"  - **Non** (1): `#3` (content)",
+		"  - **alpha** (1): `#4` (content)",
+		"  - **mid** (1): `#5` (content)",
+		"  - **zeta** (1): `#2` (content)",
+	}
+	if !slices.Equal(lines, wantLines) {
+		t.Errorf("lines = %q, want %q", lines, wantLines)
 	}
 }
