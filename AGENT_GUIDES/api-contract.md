@@ -9,6 +9,12 @@ The server decides, the screen displays: their contract comes from the Go respon
 - Before changing the type of a value, find every place that reads it: `v, _ := x["key"].(bool)` becomes false without any error when the type changes.
 - A nil pointer stored in an `any` field is written as `null` instead of being absent.
 - A route or payload change updates `server/api/openapi.v3.yaml` in the same change.
+- `server/api/openapi.v3.yaml` stays written by hand (descriptions, parameters). CI runs
+  `cd server && go run ./cmd/odea-webcontract -openapi api/openapi.v3.yaml`: it compares the routes in both directions, then the
+  fields, requiredness and nullability of the single type each route writes. Today's differences are frozen in
+  `server/api/openapi-differences.txt`, and the routes the program cannot type (they answer a file, a stream or a
+  redirect) in `server/api/untypable-routes.txt`. A new difference or a new untypable route fails; so does a listed
+  line that no longer exists (delete it). The lists only shrink: fix the spec or the code, never add a line.
 
 ## Generated Screen Types
 
