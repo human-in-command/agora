@@ -61,101 +61,132 @@ func buildFeedbackSummaries(deck domain.Deck, blocks []domain.Block, remarks []d
 		liveBlocks = append(liveBlocks, b)
 		byID[b.ID] = b
 	}
-	choices := domain.DeckChoicesOf(liveBlocks)
 
 	shortParts := make([]string, 0, 2)
 	detailLines := make([]string, 0, 16)
 
 	if deck.Nature == "decide" {
-		counts := make(map[string]int)
-		byStatus := make(map[string][]string)
-		for _, b := range liveBlocks {
-			if b.Type == "section" {
-				continue
-			}
-			st := "to_review"
-			if b.Status != nil && strings.TrimSpace(*b.Status) != "" {
-				st = strings.TrimSpace(*b.Status)
-			}
-			if st != "to_review" && st != "a_voir" {
-				counts[st]++
-				byStatus[st] = append(byStatus[st], fmt.Sprintf("`#%d` (%s)", b.ID, blockExcerptText(b, 44)))
-			}
-		}
-		if len(counts) > 0 {
-			order := make([]string, 0, len(counts))
-			seen := make(map[string]bool, len(counts))
-			for _, c := range choices {
-				if counts[c.Key] > 0 {
-					order = append(order, c.Key)
-					seen[c.Key] = true
-				}
-			}
-			for k := range counts {
-				if !seen[k] {
-					order = append(order, k)
-				}
-			}
-			tallyParts := make([]string, 0, len(order))
-			for _, k := range order {
-				lbl := strings.ToLower(choiceLabelFor(k, choices))
-				tallyParts = append(tallyParts, fmt.Sprintf("%d %s", counts[k], lbl))
-			}
-			shortParts = append(shortParts, strings.Join(tallyParts, ", "))
-			detailLines = append(detailLines, "- **Decisions**: "+strings.Join(tallyParts, ", "))
-			for _, k := range order {
-				xs := byStatus[k]
-				if len(xs) == 0 {
-					continue
-				}
-				shown := xs
-				suffix := ""
-				if len(xs) > 8 {
-					shown = xs[:8]
-					suffix = fmt.Sprintf(" +%d", len(xs)-8)
-				}
-				detailLines = append(detailLines, fmt.Sprintf("  - **%s** (%d): %s%s", choiceLabelFor(k, choices), len(xs), strings.Join(shown, ", "), suffix))
-			}
+		if tally, lines := decisionTallySummary(liveBlocks); tally != "" {
+			shortParts = append(shortParts, tally)
+			detailLines = append(detailLines, lines...)
 		}
 	}
-
 	if len(remarks) > 0 {
-		if len(remarks) == 1 {
-			shortParts = append(shortParts, "1 remark")
-		} else {
-			shortParts = append(shortParts, fmt.Sprintf("%d remarks", len(remarks)))
-		}
-		detailLines = append(detailLines, fmt.Sprintf("- **Remarks (%d)**:", len(remarks)))
-		limit := len(remarks)
-		if limit > 25 {
-			limit = 25
-		}
-		for _, rm := range remarks[:limit] {
-			txt := truncateText(strings.Join(strings.Fields(rm.Body), " "), 260)
-			if rm.BlockID != nil {
-				target := fmt.Sprintf("`#%d`", *rm.BlockID)
-				if blk, ok := byID[*rm.BlockID]; ok {
-					target += " · " + blockExcerptText(blk, 36)
-				}
-				if len(rm.Anchor) > 0 {
-					var anchorMap map[string]any
-					if json.Unmarshal(rm.Anchor, &anchorMap) == nil {
-						if q, ok := anchorMap["quote"].(string); ok && strings.TrimSpace(q) != "" {
-							target += fmt.Sprintf(" (\"*%s*\")", truncateText(q, 70))
-						} else if q, ok := anchorMap["citation"].(string); ok && strings.TrimSpace(q) != "" {
-							target += fmt.Sprintf(" (\"*%s*\")", truncateText(q, 70))
-						}
-					}
-				}
-				detailLines = append(detailLines, fmt.Sprintf("  - On %s (`odea block read %d %d`): %s", target, deck.ThreadID, *rm.BlockID, txt))
-			} else {
-				detailLines = append(detailLines, fmt.Sprintf("  - Global: %s", txt))
-			}
-		}
-		if len(remarks) > 25 {
-			detailLines = append(detailLines, fmt.Sprintf("  - *… and %d more remark(s) in the document.*", len(remarks)-25))
-		}
+		shortParts = append(shortParts, remarkCountLabel(len(remarks)))
+		detailLines = append(detailLines, remarkSummaryLines(deck.ThreadID, remarks, byID)...)
 	}
 
 	return strings.Join(shortParts, " · "), strings.Join(detailLines, "\n")
+}
+
+// decisionTallySummary counts the decisions taken on the live blocks, by status.
+// It returns the tally ("2 yes, 1 no") and the detail lines, or an empty tally
+// when no block has a decision yet.
+func decisionTallySummary(liveBlocks []domain.Block) (string, []string) {
+	choices := domain.DeckChoicesOf(liveBlocks)
+	counts := make(map[string]int)
+	byStatus := make(map[string][]string)
+	for _, b := range liveBlocks {
+		if b.Type == "section" {
+			continue
+		}
+		st := "to_review"
+		if b.Status != nil && strings.TrimSpace(*b.Status) != "" {
+			st = strings.TrimSpace(*b.Status)
+		}
+		if st != "to_review" && st != "a_voir" {
+			counts[st]++
+			byStatus[st] = append(byStatus[st], fmt.Sprintf("`#%d` (%s)", b.ID, blockExcerptText(b, 44)))
+		}
+	}
+	if len(counts) == 0 {
+		return "", nil
+	}
+	order := make([]string, 0, len(counts))
+	seen := make(map[string]bool, len(counts))
+	for _, c := range choices {
+		if counts[c.Key] > 0 {
+			order = append(order, c.Key)
+			seen[c.Key] = true
+		}
+	}
+	for k := range counts {
+		if !seen[k] {
+			order = append(order, k)
+		}
+	}
+	tallyParts := make([]string, 0, len(order))
+	for _, k := range order {
+		lbl := strings.ToLower(choiceLabelFor(k, choices))
+		tallyParts = append(tallyParts, fmt.Sprintf("%d %s", counts[k], lbl))
+	}
+	tally := strings.Join(tallyParts, ", ")
+	lines := []string{"- **Decisions**: " + tally}
+	for _, k := range order {
+		xs := byStatus[k]
+		if len(xs) == 0 {
+			continue
+		}
+		shown := xs
+		suffix := ""
+		if len(xs) > 8 {
+			shown = xs[:8]
+			suffix = fmt.Sprintf(" +%d", len(xs)-8)
+		}
+		lines = append(lines, fmt.Sprintf("  - **%s** (%d): %s%s", choiceLabelFor(k, choices), len(xs), strings.Join(shown, ", "), suffix))
+	}
+	return tally, lines
+}
+
+func remarkCountLabel(n int) string {
+	if n == 1 {
+		return "1 remark"
+	}
+	return fmt.Sprintf("%d remarks", n)
+}
+
+// remarkSummaryLines lists the first 25 remarks, on their block when they have
+// one, and says how many more the document holds.
+func remarkSummaryLines(threadID int64, remarks []domain.BlockRemark, byID map[int64]domain.Block) []string {
+	lines := []string{fmt.Sprintf("- **Remarks (%d)**:", len(remarks))}
+	limit := len(remarks)
+	if limit > 25 {
+		limit = 25
+	}
+	for _, rm := range remarks[:limit] {
+		txt := truncateText(strings.Join(strings.Fields(rm.Body), " "), 260)
+		if rm.BlockID == nil {
+			lines = append(lines, fmt.Sprintf("  - Global: %s", txt))
+			continue
+		}
+		target := fmt.Sprintf("`#%d`", *rm.BlockID)
+		if blk, ok := byID[*rm.BlockID]; ok {
+			target += " · " + blockExcerptText(blk, 36)
+		}
+		target += remarkAnchorSuffix(rm.Anchor)
+		lines = append(lines, fmt.Sprintf("  - On %s (`odea block read %d %d`): %s", target, threadID, *rm.BlockID, txt))
+	}
+	if len(remarks) > 25 {
+		lines = append(lines, fmt.Sprintf("  - *… and %d more remark(s) in the document.*", len(remarks)-25))
+	}
+	return lines
+}
+
+// remarkAnchorSuffix quotes the text a remark is anchored to, or returns nothing
+// when the anchor holds no usable quote or citation.
+func remarkAnchorSuffix(anchor []byte) string {
+	if len(anchor) == 0 {
+		return ""
+	}
+	var anchorMap map[string]any
+	if json.Unmarshal(anchor, &anchorMap) != nil {
+		return ""
+	}
+	if q, ok := anchorMap["quote"].(string); ok && strings.TrimSpace(q) != "" {
+		return fmt.Sprintf(" (\"*%s*\")", truncateText(q, 70))
+	}
+	if q, ok := anchorMap["citation"].(string); ok && strings.TrimSpace(q) != "" {
+		return fmt.Sprintf(" (\"*%s*\")", truncateText(q, 70))
+	}
+	return ""
 }
