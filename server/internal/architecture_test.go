@@ -252,7 +252,7 @@ func portsImportViolation(importPath string) bool {
 		strings.HasPrefix(importPath, "odea/server/internal/domain/") {
 		return false
 	}
-	if strings.HasPrefix(importPath, "agora/") {
+	if strings.HasPrefix(importPath, "odea/") {
 		return true
 	}
 	first, _, _ := strings.Cut(importPath, "/")
