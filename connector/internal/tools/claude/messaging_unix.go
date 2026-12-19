@@ -6,7 +6,7 @@ import (
 	"net"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // Claude Code's messaging on Linux and macOS: a Unix socket.

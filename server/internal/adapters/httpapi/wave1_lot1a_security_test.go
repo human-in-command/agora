@@ -14,11 +14,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 type lot1aPGHarness struct {

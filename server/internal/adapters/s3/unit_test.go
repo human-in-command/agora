@@ -9,7 +9,7 @@ import (
 
 	"github.com/minio/minio-go/v7"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func TestNewObjectStoreValidation(t *testing.T) {

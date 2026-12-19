@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // TestSessionAnswerWiring: the adapter hands the domain the state the runtime gives,

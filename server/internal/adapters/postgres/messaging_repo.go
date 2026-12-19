@@ -4,13 +4,13 @@ package postgres
 // access, and the shared row scan helpers.
 
 import (
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 	"time"
 )
 

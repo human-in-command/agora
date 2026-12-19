@@ -3,7 +3,7 @@ package connector
 import (
 	"fmt"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // rejectedByOwner: the result of an action the owner's decision refuses. The

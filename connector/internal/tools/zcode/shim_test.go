@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // missingService: an always unavailable contract.ShimService (moved from

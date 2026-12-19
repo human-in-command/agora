@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/shared/toolcompat"
 )
 
 type compatFakeTool struct {

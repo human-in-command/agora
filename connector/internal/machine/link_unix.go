@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agora/connector/internal/config"
+	"odea/connector/internal/config"
 )
 
 // unixLink: implements contract.Pointer; `(linux) InstallPathPointer()` and

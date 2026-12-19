@@ -1,8 +1,8 @@
 package connector
 
 import (
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // refusalResult: the result of an action a tool refused. A refusal that carries

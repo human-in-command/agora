@@ -20,9 +20,9 @@ import (
 
 	"go.uber.org/goleak"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // -- Lightweight in-memory fakes for UI, Auth, and EventBus tests ------------

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // RunCreditFailoverTick evaluates unavailable subscriptions per owner (exhausted

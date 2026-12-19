@@ -12,18 +12,18 @@ package delivery
 // witnesses updated, the rest as the Python returned it.
 
 import (
-	"agora/connector/internal/v3fake"
 	"errors"
 	"net"
+	"odea/connector/internal/v3fake"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 func witnesses(t *testing.T) *pyjson.Object {

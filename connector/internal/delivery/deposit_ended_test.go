@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/v3fake"
 )
 
 func TestDepositCrossingSessionEndIsNotAFailure(t *testing.T) {

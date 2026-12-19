@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
 )
 
 // Ending a sleeping session cancels its sleep before the session is closed: the

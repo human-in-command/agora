@@ -5,10 +5,10 @@ package operations
 // server's sentence (`ligne`), which says the Paris time.
 
 import (
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/v3fake"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func response(t *testing.T, s string) *pyjson.Object {

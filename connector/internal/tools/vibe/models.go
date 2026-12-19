@@ -20,7 +20,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 const (

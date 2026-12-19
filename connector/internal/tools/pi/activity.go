@@ -10,8 +10,8 @@ package pi
 import (
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // tokens: persisted totals and latest context fill level of a conversation.

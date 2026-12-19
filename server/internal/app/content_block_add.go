@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // Helpers for adding a review deck block: per-type payload normalization,

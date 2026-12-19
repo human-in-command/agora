@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // tokensBlock: what one read pass reads at most at once.

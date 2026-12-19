@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 var _ ports.SessionActivityRepository = (*f1StubSessionRepo)(nil)

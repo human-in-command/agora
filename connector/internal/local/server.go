@@ -20,9 +20,9 @@ import (
 	"time"
 	"unicode"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // Server settings (agora_local.py).

@@ -11,7 +11,7 @@ package vibe
 import (
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // tokens: persisted token total and latest context fill level of a conversation.

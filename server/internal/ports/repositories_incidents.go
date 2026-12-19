@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // IncidentRepository persists and queries connector/hook telemetry incidents.

@@ -10,9 +10,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 // pre000007MigrationsFS returns an in-memory FS containing only migrations

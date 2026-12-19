@@ -3,7 +3,7 @@ package connector
 import (
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // TestFlushTarget: the session a terminate action names, read from its

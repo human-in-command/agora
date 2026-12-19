@@ -25,9 +25,9 @@ import (
 	"runtime"
 	"strings"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/cursor"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/cursor"
 )
 
 // agoraShellPermission: the exact entry of `permissions.allow`. Another

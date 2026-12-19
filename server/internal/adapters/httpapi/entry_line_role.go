@@ -9,7 +9,7 @@ package httpapi
 import (
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // systemMaskBuild collects the text masks a system message needs for one reader.

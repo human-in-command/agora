@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // conversationFirst: a conversation read from disk in the middle of its first

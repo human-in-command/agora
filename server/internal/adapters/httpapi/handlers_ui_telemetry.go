@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) handleUITelemetry(w http.ResponseWriter, r *http.Request) {

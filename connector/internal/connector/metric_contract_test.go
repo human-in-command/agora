@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/zcode"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/zcode"
 )
 
 // metricTool: a real embedded adapter (the whole interface comes from it),

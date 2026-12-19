@@ -26,9 +26,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/config"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
+	"odea/connector/internal/config"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
 )
 
 //go:embed page/index.html page/style.css page/texts.js page/app.js

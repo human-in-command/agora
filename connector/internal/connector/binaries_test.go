@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // A dummy home directory — Claude installed by nvm (a beta test case),

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"agora/server/models"
+	"odea/server/models"
 )
 
 func declaring(tool string, ids ...string) Installation {

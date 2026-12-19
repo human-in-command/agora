@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/api"
+	"odea/connector/internal/api"
 )
 
 // AccountBackoffS: the interval between two tries, account disabled.

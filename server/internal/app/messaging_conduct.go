@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // evaluateLongReminder returns the too_long conduct reminder and whether the

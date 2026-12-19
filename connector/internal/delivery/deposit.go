@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/incidents"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/incidents"
+	"odea/connector/internal/pyjson"
 )
 
 // -- drop off --------------------------------------------------------------

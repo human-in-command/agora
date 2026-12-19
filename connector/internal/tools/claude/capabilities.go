@@ -3,8 +3,8 @@
 package claude
 
 import (
-	"agora/connector/internal/contract"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/shared/toolcompat"
 )
 
 func (*Claude) Name() string        { return Tool }

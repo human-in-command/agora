@@ -3,7 +3,7 @@ package httpapi
 import (
 	"testing"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // A connector sends the owner's tool-decision codes as capability reasons

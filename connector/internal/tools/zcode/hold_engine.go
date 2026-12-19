@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // computerBuiltin: the built-in file requested by the environment, otherwise the most

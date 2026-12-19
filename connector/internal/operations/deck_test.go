@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // `odea travail <ouvrir|liste|lire>` and `odea bloc

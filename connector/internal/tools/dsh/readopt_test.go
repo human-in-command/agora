@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // seedPersistedTurn: a persisted (re-adopted) later turn whose output file

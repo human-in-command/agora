@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // geminiTokens: the persisted total of a conversation.

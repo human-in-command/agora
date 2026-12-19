@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 const rollbackTimeout = 5 * time.Second

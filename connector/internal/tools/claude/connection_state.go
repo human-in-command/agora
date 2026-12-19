@@ -23,8 +23,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
 )
 
 // authLoggedIn, authLoggedOut: the interval of the `claude auth status` reads.

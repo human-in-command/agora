@@ -6,8 +6,8 @@ package delivery
 // ZCode's conduct reminder, its only reader.
 
 import (
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
 )
 
 // StateDir: ~/.odea/etat.

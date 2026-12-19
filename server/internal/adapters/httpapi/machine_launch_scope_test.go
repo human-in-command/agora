@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"testing"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // Where a machine's agents launch: on their own machine, and elsewhere once its owner

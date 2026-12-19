@@ -10,14 +10,14 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/connector"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/local"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/update"
+	"odea/connector/internal/api"
+	"odea/connector/internal/connector"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/local"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/update"
 )
 
 func (in *installation) apply(d *Detection, dc Decisions, av *Progress) {

@@ -14,16 +14,16 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/config"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/installation"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/shim"
-	"agora/connector/internal/state"
-	"agora/connector/internal/update"
-	"agora/connector/internal/version"
+	"odea/connector/internal/config"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/installation"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/shim"
+	"odea/connector/internal/state"
+	"odea/connector/internal/update"
+	"odea/connector/internal/version"
 )
 
 const installHelp = `odea install [--code C] [--account ID] [--url U] [--machine NAME] [--text] [--yes] [--review]

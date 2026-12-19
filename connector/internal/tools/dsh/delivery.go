@@ -4,8 +4,8 @@ package dsh
 // (tools/turnspine); what is tool-only stays here under its names.
 
 import (
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // OpenDelivery: contract.Delivers.

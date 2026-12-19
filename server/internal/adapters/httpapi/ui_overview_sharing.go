@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 type overviewAvailabilityRow struct {

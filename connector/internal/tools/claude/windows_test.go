@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // Claude Code's registry on Windows carries `procStartFt` (FILETIME of

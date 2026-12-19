@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/ports"
+	"odea/server/internal/app"
+	"odea/server/internal/ports"
 )
 
 // The typed uiSessionsListResponse must reproduce the exact JSON contract of

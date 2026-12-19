@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 type declaredModelIndex struct {

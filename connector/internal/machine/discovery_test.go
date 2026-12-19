@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // Expected values recorded once with agora_machine.py.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 const testSecret = "synthetic-test-key-000"

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // jobState: writes ~/.claude/jobs/<job>/state.json (simulated).

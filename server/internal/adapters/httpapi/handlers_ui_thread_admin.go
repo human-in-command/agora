@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 type messageCreatedEventJSON struct {

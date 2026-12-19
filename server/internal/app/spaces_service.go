@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // ListSpaces returns the caller's spaces (default space first, then alphabetical),

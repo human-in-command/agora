@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // DetachDeckInput holds the pure authorization inputs for detaching a deck from

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // Odea spreads launches by how full each subscription is: one whose filling it does not

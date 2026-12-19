@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func TestVerboseModelsRejectsTruncatedOutput(t *testing.T) {

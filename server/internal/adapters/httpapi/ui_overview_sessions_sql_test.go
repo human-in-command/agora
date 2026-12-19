@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/testpg"
+	"odea/server/internal/testpg"
 )
 
 // legacyUIOverviewSessionsSQL is the sessions query of GET /ui/overview before agora#84

@@ -9,8 +9,8 @@ import (
 	"path"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // Attachment upload, metadata and object access.

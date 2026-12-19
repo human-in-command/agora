@@ -5,7 +5,7 @@ import (
 	"io"
 	"time"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // Means: by what and with which reliability a held capability is held.

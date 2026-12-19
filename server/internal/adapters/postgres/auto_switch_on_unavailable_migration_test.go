@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
 )
 
 // TestAutoSwitchOnUnavailableMigration000044 upgrades a database holding users

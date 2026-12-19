@@ -8,8 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // EntryReasonLimit bounds the reason kept with a join or an invite.

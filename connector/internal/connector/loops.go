@@ -11,9 +11,9 @@ import (
 	"os"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 func isAgora(err error) (bool, int) {

@@ -3,7 +3,7 @@ package installation
 import (
 	"testing"
 
-	"agora/connector/internal/connector"
+	"odea/connector/internal/connector"
 )
 
 // Ticking an excluded tool again. The service still says "exclu" as long as

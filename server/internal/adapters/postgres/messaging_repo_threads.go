@@ -4,13 +4,13 @@ package postgres
 // creator transfer.
 
 import (
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 	"strings"
 	"time"
 )

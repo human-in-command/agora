@@ -6,7 +6,7 @@ import (
 
 	yaml "go.yaml.in/yaml/v3"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // billingTierEnumsOf walks a YAML document and returns, for every `billing_tier` property

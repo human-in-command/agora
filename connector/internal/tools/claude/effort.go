@@ -21,7 +21,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // procRoot: where process files are read (replaceable by tests).

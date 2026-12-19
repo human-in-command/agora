@@ -43,10 +43,10 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/shared/apiv3"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/shared/apiv3"
 )
 
 const (

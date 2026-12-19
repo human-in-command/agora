@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 func (rt *Router) loadHumanSelfAgentIDs(ctx context.Context, userID int64) (map[int64]struct{}, error) {

@@ -20,8 +20,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // gitTimeout: validating a repository (about 28 ms measured on a Windows

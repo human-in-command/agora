@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/local"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/local"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // receive follows `_recevoir`: (signal valid and coming from the session,

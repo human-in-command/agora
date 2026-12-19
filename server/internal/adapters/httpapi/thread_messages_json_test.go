@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // messagesPageFixture builds the loaded data and the messages the wire-shape

@@ -6,8 +6,8 @@ package cursor
 // then cuts the brief with its pointer.
 
 import (
-	"agora/connector/internal/tools/turnspine"
 	"fmt"
+	"odea/connector/internal/tools/turnspine"
 	"strings"
 	"testing"
 )

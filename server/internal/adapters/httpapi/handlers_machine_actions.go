@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) requireMachineActionUI(w http.ResponseWriter, r *http.Request) (domain.Actor, int64, bool) {

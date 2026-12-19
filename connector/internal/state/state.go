@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"runtime"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // MaxSocket: maximum length of the path of an AF_UNIX socket (macOS: 104

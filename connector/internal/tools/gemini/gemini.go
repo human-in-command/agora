@@ -11,8 +11,8 @@ import (
 	"time"
 	"unicode"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
 )
 
 // Tool: the agent_type (the server's `gemini` sheet).

@@ -1,11 +1,11 @@
 package operations
 
 import (
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/v3fake"
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // --affichage leaves with the send (body of deposer and travail ouvrir,

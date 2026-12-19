@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // Output of `agy models` from agy 1.5.14, measured on a Linux server.

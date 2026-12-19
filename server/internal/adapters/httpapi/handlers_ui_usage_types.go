@@ -3,7 +3,7 @@ package httpapi
 import (
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // Typed JSON contract of GET /api/v3/ui/usage. Every field mirrors the exact

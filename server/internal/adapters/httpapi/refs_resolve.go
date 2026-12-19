@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // resolveTextRefs scans rendered texts for candidate Odea references and resolves

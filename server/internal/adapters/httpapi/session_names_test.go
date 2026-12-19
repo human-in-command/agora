@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/testpg"
+	"odea/server/internal/testpg"
 )
 
 // A reference gets a name only for a session of an owner present in the

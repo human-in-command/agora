@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/tools/turnspine"
-	"agora/connector/internal/turnwatch"
+	"odea/connector/internal/tools/turnspine"
+	"odea/connector/internal/turnwatch"
 )
 
 func TestTurnSilent(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func isPositiveInt(v string) bool {

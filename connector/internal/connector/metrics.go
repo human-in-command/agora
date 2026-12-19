@@ -6,8 +6,8 @@ package connector
 import (
 	"math"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // Metrics: the measurement of a session (absent fields: nil).

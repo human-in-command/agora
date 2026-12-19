@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // Access modes stored in deck_threads.access_mode.

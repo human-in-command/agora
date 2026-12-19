@@ -3,12 +3,12 @@ package postgres
 // ProjectsRepo governance: alerts and repository merge/unmerge.
 
 import (
-	"agora/server/internal/domain"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
 	"strings"
 	"time"
 )

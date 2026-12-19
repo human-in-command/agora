@@ -4,7 +4,7 @@ package dsh
 // keeps the dsh name the adapter's construction and tests use.
 
 import (
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 type currentTurn = turnspine.Turn

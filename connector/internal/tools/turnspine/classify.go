@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // Facts: what a tool read in its turn's output — and only that.

@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"agora/connector/internal/api"
+	"odea/connector/internal/api"
 )
 
 // Loop's count of timeouts in a row.

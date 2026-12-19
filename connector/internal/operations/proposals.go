@@ -3,7 +3,7 @@
 package operations
 
 import (
-	"agora/connector/internal/local"
+	"odea/connector/internal/local"
 )
 
 func retiredProposalRefusal(thread string) error {

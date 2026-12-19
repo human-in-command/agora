@@ -27,10 +27,10 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/shim"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/shim"
 )
 
 // ShimSignal: the local signal sent by `odea cale gemini` to the connector.

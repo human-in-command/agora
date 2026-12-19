@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 // TestMachinesLaunchElsewhereMigration000042 upgrades a database in use: each owner's

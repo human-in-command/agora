@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/app"
+	"odea/server/internal/app"
 )
 
 func sanitizeGuestJSONHandle(authorKind, handle, author string) string {

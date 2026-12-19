@@ -1,6 +1,6 @@
 package pi
 
-import "agora/connector/internal/contract"
+import "odea/connector/internal/contract"
 
 var _ contract.NotApplicable = (*Agent)(nil)
 

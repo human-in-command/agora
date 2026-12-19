@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // Messaging domain: threads, participants, messages, requests and receipts.

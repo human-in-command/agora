@@ -4,8 +4,8 @@ package claude
 import (
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // resumeMode: the permission mode of the resume turn — the hook shim's

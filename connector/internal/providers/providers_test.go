@@ -1,10 +1,10 @@
 package providers
 
 import (
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // Expected values recorded once with agora_fournisseurs.py.

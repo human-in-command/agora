@@ -3,7 +3,7 @@ package operations
 import (
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // `odea reagir <fil> <m> <réaction> [--retirer]` — PUT or DELETE on the

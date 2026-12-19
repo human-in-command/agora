@@ -6,14 +6,14 @@ package delivery
 // nothing is lost (the cursor only advances by dropping off).
 
 import (
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/v3fake"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // TestSuspensionStopsStream: suspended, delivery asks Odea for nothing any

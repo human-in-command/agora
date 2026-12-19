@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // MachineService provides machine directory queries for agents and operators.

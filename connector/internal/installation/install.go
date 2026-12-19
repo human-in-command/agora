@@ -18,15 +18,15 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/config"
-	"agora/connector/internal/connector"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/connector/internal/tools"
-	"agora/connector/internal/version"
+	"odea/connector/internal/api"
+	"odea/connector/internal/config"
+	"odea/connector/internal/connector"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/connector/internal/tools"
+	"odea/connector/internal/version"
 )
 
 // Options: the arguments of `odea installer`. `Computer`: the machine,

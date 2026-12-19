@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // Session expiry repository: idle-session expiration and thread removal.

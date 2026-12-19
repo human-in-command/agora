@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // The `caps map[string]any` inputs below decode arbitrary connector JSONB

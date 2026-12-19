@@ -10,7 +10,7 @@ package codex
 import (
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // ReadTurnStateCondition: contract.ReadsTurnState.

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // Known installations that are all suspended offer no candidate at all:

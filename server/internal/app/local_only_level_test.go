@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // On a machine that has only the local model, a launch at standard does not fail: it

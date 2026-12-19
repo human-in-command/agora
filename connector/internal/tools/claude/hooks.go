@@ -8,9 +8,9 @@ package claude
 import (
 	"path/filepath"
 
-	"agora/connector/internal/hooks"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
+	"odea/connector/internal/hooks"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
 )
 
 // quoteBinary: the agent binary, quoted for a shell line.

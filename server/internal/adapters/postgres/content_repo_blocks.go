@@ -4,13 +4,13 @@ package postgres
 // proposals.
 
 import (
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 	"time"
 )
 

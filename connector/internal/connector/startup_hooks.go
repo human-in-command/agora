@@ -10,9 +10,9 @@ package connector
 import (
 	"fmt"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/incidents"
-	"agora/connector/internal/state"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/incidents"
+	"odea/connector/internal/state"
 )
 
 // RepairHooks sets the hooks of the tools the owner confirmed where they are

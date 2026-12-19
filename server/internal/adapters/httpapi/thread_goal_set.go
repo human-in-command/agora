@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // threadGoalResultResponse is a thread goal after a set or confirm call. Fields

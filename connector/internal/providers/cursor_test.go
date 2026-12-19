@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/tools/cursor"
+	"odea/connector/internal/tools/cursor"
 )
 
 func cursorFrom(c *cursor.Account, err error, journal *[]string) *Cursor {

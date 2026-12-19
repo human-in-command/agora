@@ -1,8 +1,8 @@
 package cursor
 
 import (
-	"agora/connector/internal/tools/turnspine"
 	"errors"
+	"odea/connector/internal/tools/turnspine"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 const (

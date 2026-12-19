@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // iterate: `[str(x) for x in v]` (a list, or the characters of a text).

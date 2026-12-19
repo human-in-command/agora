@@ -8,8 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 // Regression test for #444: a handoff whose breadcrumb lines carry multi-byte

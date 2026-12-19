@@ -9,8 +9,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // cursorTokens: the persisted total of a conversation.

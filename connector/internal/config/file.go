@@ -6,7 +6,7 @@ package config
 // one. The file is only rewritten when its content changes, so that a machine
 // rolled back to a previous binary finds it as it left it.
 
-import "agora/connector/internal/pyjson"
+import "odea/connector/internal/pyjson"
 
 // shape: how an object of config.json translates.
 type shape struct {

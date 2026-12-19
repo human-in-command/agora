@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 // TestThreadPresenceFactsAndNoAgentClose seeds three open threads — one whose

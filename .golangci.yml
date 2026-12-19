@@ -34,9 +34,9 @@ linters:
               desc: Domain code must not depend on database/sql.
             - pkg: github.com/jackc/pgx
               desc: Domain code must not depend on pgx.
-            - pkg: agora/server/internal/ports
+            - pkg: odea/server/internal/ports
               desc: Domain code must not depend on application ports.
-            - pkg: agora/server/internal/adapters
+            - pkg: odea/server/internal/adapters
               desc: Domain code must not depend on adapters.
         app-pure:
           files:
@@ -47,7 +47,7 @@ linters:
               desc: Application code must not depend on HTTP.
             - pkg: github.com/jackc/pgx
               desc: Application code must not depend on pgx.
-            - pkg: agora/server/internal/adapters
+            - pkg: odea/server/internal/adapters
               desc: Application code must not depend on adapters.
 
   exclusions:

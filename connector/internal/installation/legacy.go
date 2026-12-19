@@ -21,7 +21,7 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // TokenState: what Agora says of an old token.

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/testpg"
 )
 
 func TestDetectVolatileGoalHint(t *testing.T) {

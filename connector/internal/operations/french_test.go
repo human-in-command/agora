@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/state"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/state"
 )
 
 // The service counts the French words the command says it was called with.

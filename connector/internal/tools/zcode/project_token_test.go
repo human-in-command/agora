@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/zcodevault"
+	"odea/connector/internal/zcodevault"
 )
 
 func TestAccountScope(t *testing.T) {

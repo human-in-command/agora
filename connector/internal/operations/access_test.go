@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // `agora acces <fil> libre|invitation` — PUT …/acces.

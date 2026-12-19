@@ -5,8 +5,8 @@ import (
 	"log/slog"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // DefaultWarmHibernateBatchLimit bounds how many idle sessions are asked to

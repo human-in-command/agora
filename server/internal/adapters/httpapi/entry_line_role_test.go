@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 const (

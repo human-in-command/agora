@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 func testOps(t *testing.T, handler func(method, path string, body any) (any, error)) *Operations {

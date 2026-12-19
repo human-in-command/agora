@@ -1,7 +1,7 @@
 // The "Réveil" line of the welcome and of `agora fiche`.
 package delivery
 
-import "agora/connector/internal/contract"
+import "odea/connector/internal/contract"
 
 // saidMode: the permission mode told to the welcome of a session, kept for
 // `agora fiche` (lost at the restart of the connector: the line stays

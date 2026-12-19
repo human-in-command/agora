@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/grammar"
+	"odea/connector/internal/grammar"
 )
 
 // Invalid --for values on `odea doc attach` must fail locally with exit code 2

@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/hooks"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/hooks"
+	"odea/connector/internal/pyjson"
 )
 
 // on Windows ZCode passes the command to cmd.exe — double quotes; elsewhere, the

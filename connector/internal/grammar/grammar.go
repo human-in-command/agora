@@ -13,7 +13,7 @@ import (
 	"sort"
 	"sync"
 
-	"agora/connector"
+	"odea/connector"
 )
 
 var embeddedGrammar = poste.Grammaire

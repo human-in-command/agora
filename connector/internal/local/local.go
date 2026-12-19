@@ -22,9 +22,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
 )
 
 // Platform is the Python's `sys.platform`, for identical messages.

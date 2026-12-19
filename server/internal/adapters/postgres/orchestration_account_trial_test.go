@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 // The single trial of a free account (#1022): one claim at a time, never erased by a

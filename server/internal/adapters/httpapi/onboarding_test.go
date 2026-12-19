@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/httpapi"
 )
 
 func TestOnboardingVersionsAndDownloads(t *testing.T) {

@@ -22,8 +22,8 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // DiscoveryConf follows `conf_decouverte`: the `decouverte` section of the

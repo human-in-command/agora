@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/config"
+	"odea/connector/internal/config"
 )
 
 // horodatage: the suffix of backups (the machine's local time). timestampFormat:

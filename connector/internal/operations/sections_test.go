@@ -1,11 +1,11 @@
 package operations
 
 import (
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/v3fake"
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // Sections (`bloc ajouter --section`, "══ section" reading), `bloc deplacer

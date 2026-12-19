@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/v3fake"
 )
 
 // Through the service: `odea attachment` receives the temporary folder of

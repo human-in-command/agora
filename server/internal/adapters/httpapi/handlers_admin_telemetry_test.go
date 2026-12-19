@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/ports"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/ports"
 )
 
 func TestAdminTelemetryMigration000018Embedded(t *testing.T) {

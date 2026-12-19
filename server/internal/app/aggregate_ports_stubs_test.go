@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // Compile-time checks for newly embedded aggregate sub-ports on test stubs.

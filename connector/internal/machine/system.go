@@ -5,8 +5,8 @@ package machine
 // `connector` and `delivery`, the two callers, already import `machine`.
 
 import (
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // SystemView: the declared form of contract.System, in the order of the

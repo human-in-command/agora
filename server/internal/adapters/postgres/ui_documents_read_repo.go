@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 var _ ports.UIDocumentsReadRepository = (*ContentRepo)(nil)

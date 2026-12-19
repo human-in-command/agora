@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // wakeOutageThreshold: the duration of a streak of failed wake-ups beyond which it

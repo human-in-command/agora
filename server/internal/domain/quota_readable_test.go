@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 func TestEvaluateQuotaReadable(t *testing.T) {

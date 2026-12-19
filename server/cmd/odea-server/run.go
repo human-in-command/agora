@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // cleanupStack runs the registered cleanups in reverse order of registration.

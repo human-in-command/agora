@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // modelsOutput: a faithful excerpt of `cursor-agent models` (2026.10.01,

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // addPausedAccounts adds the pauses of the owner's accounts to its exhausted windows.

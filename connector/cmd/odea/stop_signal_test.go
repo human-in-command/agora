@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/connector"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/connector"
+	"odea/connector/internal/pyjson"
 )
 
 // The "stop" signal is written and read with the same keys, on any system

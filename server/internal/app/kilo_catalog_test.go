@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // A machine whose OpenCode declares the Kilo free models gets the free

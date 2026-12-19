@@ -9,9 +9,9 @@ import (
 	"os"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/shared/apiv3"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/shared/apiv3"
 )
 
 // DeclareLaunch: retains a fresh conversation for the spawn job, declares it

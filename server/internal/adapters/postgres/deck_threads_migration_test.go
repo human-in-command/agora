@@ -8,8 +8,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
 )
 
 func pre000022MigrationsFS(t *testing.T) fs.FS {

@@ -25,13 +25,13 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/deliveries"
-	"agora/connector/internal/loginpilot"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/deliveries"
+	"odea/connector/internal/loginpilot"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/shared/toolcompat"
 )
 
 // Constants taken from the Python.

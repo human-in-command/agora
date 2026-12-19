@@ -3,8 +3,8 @@ package contract
 import (
 	"testing"
 
-	"agora/connector/internal/pyjson"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/pyjson"
+	"odea/shared/toolcompat"
 )
 
 type stubTool struct {

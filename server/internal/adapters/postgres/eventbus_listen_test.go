@@ -10,9 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/ports"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/ports"
+	"odea/server/internal/testpg"
 )
 
 // Subscribe returns only once the channel is really listened to, even to a

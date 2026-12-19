@@ -5,7 +5,7 @@ import (
 	"time"
 	"unicode/utf16"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // Watch: optional, the tool's idle watch, held by the session itself

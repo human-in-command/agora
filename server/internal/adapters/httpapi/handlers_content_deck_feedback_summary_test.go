@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 type feedbackSummaryCase struct {

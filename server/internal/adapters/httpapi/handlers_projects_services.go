@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) handleListServices(w http.ResponseWriter, r *http.Request) {

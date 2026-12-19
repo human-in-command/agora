@@ -18,13 +18,13 @@ import (
 	"os"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/incidents"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/shim"
-	"agora/connector/internal/tools"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/incidents"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/shim"
+	"odea/connector/internal/tools"
 )
 
 const shimHelp = `odea shim <tool> <event> — the tools' shim towards the machine's service

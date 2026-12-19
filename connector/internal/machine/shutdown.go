@@ -8,7 +8,7 @@ import (
 	"os"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // Shutdown: what Stop observed.

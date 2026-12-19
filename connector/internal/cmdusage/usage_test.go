@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/api"
+	"odea/connector/internal/api"
 )
 
 func TestTotalsLeaveInOneBatch(t *testing.T) {

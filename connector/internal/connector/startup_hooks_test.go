@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // hooksTool: a tool with hooks, whose state and settings are scripted.

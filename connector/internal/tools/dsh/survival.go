@@ -4,8 +4,8 @@ package dsh
 // the names the callers and tests use stay here as thin wrappers.
 
 import (
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // The shared types, under the dsh names.

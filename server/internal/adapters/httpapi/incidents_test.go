@@ -15,10 +15,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/db/migrations"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 type memIncidentRepo struct {

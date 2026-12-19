@@ -14,12 +14,12 @@ import (
 	"path/filepath"
 	"sync"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/connector/internal/tools/turnspine"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/connector/internal/tools/turnspine"
+	"odea/shared/toolcompat"
 )
 
 // conversation: a Pi session spawned by the connector (persisted). Key is

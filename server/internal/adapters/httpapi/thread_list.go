@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // threadListIDs are the ids a page of the thread list needs resolved.

@@ -9,10 +9,10 @@ import (
 	"runtime"
 	"sync"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // StarterMode is the sub-capability of the launch the connector declares when it can prepare

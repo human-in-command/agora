@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // The instruction files of repositories that still describe Agora v1 (found

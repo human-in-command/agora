@@ -14,7 +14,7 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // WindowsBrowsablePath: the on-disk spelling of `chemin`, and the

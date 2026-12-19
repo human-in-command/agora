@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/deliveries"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/deliveries"
+	"odea/connector/internal/pyjson"
 )
 
 // Entry: one queued message.

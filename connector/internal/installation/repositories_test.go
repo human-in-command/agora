@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/connector"
+	"odea/connector/internal/connector"
 )
 
 // One checkbox per repository at installation. A repository Claude Code

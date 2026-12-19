@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 var _ ports.MachineOverviewRepository = (*fakeMachineRepo)(nil)

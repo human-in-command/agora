@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // browseCondition follows `condition_parcourir`.

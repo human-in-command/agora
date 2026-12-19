@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // A panel holds a title and two texts, with a single decision: the contents follow the

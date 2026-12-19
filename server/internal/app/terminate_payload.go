@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // terminatePayloadInput holds the session metadata and optional spawn action

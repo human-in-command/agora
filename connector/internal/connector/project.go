@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // FolderApproved: a plain folder (outside git) is a project only by its own

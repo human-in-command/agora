@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strings"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 func (rt *Router) checkLockedDeckEditableInThread(ctx context.Context, actor domain.Actor, deckID, originThreadID int64, isOrigin bool, accessMode string, ownerAgent int64) error {

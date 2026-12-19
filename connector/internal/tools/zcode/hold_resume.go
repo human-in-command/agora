@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/state"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/state"
 )
 
 // launchHold: the first turn of a conversation born held — the instruction goes

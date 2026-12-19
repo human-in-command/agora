@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // forYouDisconnectionJSON is a tool of the viewer's machines that lost its

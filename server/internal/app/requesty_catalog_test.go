@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // A machine whose OpenCode declares the Requesty whitelist models gets them

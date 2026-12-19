@@ -3,7 +3,7 @@ package operations
 import (
 	"fmt"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // secret entrusts an encrypted one-time secret for the human participant of a thread.

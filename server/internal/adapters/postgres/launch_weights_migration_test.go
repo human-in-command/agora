@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 // TestLaunchWeightsMigration000040 upgrades a database in use: every subscription starts

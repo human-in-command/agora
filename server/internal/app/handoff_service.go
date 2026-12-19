@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // RequestHandoffInput holds parameters for initiating a session handoff.

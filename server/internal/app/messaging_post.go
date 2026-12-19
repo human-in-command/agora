@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // PostMessage writes a plain message or a request (with recipient statuses) to a thread.

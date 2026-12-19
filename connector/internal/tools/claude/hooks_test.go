@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/hooks"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/hooks"
+	"odea/connector/internal/pyjson"
 )
 
 const bin = "/home/alice/.odea/bin/odea"

@@ -4,11 +4,11 @@ package postgres
 // bootstrap and agent handles.
 
 import (
-	"agora/server/internal/domain"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
 	"time"
 )
 

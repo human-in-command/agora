@@ -16,7 +16,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // eraseLater: `rmdir /s /q <folder>` in about 3 s, detached; returns

@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"agora/connector/internal/pyjson"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/pyjson"
+	"odea/shared/toolcompat"
 )
 
 // TestedRange is an optional interface implemented by tool adapters that

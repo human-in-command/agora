@@ -11,9 +11,9 @@ import (
 	"os/exec"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/deliveries"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/deliveries"
+	"odea/connector/internal/tools/turnspine"
 )
 
 var (

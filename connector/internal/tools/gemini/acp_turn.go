@@ -4,7 +4,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // noteACPContext: updates the context fill live on each `usage_update`

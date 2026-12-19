@@ -4,8 +4,8 @@ package opencode
 // (tools/turnspine); what is tool-only stays here under its names.
 
 import (
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // entry: one queued message, in the opencode prompt batching's terms.

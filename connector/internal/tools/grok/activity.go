@@ -5,8 +5,8 @@ package grok
 // context tracks the last `usage` event's total (real fill level).
 
 import (
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
 )
 
 type tokens struct {

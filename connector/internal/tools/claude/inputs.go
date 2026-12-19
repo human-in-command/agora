@@ -14,8 +14,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
 )
 
 // noteEntered: the messages of these waiting files have just reached the

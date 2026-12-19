@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"os"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/state"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/state"
 )
 
 // beforeService: nothing outside Windows (journald and ExecStopPost take care

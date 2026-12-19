@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // expiredHandoffRescueNote is the durable note recorded when a manual handoff

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // item renders one message of the page.

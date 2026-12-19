@@ -6,10 +6,10 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/api"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // -- block --

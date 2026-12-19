@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/postgres"
 )
 
 // TestSleepingSessionListingPG18 verifies on real PostgreSQL that a sleeping

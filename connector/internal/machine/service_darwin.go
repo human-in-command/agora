@@ -20,7 +20,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 const tag = "org.odea.poste"

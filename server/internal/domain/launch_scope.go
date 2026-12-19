@@ -1,6 +1,6 @@
 package domain
 
-import "agora/shared/apiv3"
+import "odea/shared/apiv3"
 
 // CodeLaunchElsewhere refuses a launch on a machine the caller's own may not launch on.
 const CodeLaunchElsewhere apiv3.RefusalCode = "launch_elsewhere"

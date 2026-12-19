@@ -3,7 +3,7 @@ package operations
 import (
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func TestRejectEntry(t *testing.T) {

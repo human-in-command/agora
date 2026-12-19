@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/opencode"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/opencode"
+	"odea/connector/internal/tools/turnspine"
 )
 
 func TestModelAllowed(t *testing.T) {

@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
-	"agora/shared/apiv3"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
+	"odea/shared/apiv3"
 )
 
 // ServedTools follows `servis`: installed (or confirmed), not excluded.

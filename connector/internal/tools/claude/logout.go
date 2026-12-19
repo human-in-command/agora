@@ -27,7 +27,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // logoutProbe: the interval of trial wake-ups during a logout;

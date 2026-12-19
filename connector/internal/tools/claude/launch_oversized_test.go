@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // oversizedLaunchBench wires a Claude whose CLI is simulated and whose folder is

@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/tools/zcode"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/tools/zcode"
 )
 
 // The Windows machine's case with the real ZCode: ~/.zcode/cli/config.json

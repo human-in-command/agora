@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 var _ ports.SessionPulseRepository = (*SessionRepo)(nil)

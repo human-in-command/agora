@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // The typed uiUsageResponse must reproduce the exact JSON contract of the

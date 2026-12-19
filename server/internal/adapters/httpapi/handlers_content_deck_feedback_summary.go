@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func truncateText(s string, maxLen int) string {

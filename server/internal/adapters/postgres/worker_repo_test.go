@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 func TestWorkerRepoMultiAccountHydrationAndCooldownPG17(t *testing.T) {

@@ -7,7 +7,7 @@ package operations
 import (
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 var gatewayStates = map[string]string{

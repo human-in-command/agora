@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // The max-tier guardrail ranks the default an installation declares when no

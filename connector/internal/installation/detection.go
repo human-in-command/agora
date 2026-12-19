@@ -14,12 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/config"
-	"agora/connector/internal/connector"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/claude"
+	"odea/connector/internal/config"
+	"odea/connector/internal/connector"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/claude"
 )
 
 var reNonMachineChars = regexp.MustCompile(`[^a-z0-9-]`)

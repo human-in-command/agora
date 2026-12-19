@@ -4,11 +4,11 @@ package postgres
 // and activity, auto-successor config, served welcomes and tool connections.
 
 import (
-	"agora/server/internal/domain"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
 	"time"
 )
 

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // blockResponse is the block wire shape, shared by the deck, the block

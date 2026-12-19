@@ -3,10 +3,10 @@ package providers
 import (
 	"os"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/tools/claude"
-	"agora/shared/apiv3"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/tools/claude"
+	"odea/shared/apiv3"
 )
 
 // ReadQuotasCondition reports why quota reading is skipped when no optional

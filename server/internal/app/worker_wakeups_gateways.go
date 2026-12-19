@@ -10,8 +10,8 @@ import (
 	"math"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // RunWakeupsTick stops wakeups on closed/archived threads and atomically claims

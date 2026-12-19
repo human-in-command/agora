@@ -6,14 +6,14 @@ package delivery
 // known.
 
 import (
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/v3fake"
 	"strings"
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/claude"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/claude"
 )
 
 // testClaude: the real Claude Code adapter, in a throwaway home directory

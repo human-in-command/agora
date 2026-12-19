@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 func rawMessageList(m map[string]json.RawMessage, key string) ([]json.RawMessage, bool) {

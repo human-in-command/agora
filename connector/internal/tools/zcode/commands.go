@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // ModeOf: ZCode's permission mode for the one Odea asks for (`bypassPermissions`

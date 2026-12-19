@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 const (

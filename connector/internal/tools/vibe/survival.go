@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/state"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/state"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // The shared types, under the vibe names.

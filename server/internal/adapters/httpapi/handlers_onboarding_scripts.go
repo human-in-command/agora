@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 func (rt *Router) handleOnboardingBinary(w http.ResponseWriter, r *http.Request) {

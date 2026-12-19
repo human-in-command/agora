@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // loadMessageThreadAgents adds the thread's participants, pending invite

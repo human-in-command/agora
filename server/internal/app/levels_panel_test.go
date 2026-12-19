@@ -6,7 +6,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func levelsPanelWindow(account int64, scope, name string, used float64, at time.Time, resetIn time.Duration) domain.QuotaWindow {

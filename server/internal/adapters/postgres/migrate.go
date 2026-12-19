@@ -10,7 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/db/migrations"
+	"odea/server/db/migrations"
 )
 
 const createSchemaMigrationsTableSQL = `

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // threadListItemResponse is one thread of the thread list on the wire. Fields

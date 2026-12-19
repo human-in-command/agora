@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // ThreadScopeInfo carries minimal thread metadata for sheet visibility checks.

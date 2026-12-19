@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // UISessionsActionRef describes an open session action (compaction, end, or effort).

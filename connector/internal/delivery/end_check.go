@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 type sessionBaseline struct {

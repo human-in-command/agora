@@ -8,7 +8,7 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // legacyKeys: former key → key now, across the state files.

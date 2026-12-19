@@ -3,7 +3,7 @@ package ports
 import (
 	"context"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // ThreadZDRScope narrows the threads read: one thread, or those a session is in. Zero

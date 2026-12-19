@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/testpg"
-	"agora/shared/apiv3"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/testpg"
+	"odea/shared/apiv3"
 )
 
 func TestWave1Lot1B_EffectivePasskeyOriginFallback(t *testing.T) {

@@ -15,10 +15,10 @@ import (
 
 	"golang.org/x/crypto/scrypt"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/ports"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/ports"
+	"odea/server/internal/testpg"
 )
 
 type mutableClock struct {

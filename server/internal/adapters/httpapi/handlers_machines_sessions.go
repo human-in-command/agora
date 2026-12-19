@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 func (rt *Router) buildMachineOpenSessionsJSON(

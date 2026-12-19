@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // Request is the result of parsing the arguments.

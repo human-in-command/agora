@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools"
 )
 
 func load(t *testing.T, s string) *pyjson.Object {

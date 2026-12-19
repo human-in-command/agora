@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // resolveRemark checks the actor may act on the remark, then resolves or reopens it.

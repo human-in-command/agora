@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // planError: the real standard error of the 429 (form recorded in the machine's

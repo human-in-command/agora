@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/state"
+	"odea/connector/internal/state"
 )
 
 // The key received at enrollment is pinned in a configuration that has none,

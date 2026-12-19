@@ -3,7 +3,7 @@ package installation
 // Tool-specific cleanup at installation time (`contract.InstallationCleanup`).
 // `installation` loops over every tool implementing that interface.
 
-import "agora/connector/internal/contract"
+import "odea/connector/internal/contract"
 
 // removeSkill: the installation step, displayed only if there is something
 // to remove. A failure does not stop the installation.

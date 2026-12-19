@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // ListLineageLeftAccounts lists the accounts the session, and the sessions it

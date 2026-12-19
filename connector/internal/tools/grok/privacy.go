@@ -13,9 +13,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // PrivacyRule describes a single required TOML setting in Grok Build's config.

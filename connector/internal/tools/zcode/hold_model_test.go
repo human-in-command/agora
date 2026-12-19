@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // A model the engine does not know: the created session is closed again and the spawn

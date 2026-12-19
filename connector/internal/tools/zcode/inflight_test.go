@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 var _ contract.TurnsInFlight = (*ZCode)(nil)

@@ -1,6 +1,6 @@
 package claude
 
-import "agora/connector/internal/contract"
+import "odea/connector/internal/contract"
 
 // Gaps: contract.ToolGaps — what Claude Code says differently from Odea.
 // Spawned (`claude --bg`), the session receives the "Background Session" prompt

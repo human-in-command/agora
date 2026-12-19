@@ -1,6 +1,6 @@
 package operations
 
-import "agora/connector/internal/pyjson"
+import "odea/connector/internal/pyjson"
 
 // setConfirmFlags sets the confirmation flags of a launch or handoff body:
 // --confirm (long brief on spawn, arbitration pre-flight on handoff) and
