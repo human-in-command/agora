@@ -6,6 +6,7 @@ on:
   pull_request:
     branches: [main]
     types: [opened, edited, synchronize, reopened]
+  merge_group:
 
 permissions: {}
 
@@ -37,6 +38,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
           HEAD_SHA: ${{ github.sha }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          MERGE_GROUP_HEAD_SHA: ${{ github.event.merge_group.head_sha }}
         run: |
           set -euo pipefail
           all_true() {
@@ -69,6 +72,22 @@ jobs:
               fi
             else
               echo "Initial push; running all jobs."
+              all_true
+            fi
+          elif [ "$EVENT_NAME" = "merge_group" ]; then
+            MG_HEAD="${MERGE_GROUP_HEAD_SHA:-$HEAD_SHA}"
+            if [ -n "$MERGE_GROUP_BASE_SHA" ]; then
+              if ! git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
+                git fetch --no-tags --depth=20 origin "$MERGE_GROUP_BASE_SHA" || git fetch --no-tags --depth=20 origin main || true
+              fi
+              if git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
+                CHANGED=$(git diff --name-only "$MERGE_GROUP_BASE_SHA" "$MG_HEAD")
+              else
+                echo "Base commit $MERGE_GROUP_BASE_SHA unavailable; running all jobs."
+                all_true
+              fi
+            else
+              echo "merge_group.base_sha unavailable; running all jobs."
               all_true
             fi
           else
@@ -342,10 +361,13 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE_SHA: ${{ github.event.before }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = "pull_request" ]; then
             BASE_REV="$PR_BASE_SHA"
+          elif [ "$EVENT_NAME" = "merge_group" ] && [ -n "$MERGE_GROUP_BASE_SHA" ] && git cat-file -e "${MERGE_GROUP_BASE_SHA}^{commit}" 2>/dev/null; then
+            BASE_REV="$MERGE_GROUP_BASE_SHA"
           elif [ -n "$PUSH_BEFORE_SHA" ] && [ "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ] && git cat-file -e "${PUSH_BEFORE_SHA}^{commit}" 2>/dev/null; then
             BASE_REV="$PUSH_BEFORE_SHA"
           elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
