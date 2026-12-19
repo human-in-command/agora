@@ -223,6 +223,14 @@ test('session terminée : rien ne la termine, la cause du serveur est dite', () 
   const e = P.endEffect(s);
   assert.equal(e.actif, false);
   assert.equal(P.endText(e), 'impossible : la session est déjà terminée');
+  assert.equal(P.canEndEffect(e), false);
+});
+
+test('canEndEffect reads actif from endEffect and stays false when null or ended', () => {
+  assert.equal(P.canEndEffect(null), false);
+  assert.equal(P.canEndEffect(P.endEffect(session({ end: { mode: 'process' } }))), true);
+  assert.equal(P.canEndEffect(P.endEffect(session({ end: { mode: 'agora_only' } }))), true);
+  assert.equal(P.canEndEffect(P.endEffect(session({ requested_end: { id: 1 } }))), false);
 });
 
 // -- C3: orphan sessions when closing a thread ------------------------------------------

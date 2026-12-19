@@ -171,6 +171,15 @@ export function endText(e) {
   return e.actif || e.mode === 'requested' ? e.long : tp('gs.impossible_colon', { raison: e.long });
 }
 
+/**
+ * Whether an `endEffect` result allows showing the "end session" action button.
+ * @param {{actif?: boolean}|null|undefined} e
+ * @returns {boolean}
+ */
+export function canEndEffect(e) {
+  return !!(e && e.actif);
+}
+
 // -- the "⋯" menu
 // -----------------------------------------------------------------------------
 

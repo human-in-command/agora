@@ -13,7 +13,7 @@ import { sessionItems as pureSessionItems } from './session-actions-pure.js';
 import { forgetSessions } from './session-actions-core.js';
 import { effortStrip } from './session-actions-strips.js';
 
-export { endEffect, openThreads, humanItems, threadSessionItems, endText } from './session-actions-pure.js';
+export { canEndEffect, endEffect, openThreads, humanItems, threadSessionItems, endText } from './session-actions-pure.js';
 export { forgetSessions, orphelinesStrip, readScreenSessions, readSessions, strip,
   terminateSessions, terminateStrip } from './session-actions-core.js';
 export { batchHandoffStrip, effortStrip, handoffNoteStrip, handoffStrip, openThreadWith,
