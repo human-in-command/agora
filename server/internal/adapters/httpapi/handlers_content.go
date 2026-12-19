@@ -1,7 +1,5 @@
 package httpapi
 
-import ()
-
 func (rt *Router) registerContentRoutes() {
 	if rt.deps.Content == nil {
 		return
@@ -133,7 +131,3 @@ func (rt *Router) registerContentRoutes() {
 	rt.mux.HandleFunc("POST /api/v3/ui/threads/{thread_id}/secrets/{secret_id}/reveal", rt.handleRevealHumanSecret)
 	rt.mux.HandleFunc("DELETE /api/v3/ui/threads/{thread_id}/secrets/{secret_id}", rt.handleDestroyHumanSecret)
 }
-
-// --- Review Decks & Blocks ---
-
-// --- JSON Serializers & Helpers ---
