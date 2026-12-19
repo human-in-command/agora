@@ -1,4 +1,3 @@
-// typecheck-ceiling: 6
 /*
  * Odea v2 — the user's interface, network-islands.js:
  * the islands of the Network islands (G5) layout: the discs and crown circles on the ground,
@@ -23,6 +22,8 @@ import { reposTints } from './network-g5-facts.js';
 import { sieve } from './network-sieve.js';
 import { tp } from './i18n-pure.js';
 import { t as tr } from './i18n.js';
+
+const da = /** @type {{ piste: string, sol: string, solY: number, disqueIle: [number, number], bordIle: [number, number] }} */ (DA);
 
 /** Takes an island (or the circles) off the scene, with what only it used. */
 function discardGround(grp) {
@@ -86,7 +87,7 @@ export function updateIslands() {
   ].join(',') : '';
   const b2Places = b2 ? [b2.myCircleR, b2.rIn, b2.rOut, b2.orgR, ...b2.quarters.flatMap((q) => [q.aStart * 100, q.aEnd * 100]),
     ...b2.satellites.flatMap((s) => [s.x, s.z, s.r])].map((x) => x.toFixed(1)).join(',') : '';
-  const style = d ? [P.version, DA.piste, DA.sol, d.etage, showProjects ? 1 : 0, sieve.decksSig, b2Sig, ...d.iles.map((island) => [island.repo, island.travail,
+  const style = d ? [P.version, da.piste, da.sol, d.etage, showProjects ? 1 : 0, sieve.decksSig, b2Sig, ...d.iles.map((island) => [island.repo, island.travail,
     tints.get(island.repo)].join(':'))].join('|') : '';
   const sig = d ? [style, b2Places, ...d.iles.map((island) => [island.x.toFixed(1), island.z.toFixed(1), island.R.toFixed(1),
     island.fade ?? 1].join(':')), d.regle.x.toFixed(1), d.regle.z.toFixed(1)].join('|') : '';
@@ -115,8 +116,8 @@ export function updateIslands() {
     const shapes = makeIsland(V.THREE, island, col, islandTexture, P.additif);
     const ti = island.travail ? 0 : 1;
     const disk = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.CircleGeometry(island.R, 128),
-      basic({ color: col, opacity: Math.min(1, DA.disqueIle[ti] * 1.5 * k), map: islandTexture('verre') })));
-    const edge = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.RingGeometry(island.R - DA.bordIle[ti], island.R, 160),
+      basic({ color: col, opacity: Math.min(1, da.disqueIle[ti] * 1.5 * k), map: islandTexture('verre') })));
+    const edge = shapes ? null : neutral(new V.THREE.Mesh(new V.THREE.RingGeometry(island.R - da.bordIle[ti], island.R, 160),
       basic({ color: col, opacity: island.travail ? 0.95 : 0.5, side: V.THREE.DoubleSide })));
     if (edge) { edge.rotation.x = -Math.PI / 2; edge.position.set(island.x, 0.4, island.z); edge.renderOrder = -1; }
     if (disk) { disk.rotation.x = -Math.PI / 2; disk.position.set(island.x, 0.2, island.z); disk.renderOrder = -2; }
@@ -156,8 +157,8 @@ export function updateIslands() {
   // grid or none).
   const extent = b2 ? Math.max(60, b2.myCircleR) : Math.max(60, ...d.iles.map((island) => Math.hypot(island.x, island.z) + island.R));
   const floor = new V.THREE.Group(); scene.add(floor);
-  const floorMode = DA.sol;
-  const floorY = DA.solY || 0;
+  const floorMode = da.sol;
+  const floorY = da.solY || 0;
   if (floorMode === 'radar') {
     // a single discreet outer circle, to give the plane a seat without any "target" effect.
     const segC = [];
