@@ -46,6 +46,13 @@ class CeilingTests(unittest.TestCase):
         self.assertEqual(nb.check_json_ceiling(tnc, base, js({"server/internal/domain/conduct.go": 0})), [])
         self.assertEqual(len(nb.check_json_ceiling(tnc, base, js({"server/internal/domain/conduct.go": 2}))), 1)
 
+    def test_screens_strict_ceiling_raised_refused_and_lowered_accepted(self) -> None:
+        ssc = "tests/front/screens-strict-ceilings.json"
+        self.assertIn(ssc, nb.CEILING_JSONS)
+        base = js({"web/js/app.js": 2})
+        self.assertEqual(nb.check_json_ceiling(ssc, base, js({"web/js/app.js": 1})), [])
+        self.assertEqual(len(nb.check_json_ceiling(ssc, base, js({"web/js/app.js": 3}))), 1)
+
     def test_split_file_new_entries_within_category_total_accepted(self) -> None:
         base, head = js({"a": {"big.js": 10}}), js({"a": {"big.js": 6, "part.js": 4}})
         self.assertEqual(nb.check_json_ceiling(CEIL, base, head), [])

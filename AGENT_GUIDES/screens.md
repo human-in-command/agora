@@ -48,8 +48,8 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 - Strict check (`noImplicitAny` + `strictNullChecks`): `python3 tools/screens_typecheck.py check` also runs
   both `tsconfig.check.json` and `tsconfig.screens.json` with `--noImplicitAny --strictNullChecks` against
   `tests/front/screens-strict-ceilings.json` (absent = 0). Any new `web/js/*.js` module must have 0 strict
-  errors, and existing ceilings can only go down (`python3 tools/screens_typecheck.py write-strict` after
-  fixing errors).
+  errors, and existing ceilings can only go down (`python3 tools/screens_typecheck.py write-strict` is only
+  for lowering ceilings after fixing errors).
 
 ## SSOT Shared Helpers
 
