@@ -507,7 +507,6 @@
     "connector/internal/tools/vibe/turn.go": 846,
     "connector/internal/tools/zcode/hold.go": 1085,
     "connector/internal/tools/zcode/sentinel.go": 612,
-    "server/cmd/odea-loadtest/main.go": 737,
     "server/internal/adapters/httpapi/handlers_ui.go": 729
   },
   "legacy_parity_files": [
