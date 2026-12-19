@@ -11,9 +11,28 @@ import { appEl, registerLockHandler, setCurrent } from './state.js';
 import { forgetForYou } from './for-you.js';
 import { applyLanguageDom, t } from './i18n.js';
 import { tp } from './i18n-pure.js';
+import { isPrefilled, suggestShortLogin } from './logins-pure.js';
 import { browserMessage, credentialJson, requestOptions } from './passkeys-pure.js';
 
 const LOGIN_KEY = 'odea.login';
+
+/**
+ * Prefills the short identifier from the e-mail on blur and selects the prefilled text on focus.
+ * @param {HTMLInputElement | null} sEmail
+ * @param {HTMLInputElement | null} sLogin
+ */
+function wireShortLoginPrefill(sEmail, sLogin) {
+  if (!sEmail || !sLogin) return;
+  sEmail.addEventListener('blur', () => {
+    if (!sLogin.value.trim()) {
+      const suggested = suggestShortLogin(sEmail.value);
+      if (suggested) sLogin.value = suggested;
+    }
+  });
+  sLogin.addEventListener('focus', () => {
+    if (isPrefilled(sLogin.value, sEmail.value)) requestAnimationFrame(() => sLogin.select());
+  });
+}
 
 /**
  * Wires the lock screen, passkey flow, first-run setup wizard, and logout button.
@@ -197,8 +216,8 @@ export function initAuth({ showApp, stopPolling, stopSse, closeMenu }) {
   if (setupForm) {
     const sName = $('#setup-name');
     const sOrg = $('#setup-org');
-    const sEmail = $('#setup-email');
-    const sLogin = $('#setup-login');
+    const sEmail = /** @type {HTMLInputElement | null} */ ($('#setup-email'));
+    const sLogin = /** @type {HTMLInputElement | null} */ ($('#setup-login'));
     const sCode = $('#setup-code');
     const sCode2 = $('#setup-code2');
     const setSetupMsg = (text, err) => {
@@ -206,11 +225,7 @@ export function initAuth({ showApp, stopPolling, stopSse, closeMenu }) {
       setupMsg.textContent = text || '';
       setupMsg.classList.toggle('err', !!err);
     };
-    sEmail && sEmail.addEventListener('blur', () => {
-      if (sLogin && !sLogin.value.trim() && sEmail.value.includes('@')) {
-        sLogin.value = sEmail.value.split('@')[0].toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 63);
-      }
-    });
+    wireShortLoginPrefill(sEmail, sLogin);
     setupForm.addEventListener('submit', async (ev) => {
       ev.preventDefault();
       if (sending) return;

@@ -184,15 +184,15 @@ func remarkAnchorSuffix(anchor []byte) string {
 	if len(anchor) == 0 {
 		return ""
 	}
-	var anchorMap map[string]any
+	var anchorMap map[string]json.RawMessage
 	if json.Unmarshal(anchor, &anchorMap) != nil {
 		return ""
 	}
-	if q, ok := anchorMap["quote"].(string); ok && strings.TrimSpace(q) != "" {
-		return fmt.Sprintf(" (\"*%s*\")", truncateText(q, 70))
-	}
-	if q, ok := anchorMap["citation"].(string); ok && strings.TrimSpace(q) != "" {
-		return fmt.Sprintf(" (\"*%s*\")", truncateText(q, 70))
+	for _, key := range []string{"quote", "citation"} {
+		var q string
+		if raw, ok := anchorMap[key]; ok && json.Unmarshal(raw, &q) == nil && strings.TrimSpace(q) != "" {
+			return fmt.Sprintf(" (\"*%s*\")", truncateText(q, 70))
+		}
 	}
 	return ""
 }

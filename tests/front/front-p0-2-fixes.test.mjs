@@ -11,8 +11,10 @@ test('Projects is translated and reachable from the mobile More menu', () => {
   const html = read('web/index.html');
   const css = read('web/odea.css');
   const i18n = read('web/js/i18n.js');
+  const screens = read('web/js/screens-pure.js');
   assert.match(html, /id="plus-pop"[\s\S]*?data-view="depots"/);
-  assert.match(i18n, /depots:\s*'nav\.depots'/);
+  assert.match(screens, /id:\s*'depots'[\s\S]*?titleKey:\s*'nav\.depots'/);
+  assert.match(i18n, /from '\.\/screens-pure\.js'/);
   const repositoriesCss = read('web/css/repositories.css');
   assert.match(repositoriesCss, /:is\(\.top \.nav \.tab, \.more-item\)\[data-view="depots"\]/);
   assert.match(css, /\.top \.nav \.tab:is\([^)]*\[data-view="depots"\]/);

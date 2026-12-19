@@ -54,13 +54,16 @@ type deckFileGroupInput struct {
 // the grouping window and not in the future. It keeps every key it does not
 // own. It reports false when the new file must open a message of its own.
 func groupDeckFileEvent(rawEventData []byte, createdAt, now time.Time, in deckFileGroupInput) ([]byte, int, bool, error) {
-	var prevData map[string]any
+	var prevData map[string]json.RawMessage
 	if len(rawEventData) == 0 || json.Unmarshal(rawEventData, &prevData) != nil || prevData == nil {
 		return nil, 0, false, nil
 	}
 	prevCount := 0
-	if f, ok := prevData["fichiers"].(float64); ok && f >= 1 {
-		prevCount = int(f)
+	if rawCount, ok := prevData["fichiers"]; ok {
+		var f float64
+		if json.Unmarshal(rawCount, &f) == nil && f >= 1 {
+			prevCount = int(f)
+		}
 	}
 	gap := now.Sub(lastDeckFileAt(prevData, createdAt))
 	if prevCount < 1 || gap < 0 || gap > deckFileGroupingWindow {
@@ -68,23 +71,40 @@ func groupDeckFileEvent(rawEventData []byte, createdAt, now time.Time, in deckFi
 	}
 	newCount := prevCount + 1
 	var blocs []int64
-	if rawBlocs, ok := prevData["blocs"].([]any); ok {
-		for _, b := range rawBlocs {
-			if bf, ok := b.(float64); ok && bf > 0 {
-				blocs = append(blocs, int64(bf))
+	if rawBlocksField, ok := prevData["blocs"]; ok {
+		var rawBlocs []json.RawMessage
+		if json.Unmarshal(rawBlocksField, &rawBlocs) == nil {
+			for _, b := range rawBlocs {
+				var bf float64
+				if json.Unmarshal(b, &bf) == nil && bf > 0 {
+					blocs = append(blocs, int64(bf))
+				}
 			}
 		}
 	}
 	blocs = append(blocs, in.blockID)
-	prevData["par"] = in.by
-	prevData["qui"] = in.whoName
-	prevData["titre"] = in.title
-	prevData["document"] = in.deckID
-	prevData["fil"] = in.threadID
-	prevData["travail"] = true
-	prevData["fichiers"] = newCount
-	prevData["blocs"] = blocs
-	prevData["dernier"] = now.Format(time.RFC3339Nano)
+	ev := deckFileEvent{
+		Blocs:    blocs,
+		Dernier:  now.Format(time.RFC3339Nano),
+		Document: in.deckID,
+		Fichiers: newCount,
+		Fil:      in.threadID,
+		Par:      in.by,
+		Qui:      in.whoName,
+		Titre:    in.title,
+		Travail:  true,
+	}
+	evRaw, err := json.Marshal(ev)
+	if err != nil {
+		return nil, 0, false, fmt.Errorf("marshal grouped deck event fields: %w", err)
+	}
+	var evFields map[string]json.RawMessage
+	if err := json.Unmarshal(evRaw, &evFields); err != nil {
+		return nil, 0, false, fmt.Errorf("unmarshal grouped deck event fields: %w", err)
+	}
+	for k, v := range evFields {
+		prevData[k] = v
+	}
 	updatedRaw, err := json.Marshal(prevData)
 	if err != nil {
 		return nil, 0, false, fmt.Errorf("marshal grouped deck event_data: %w", err)
@@ -94,9 +114,13 @@ func groupDeckFileEvent(rawEventData []byte, createdAt, now time.Time, in deckFi
 
 // lastDeckFileAt is when the previous file message was last touched: its
 // "dernier" stamp when it holds a readable one, else the message creation time.
-func lastDeckFileAt(prevData map[string]any, createdAt time.Time) time.Time {
-	rawLast, ok := prevData["dernier"].(string)
-	if !ok || rawLast == "" {
+func lastDeckFileAt(prevData map[string]json.RawMessage, createdAt time.Time) time.Time {
+	raw, ok := prevData["dernier"]
+	if !ok {
+		return createdAt.UTC()
+	}
+	var rawLast string
+	if json.Unmarshal(raw, &rawLast) != nil || rawLast == "" {
 		return createdAt.UTC()
 	}
 	if parsed, err := time.Parse(time.RFC3339Nano, rawLast); err == nil {

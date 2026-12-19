@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -91,7 +92,7 @@ func (r *uiDocsTestRepo) AppendThreadSystemMessage(
 	_ *int64,
 	_ string,
 	event string,
-	_ map[string]any,
+	_ json.RawMessage,
 	_ time.Time,
 ) (int64, error) {
 	if r.appendErr != nil {
@@ -121,7 +122,7 @@ func TestFileUIDocuments(t *testing.T) {
 					Thread:        domain.ThreadSummary{ID: 11},
 					CausedByAgent: 42,
 					Content:       "Review summary",
-					EventData:     map[string]any{"deck_id": int64(2)},
+					EventData:     json.RawMessage(`{"deck_id":2}`),
 				},
 			},
 			{DeckID: 3, ThreadID: 12, NotifyImmediate: true, RecordNotification: true},

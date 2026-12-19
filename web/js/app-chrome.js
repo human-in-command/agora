@@ -11,9 +11,10 @@ import { $, $$, clear, h } from './core.js';
 import { displayGroup } from './attachments.js';
 import { applyLanguageDom, languageGroup } from './i18n.js';
 import { tp } from './i18n-pure.js';
+import { SCREENS, moreViewIds } from './screens-pure.js';
 import { themeGroup } from './theme.js';
 
-const MORE_VIEWS = ['reseau', 'personnes', 'consommation', 'depots', 'abonnements', 'postes'];
+const MORE_VIEWS = moreViewIds();
 
 const MENU_ICONS = {
   personnes: [['circle', { cx: '9', cy: '9', r: '3.2' }],
@@ -35,7 +36,7 @@ function svgMenu(key) {
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  for (const [tag, attrs] of MENU_ICONS[key]) {
+  for (const [tag, attrs] of MENU_ICONS[key] || MENU_ICONS.connexions) {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
     svg.appendChild(el);
@@ -44,12 +45,14 @@ function svgMenu(key) {
 }
 
 /** Sets icon and help line if the entry is still a bare label. */
-function dressEntry(btn, key) {
+function dressEntry(btn, key, titleKey = null, helpKey = null) {
   if (!btn) return;
   if (key === 'verrou') btn.classList.add('menu-lock');
   if ($('.menu-help', btn)) return;
   const badge = $('[data-badge]', btn);
-  const [name, help] = MENU_HELPS[key].map((k) => tp(k));
+  const pair = (titleKey && helpKey) ? [titleKey, helpKey] : MENU_HELPS[key];
+  if (!pair) return;
+  const [name, help] = pair.map((k) => tp(k));
   clear(btn);
   btn.append(
     h('span', { class: 'menu-ic', 'aria-hidden': 'true' }, svgMenu(key)),
@@ -60,10 +63,52 @@ function dressEntry(btn, key) {
   if (badge) { badge.classList.add('menu-bd'); btn.append(badge); }
 }
 
-function createEntry(key, attrs) {
+function createEntry(key, attrs, titleKey = null, helpKey = null) {
   const btn = h('button', { class: 'menu-item', type: 'button', role: 'menuitem', ...attrs });
-  dressEntry(btn, key);
+  dressEntry(btn, key, titleKey, helpKey);
   return btn;
+}
+
+function createNavTab(screen) {
+  const badge = screen.badge === 'enrollments'
+    ? h('span', { class: 'badge', 'data-badge': '', hidden: true })
+    : screen.badge === 'documents'
+      ? h('span', { class: 'badge docs-badge', 'data-docs-badge': '', hidden: true })
+      : screen.badge === 'for_you'
+        ? h('span', { class: 'badge', 'data-qt-badge': '', hidden: true })
+        : null;
+  if (screen.shortTitleKey && screen.titleKey) {
+    return h('button', { class: 'tab', type: 'button', dataset: { view: screen.id }, hidden: !!screen.adminOnly },
+      h('span', { class: 'long', text: tp(screen.titleKey) }),
+      h('span', { class: 'short', text: tp(screen.shortTitleKey) }),
+      badge);
+  }
+  const label = screen.titleKey ? tp(screen.titleKey) : screen.id;
+  return h('button', { class: 'tab', type: 'button', dataset: { view: screen.id }, hidden: !!screen.adminOnly }, label, badge);
+}
+
+function ensureScreenChrome(nav, main, morePop, menuPop) {
+  const lockBtn = $('#lock-btn');
+  for (const screen of SCREENS) {
+    if (screen.nav && nav && !$(`.tab[data-view="${screen.id}"]`, nav)) {
+      const btn = createNavTab(screen);
+      const after = screen.insertAfter ? $(`.tab[data-view="${screen.insertAfter}"]`, nav) : null;
+      if (after && after.nextSibling) nav.insertBefore(btn, after.nextSibling);
+      else nav.insertBefore(btn, $('.tab[data-view="admin"]', nav) || $('#plus-btn', nav));
+    }
+    if (screen.more && morePop && !$(`.more-item[data-view="${screen.id}"]`, morePop)) {
+      const label = screen.titleKey ? tp(screen.titleKey) : screen.id;
+      morePop.append(h('button', { class: 'menu-item more-item', type: 'button', dataset: { view: screen.id }, role: 'menuitem' },
+        label, h('span', { class: 'badge', 'data-plus-ligne': '', hidden: true })));
+    }
+    if (screen.menu && !screen.adminOnly && screen.titleKey && screen.helpKey && menuPop && lockBtn && !$(`.menu-item[data-view="${screen.id}"]`, menuPop)) {
+      menuPop.insertBefore(createEntry(screen.id, { dataset: { view: screen.id } }, screen.titleKey, screen.helpKey), lockBtn);
+    }
+    if (main && !$(`#view-${screen.id}`, main)) {
+      const aria = screen.ariaKey ? tp(screen.ariaKey) : (screen.titleKey ? tp(screen.titleKey) : screen.id);
+      main.append(h('section', { class: 'view', id: `view-${screen.id}`, 'aria-label': aria }));
+    }
+  }
 }
 
 /**
@@ -145,22 +190,11 @@ export function initChrome({ lock, onGuestArrival }) {
     });
   }
 
-  // Machines tab and view container — inserted just before Admin (falling back to the
-  // "Plus" button when absent) so Admin stays the rightmost tab of the desktop nav.
   const nav = $('.nav');
-  if (nav && !$('.tab[data-view="postes"]', nav)) {
-    nav.insertBefore(h('button', { class: 'tab', type: 'button', dataset: { view: 'postes' } },
-      'Machines', h('span', { class: 'badge', 'data-badge': '', hidden: true })),
-    $('.tab[data-view="admin"]', nav) || $('#plus-btn', nav));
-  }
   const main = $('main');
-  if (main && !$('#view-postes')) {
-    main.append(h('section', { class: 'view', id: 'view-postes', 'aria-label': 'Machines' }));
-  }
-
-  // Mobile bottom bar "Plus" overflow menu + badge relay
   const moreBtn = $('#plus-btn');
   const popMore = $('#plus-pop');
+  ensureScreenChrome(nav, main, popMore, menuPop);
 
   function closeMore() {
     if (!popMore || popMore.hidden) return;
@@ -208,33 +242,15 @@ export function initChrome({ lock, onGuestArrival }) {
     if (obs) for (const o of tabs) obs.observe(o, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
   }
 
-  // Teams tab, view container, and guest arrival link on the lock screen
-  const headerNav = $('header.top .nav');
-  if (headerNav && !$('.tab[data-view="personnes"]', headerNav)) {
-    const after = $('.tab[data-view="reseau"]', headerNav);
-    const btn = h('button', { class: 'tab', type: 'button', dataset: { view: 'personnes' }, text: tp('nav.personnes') });
-    if (after && after.nextSibling) headerNav.insertBefore(btn, after.nextSibling);
-    else headerNav.insertBefore(btn, $('#plus-btn', headerNav));
-  }
-  if (main && !$('#view-personnes')) {
-    main.append(h('section', { class: 'view', id: 'view-personnes', 'aria-label': tp('nav.personnes') }));
-  }
+  // Guest arrival link on the lock screen
   const box = $('.lock-box', lock);
   if (box && !$('.lock-invitation', box)) {
     box.appendChild(h('button', { class: 'link lock-invitation', type: 'button', text: tp('lock.have_invitation'),
       onclick: () => onGuestArrival('', null) }));
   }
 
-  // Connections entry in the "..." menu and view container
-  const lockBtn = $('#lock-btn');
-  if (menuPop && lockBtn && !$('.menu-item[data-view="connexions"]', menuPop)) {
-    menuPop.insertBefore(createEntry('connexions', { dataset: { view: 'connexions' } }), lockBtn);
-  }
-  if (main && !$('#view-connexions')) {
-    main.append(h('section', { class: 'view', id: 'view-connexions', 'aria-label': tp('menu.connexions') }));
-  }
-
   // Appearance and Language groups at the top of the "..." menu
+  const lockBtn = $('#lock-btn');
   if (menuPop && !$('.menu-theme', menuPop)) menuPop.insertBefore(themeGroup(), menuPop.firstChild);
   const theme = menuPop && $('.menu-theme', menuPop);
   if (theme && !$('.menu-lang', menuPop)) theme.after(languageGroup());

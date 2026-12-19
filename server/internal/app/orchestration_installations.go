@@ -300,10 +300,8 @@ func (s *OrchestrationService) attachInstallationAccountsInTx(txCtx context.Cont
 		return saved, nil
 	}
 	var legacyModels []byte
-	if rawModels, ok := item.Capabilities["models"]; ok && rawModels != nil {
-		if b, mErr := json.Marshal(rawModels); mErr == nil {
-			legacyModels = b
-		}
+	if rawModels, ok := item.Capabilities["models"]; ok && len(rawModels) > 0 && string(rawModels) != "null" {
+		legacyModels = rawModels
 	}
 	ia := domain.InstallationAccount{
 		InstallationID: saved.ID,

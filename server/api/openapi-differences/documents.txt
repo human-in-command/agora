@@ -6,6 +6,7 @@ GET /api/v3/ui/documents $.items[].access_mode: field missing from spec
 GET /api/v3/ui/documents $.items[].all_spaces: field missing from spec
 GET /api/v3/ui/documents $.items[].attached_count: field missing from spec
 GET /api/v3/ui/documents $.items[].attached_threads: field missing from spec
+GET /api/v3/ui/documents $.items[].comment: nullable in code, not in spec
 GET /api/v3/ui/documents $.items[].context_projects: field missing from spec
 GET /api/v3/ui/documents $.items[].deck_state: field missing from spec
 GET /api/v3/ui/documents $.items[].excerpt: field missing from spec

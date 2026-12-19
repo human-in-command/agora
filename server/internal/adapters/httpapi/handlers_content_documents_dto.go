@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"time"
 
 	"odea/server/internal/domain"
@@ -22,7 +23,8 @@ type documentResponse struct {
 	CreatedAt  string                `json:"created_at"`
 	ArchivedAt *string               `json:"archived_at"`
 	ArchivedBy *string               `json:"archived_by"`
-	SecretLike []any                 `json:"secret_like"`
+	// SecretLike is always an empty array: documents are not scanned for secrets.
+	SecretLike []json.RawMessage     `json:"secret_like"`
 	Content    *string               `json:"content,omitempty"`
 }
 
@@ -86,7 +88,7 @@ func documentToJSON(d domain.Document, includeContent bool) documentResponse {
 		CreatedAt:  d.CreatedAt.UTC().Format(time.RFC3339Nano),
 		ArchivedAt: optionalTimeString(d.ArchivedAt),
 		ArchivedBy: optionalString(d.ArchivedBy),
-		SecretLike: []any{},
+		SecretLike: []json.RawMessage{},
 	}
 	if includeContent {
 		content := d.Content
