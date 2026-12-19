@@ -1,6 +1,6 @@
 # Changelog
 
-A synthetic view of the released versions. Each entry links to the full notes on GitHub Releases. Pre-1.0, breaking changes may land in any release; they are flagged with `!` in the PR titles and described in the release notes.
+A short, hand-written summary of each stable version. Full release notes are generated from merged pull requests when a version is tagged and published on GitHub Releases. A breaking change is flagged with `!` in its pull request title and described in a `## Breaking` section of that pull request, which the release notes then carry.
 
 ## v1.0.0 — unreleased
 
