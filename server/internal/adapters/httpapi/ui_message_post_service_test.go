@@ -148,7 +148,7 @@ func TestUIPostMessageThroughMessagingServicePG17(t *testing.T) {
 		}
 		return user, map[string]string{
 			"Cookie":            "odea_interface=" + token,
-			"X-Agora-Interface": "1",
+			"X-Odea-Interface": "1",
 		}
 	}
 
