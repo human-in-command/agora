@@ -135,7 +135,11 @@ func buildSessionWakeupSummary(wakeMode string, endedAt *time.Time, deliverer *s
 			wakeSource = "connector"
 			wakeReason = "delivered by connector"
 		case "no":
-			if r := wc.reasonText(); r != "" && r != "not declared: no active connector" {
+			r := wc.reasonText()
+			if wc.ReasonCode != nil && domain.NoticeCodeFromConnectorReason(*wc.ReasonCode) != "" {
+				r = *wc.ReasonCode
+			}
+			if r != "" {
 				wakeYes = false
 				wakeSource = "connector"
 				wakeReason = r
@@ -388,7 +392,7 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 	// Ended sessions have zero effective capabilities.
 	if in.EndedAt != nil {
 		for k := range caps {
-			caps[k] = absentCapabilityEntry(string(apiv3.CapabilityUnavailable), "session has ended", "session")
+			caps[k] = codedAbsentCapabilityEntry(apiv3.CapabilityUnavailable, "session", domain.NoticeSessionEnded)
 		}
 		return caps, declObj, sourceVal
 	}
@@ -399,7 +403,7 @@ func buildSessionEffectiveCapabilitiesFull(in effectiveCapabilitiesInput) (map[s
 	if !in.HasAccount {
 		for k := range caps {
 			if capabilityLevel(k) == "tool_account" {
-				caps[k] = absentCapabilityEntry(string(apiv3.CapabilityUnavailable), "no account attached to this session", "tool_account")
+				caps[k] = codedAbsentCapabilityEntry(apiv3.CapabilityUnavailable, "tool_account", domain.NoticeNoAccountAttached)
 			}
 		}
 	} else {

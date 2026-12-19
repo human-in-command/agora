@@ -4933,13 +4933,10 @@ export const DICT = {
     'srv.no_push_deliverer': 'Cette session n’a pas de livreur actif.',
     'srv.no_open_or_spawn': 'Aucune session ouverte et impossible à lancer sur cette machine.',
     'srv.no_active_connector': 'non déclarée : aucun connecteur actif',
-    'srv.not_wakeable_agora_only': 'processus non réveillable : la session se ferme dans Odea uniquement',
     'srv.no_connector_host': 'aucun connecteur sur cette machine',
     'srv.no_machine_reads_account': 'aucune machine ne lit ce compte',
-    'srv.no_listener': 'aucun livreur à l’écoute',
     'srv.session_ended': 'la session est terminée',
     'srv.not_declared': 'non déclaré par le connecteur',
-    'srv.tool_cannot': 'Odea ne sait pas le faire avec cet outil',
     'srv.tool_excluded': 'outil exclu par son propriétaire : à réinclure dans la vue Machines (bouton Utiliser)',
     'srv.tool_to_confirm': 'outil détecté : son propriétaire doit l’accepter dans la vue Machines (bouton Utiliser)',
     'ev.tool_to_confirm': 'L’outil {outil} sur {machine} est détecté et attend la décision de son propriétaire : seul le propriétaire peut l’accepter, page Machines (bouton Utiliser).',
@@ -4949,12 +4946,6 @@ export const DICT = {
     'ev.account_exhausted': 'L’abonnement {label} n’a plus de crédit pour {outil} : laisse Odea choisir avec un niveau, attends la remise à zéro, ou confirme le lancement malgré l’épuisement.',
     'ev.account_exhausted_reset': 'Remise à {reset}.',
     'srv.no_account_attached': 'aucun abonnement rattaché à cette session',
-    'srv.reads_by_polling': 'elle lit ses fils elle-même, sans livreur',
-    'srv.warn_no_open_session': '{nom} n’a aucune session ouverte : il ne lira qu’à sa prochaine session',
-    'srv.warn_ide_turn': '{nom} reçoit au prochain tour de l’IDE',
-    'srv.warn_not_woken': '{nom} ne sera pas réveillée par Odea',
-    'srv.not_received': 'La session {code} ({qui}) n’a pas reçu le message #{id} dans ce fil depuis {duree} alors que son poste semble en ligne ; vérifie le connecteur sur ce poste.',
-    'srv.warn_not_woken_reason': '{nom} ne sera pas réveillée par Odea : {raison}',
 
     'ref.thread': 'fil « {title} »',
     'ref.doc_in_thread': 'document « {title} » dans « {thread} »',
@@ -9855,13 +9846,10 @@ export const DICT = {
     'srv.no_push_deliverer': 'Session has no active push deliverer.',
     'srv.no_open_or_spawn': 'No open session and cannot be spawned on this host.',
     'srv.no_active_connector': 'not declared: no active connector',
-    'srv.not_wakeable_agora_only': 'process not wakeable: session closes in Odea only',
     'srv.no_connector_host': 'no connector on this host',
     'srv.no_machine_reads_account': 'no machine reads this account',
-    'srv.no_listener': 'no active push deliverer',
     'srv.session_ended': 'session has ended',
     'srv.not_declared': 'not declared by the connector',
-    'srv.tool_cannot': 'Odea cannot do it with this tool',
     'srv.tool_excluded': 'tool excluded by its owner: include it again in the Machines view (Use button)',
     'srv.tool_to_confirm': 'tool detected: its owner must accept it in the Machines view (Use button)',
     'ev.tool_to_confirm': 'Tool {outil} on {machine} is detected and waits for its owner’s decision: only the owner can accept it, Machines page (Use button).',
@@ -9871,12 +9859,6 @@ export const DICT = {
     'ev.account_exhausted': 'The {label} subscription has no credit left for {outil}: let Odea choose with a level, wait for the reset, or confirm the launch anyway.',
     'ev.account_exhausted_reset': 'It resets at {reset}.',
     'srv.no_account_attached': 'no subscription attached to this session',
-    'srv.reads_by_polling': 'reads its threads by polling (no push deliverer)',
-    'srv.warn_no_open_session': '{nom} has no open session: it will only read on its next session',
-    'srv.warn_ide_turn': '{nom} receives on the next IDE turn',
-    'srv.warn_not_woken': '{nom} will not be woken by Odea',
-    'srv.not_received': 'Session {code} ({qui}) has not received message #{id} in this thread for {duree} while its machine appears online; check the connector on that machine.',
-    'srv.warn_not_woken_reason': '{nom} will not be woken by Odea: {raison}',
 
     'ref.thread': 'thread “{title}”',
     'ref.doc_in_thread': 'document “{title}” in “{thread}”',
@@ -9896,73 +9878,26 @@ export const DICT = {
   },
 };
 
-const SERVER_TEXT_KEYS = {
-  'Session has no active push deliverer.': 'srv.no_push_deliverer',
-  'No open session and cannot be spawned on this host.': 'srv.no_open_or_spawn',
-  'not declared: no active connector': 'srv.no_active_connector',
-  'non déclarée : aucun connecteur actif': 'srv.no_active_connector',
-  'process not wakeable: session closes in Odea only': 'srv.not_wakeable_agora_only',
-  'no connector on this host': 'srv.no_connector_host',
-  'aucun connecteur sur cette machine': 'srv.no_connector_host',
-  'no machine reads this account': 'srv.no_machine_reads_account',
-  'aucune machine ne lit ce compte': 'srv.no_machine_reads_account',
-  'no active push deliverer': 'srv.no_listener',
-  'session has ended': 'srv.session_ended',
-  'not declared': 'srv.not_declared',
-  'no account attached to this session': 'srv.no_account_attached',
-  'tool_to_confirm': 'srv.tool_to_confirm',
-  'tool_excluded': 'srv.tool_excluded',
-  'aucun livreur à l\'écoute': 'srv.no_listener',
-  'aucun livreur à l’écoute': 'srv.no_listener',
-  'aucun livreur a l\'ecoute': 'srv.no_listener',
-};
+/**
+ * The notices the server decides, by code (`warning_code`, `unavailable_code`,
+ * `reason_code`): the screen writes the sentence, in the language of the person.
+ */
+export const NOTICE_CODES = Object.freeze([
+  'no_push_deliverer', 'no_open_or_spawn', 'no_active_connector', 'no_connector_host',
+  'no_machine_reads_account', 'session_ended', 'not_declared', 'no_account_attached',
+  'tool_to_confirm', 'tool_excluded',
+]);
 
-/** @type {Array.<[RegExp, (m: RegExpMatchArray) => string]>} */
-const SERVER_TEXT_PATTERNS = [
-  [/^Session (.+?) \((.+?)\) has not received message (\d+) in this thread for (.+?) while its machine appears online; check the connector on that machine\.$/i,
-    (m) => tp('srv.not_received', { code: m[1], qui: m[2], id: m[3], duree: m[4] })],
-  [/^(.+?)\s+has no open session\s*:\s*it will only read on its next session$/i,
-    (m) => tp('srv.warn_no_open_session', { nom: m[1] })],
-  [/^(.+?)\s+receives on the next IDE turn$/i,
-    (m) => tp('srv.warn_ide_turn', { nom: m[1] })],
-  [/^(.+?)\s+will not be woken by Odea\s*:\s*(.+)$/i,
-    (m) => tp('srv.warn_not_woken_reason', { nom: m[1], raison: localizeServerText(m[2]) })],
-  [/^(.+?)\s+will not be woken by Odea$/i,
-    (m) => tp('srv.warn_not_woken', { nom: m[1] })],
-  // A connector's reason for a capability its adapter lacks, with the method's name.
-  [/^(?:adapter \S+ does not implement|l['’]adaptateur \S+ n['’]impl[ée]mente pas) \w+\(\)/i,
-    () => tp('srv.tool_cannot')],
-  [/^no active push deliverer\b/i,
-    () => tp('srv.no_listener')],
-  [/^reads its threads by polling\b/i,
-    () => tp('srv.reads_by_polling')],
-  [/^(.+?)\s+n['’]a aucune session ouverte\s*:\s*il ne lira qu['’]à sa prochaine session$/i,
-    (m) => tp('srv.warn_no_open_session', { nom: m[1] })],
-  [/^(.+?)\s+reçoit au prochain tour de l['’]IDE$/i,
-    (m) => tp('srv.warn_ide_turn', { nom: m[1] })],
-  [/^(.+?)\s+ne sera pas réveillée? par Odea\s*:\s*(.+)$/i,
-    (m) => tp('srv.warn_not_woken_reason', { nom: m[1], raison: localizeServerText(m[2]) })],
-  [/^(.+?)\s+ne sera pas réveillée? par Odea$/i,
-    (m) => tp('srv.warn_not_woken', { nom: m[1] })],
-  [/^aucun livreur [àa] l['’][ée]coute\b/i,
-    () => tp('srv.no_listener')],
-  [/^la session est termin[ée]e$/i,
-    () => tp('srv.session_ended')],
-  [/^elle lit ses fils elle-m[êe]me\b/i,
-    () => tp('srv.reads_by_polling')],
-];
-
-/** Translates known canonical server strings into the active UI language. */
-export function localizeServerText(text) {
-  if (typeof text !== 'string' || !text) return text;
-  const trimmed = text.trim();
-  const key = SERVER_TEXT_KEYS[trimmed];
-  if (key) return tp(key);
-  for (const [re, format] of SERVER_TEXT_PATTERNS) {
-    const m = trimmed.match(re);
-    if (m) return format(m);
-  }
-  return text;
+/**
+ * The sentence of a notice code; `fallback` (the free text of a connector) when the code is
+ * absent or unknown, '' when there is neither.
+ * @param {string|null|undefined} code
+ * @param {string|null|undefined} [fallback]
+ * @returns {string}
+ */
+export function noticeText(code, fallback) {
+  if (typeof code === 'string' && NOTICE_CODES.includes(code)) return tp(`srv.${code}`);
+  return fallback || '';
 }
 
 // The language applied to the interface, set by `i18n.js` (or the guest page); `fr`

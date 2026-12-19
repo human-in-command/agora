@@ -290,6 +290,7 @@ export interface CapabilityDeclaration {
   kind?: string | null;
   state?: string | null;
   reason?: string | null;
+  reason_code?: string | null;
 }
 
 /** One repository of a machine host (/api/v3/machines): approval state and location. */

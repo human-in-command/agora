@@ -15,7 +15,7 @@ import { forAgents, forPicker, forTargets, forValue, lengthWarning, loadPresets,
 import { messageLimitErrorText, messageTooLong } from './message-length-pure.js';
 import { ptPost } from './for-you.js';
 import { t as tr } from './i18n.js';
-import { localizeServerText, tp } from './i18n-pure.js';
+import { noticeText, tp } from './i18n-pure.js';
 import { authorName, messageEl, msgsById, renderMermaid } from './messages.js';
 import { presetsPanel } from './presets-ui.js';
 import { excerpt, passageOf, QUOTABLE_SELECTOR, quickReplyState, resolveReplyTarget,
@@ -195,8 +195,8 @@ export function compose(t, { getTrackingThread, goAtBottom }) {
   const updateWarning = () => {
     const v = forWhom.sel.value;
     const lines = activeTargets()
-      .filter((p) => p.warning && (!v || forValue(p) === v))
-      .map((p) => h('div', { text: `⚠ ${localizeServerText(p.warning)}` }));
+      .filter((p) => p.warning_code && (!v || forValue(p) === v))
+      .map((p) => h('div', { text: `⚠ ${noticeText(p.warning_code)}` }));
     clear(warningBox).append(...lines);
   };
   forWhom.sel.addEventListener('change', updateWarning);

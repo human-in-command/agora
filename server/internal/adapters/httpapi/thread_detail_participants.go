@@ -36,7 +36,7 @@ type detailSessionFields struct {
 	model, effort  *string
 	level          any
 	requestedLevel *string
-	warning        *string
+	warningCode    *string
 	state          any
 	answer         *sessionAnswerView
 	activity       any
@@ -163,7 +163,7 @@ func (b *detailParticipantsBuilder) participant(p domain.ThreadParticipant) (thr
 		SessionID:      p.SessionID,
 		SessionRole:    sess.role,
 		State:          sess.state,
-		Warning:        sess.warning,
+		WarningCode:    sess.warningCode,
 	}
 	if isForeign {
 		resp.Machine, resp.Repo = nil, nil
@@ -224,7 +224,7 @@ func (b *detailParticipantsBuilder) maskForeign(resp *threadDetailParticipantRes
 	resp.Model = nil
 	resp.Effort = nil
 	resp.Level = nil
-	resp.Warning = nil
+	resp.WarningCode = nil
 	resp.Name = ident.publicNameForForeign()
 	if resp.AddedBy != nil {
 		if cIdent, ok := b.agentsMap[b.th.CreatedBy]; ok && isForeignOwner(b.actor.UserID, cIdent.OwnerUserID) && !isHumanAgentType(cIdent.AgentType) {
@@ -277,7 +277,7 @@ func (b *detailParticipantsBuilder) sessionFields(p domain.ThreadParticipant, id
 	if !ok {
 		summary := parseSessionCapabilitiesSummary(nil, false)
 		f.capabilities = &summary
-		f.warning = ptrOf(noPushDelivererWarning)
+		f.warningCode = ptrOf(string(domain.NoticeNoPushDeliverer))
 		return f
 	}
 	f.code = nullableStrPtr(si.code)
@@ -335,13 +335,10 @@ func (b *detailParticipantsBuilder) sessionFields(p domain.ThreadParticipant, id
 		f.capabilities = &summary
 	}
 	if si.endedAt == nil && !hasDeliverer {
-		f.warning = ptrOf(noPushDelivererWarning)
+		f.warningCode = ptrOf(string(domain.NoticeNoPushDeliverer))
 	}
 	return f
 }
-
-// noPushDelivererWarning is what a live session with no push deliverer shows.
-const noPushDelivererWarning = "Session has no active push deliverer."
 
 // addHumanPresence gives the human participants their presence and the time of
 // their last message in the thread.

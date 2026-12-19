@@ -875,8 +875,8 @@ export interface CandidateAgentItem {
   ref: string;
   repo: string;
   session_id: number | null;
-  unavailable: string | null;
-  warning: string | null;
+  unavailable_code: string | null;
+  warning_code: string | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.candidateSessionItem */
@@ -895,7 +895,7 @@ export interface CandidateSessionItem {
   session_code: string;
   session_id: number;
   session_role: string | null;
-  warning: string | null;
+  warning_code: string | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.candidatesResponse */
@@ -910,6 +910,7 @@ export interface CapabilityEntryJSON {
   state: string;
   kind: string;
   reason: Untyped;
+  reason_code: string | null;
   level: string;
   via?: string;
   reliability?: string;
@@ -5542,7 +5543,7 @@ export interface ThreadDetailParticipantResponse {
   takeover_of: string | null;
   tool_account_id?: number;
   user_id?: number;
-  warning: string | null;
+  warning_code: string | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.threadDetailResponse */
@@ -6433,7 +6434,7 @@ export interface UiOverviewSession {
   level: string | null;
   requested_level: string | null;
   in_turn: boolean | null;
-  warning: string | null;
+  warning_code: string | null;
   agent_handle: string;
   agent_name: string;
   owner_display_name: string;

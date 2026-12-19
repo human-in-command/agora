@@ -2091,7 +2091,7 @@ POST /api/v3/threads $.participants[].ref: field missing from spec
 POST /api/v3/threads $.participants[].repo: field missing from code
 POST /api/v3/threads $.participants[].session_ended_at: field missing from code
 POST /api/v3/threads $.participants[].takeover_of: field missing from code
-POST /api/v3/threads $.participants[].warning: field missing from code
+POST /api/v3/threads $.participants[].warning_code: field missing from code
 POST /api/v3/threads $.participants[]: spec lists no required keys, the code requires some
 POST /api/v3/threads $.pending_invitations: field missing from code
 POST /api/v3/threads $.reminders: field missing from code
@@ -2360,7 +2360,7 @@ POST /api/v3/threads/{thread_id}/close $.participants[].ref: field missing from 
 POST /api/v3/threads/{thread_id}/close $.participants[].repo: field missing from code
 POST /api/v3/threads/{thread_id}/close $.participants[].session_ended_at: field missing from code
 POST /api/v3/threads/{thread_id}/close $.participants[].takeover_of: field missing from code
-POST /api/v3/threads/{thread_id}/close $.participants[].warning: field missing from code
+POST /api/v3/threads/{thread_id}/close $.participants[].warning_code: field missing from code
 POST /api/v3/threads/{thread_id}/close $.participants[]: spec lists no required keys, the code requires some
 POST /api/v3/threads/{thread_id}/close $.pending_invitations: field missing from code
 POST /api/v3/threads/{thread_id}/close $.reminders: field missing from code
@@ -3426,7 +3426,7 @@ POST /api/v3/threads/{thread_id}/reopen $.participants[].ref: field missing from
 POST /api/v3/threads/{thread_id}/reopen $.participants[].repo: field missing from code
 POST /api/v3/threads/{thread_id}/reopen $.participants[].session_ended_at: field missing from code
 POST /api/v3/threads/{thread_id}/reopen $.participants[].takeover_of: field missing from code
-POST /api/v3/threads/{thread_id}/reopen $.participants[].warning: field missing from code
+POST /api/v3/threads/{thread_id}/reopen $.participants[].warning_code: field missing from code
 POST /api/v3/threads/{thread_id}/reopen $.participants[]: spec lists no required keys, the code requires some
 POST /api/v3/threads/{thread_id}/reopen $.pending_invitations: field missing from code
 POST /api/v3/threads/{thread_id}/reopen $.reminders: field missing from code
@@ -3802,7 +3802,7 @@ POST /api/v3/ui/threads $.participants[].ref: field missing from spec
 POST /api/v3/ui/threads $.participants[].repo: field missing from code
 POST /api/v3/ui/threads $.participants[].session_ended_at: field missing from code
 POST /api/v3/ui/threads $.participants[].takeover_of: field missing from code
-POST /api/v3/ui/threads $.participants[].warning: field missing from code
+POST /api/v3/ui/threads $.participants[].warning_code: field missing from code
 POST /api/v3/ui/threads $.participants[]: spec lists no required keys, the code requires some
 POST /api/v3/ui/threads $.pending_invitations: field missing from code
 POST /api/v3/ui/threads $.reminders: field missing from code
