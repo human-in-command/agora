@@ -142,6 +142,7 @@ const CASES = [
   ['question withdrawn lone nor', [ev('request_withdrawn', { qui: 'emma@agora' })]],
   ['question group', [{ id: 1, kind: 'request', content: 'Q?\nmore', request: {} }, ev('request_withdrawn', { qui: 'emma@agora', raison: 'oops' })]],
   ['question group announcement', [{ id: 1, kind: 'request', summary: 'S', request: { announcement: true } }, ev('request_withdrawn', { qui: 'emma@agora' })]],
+  ['kind named like an object member', [ev('constructor', {})]],
   ['not system', [{ id: 1, kind: 'message', content: 'hi' }]],
 ];
 
@@ -291,6 +292,7 @@ const EXPECTED = {
   {"name":"question withdrawn lone nor","single":{"famille":"question","ton":null,"qui":null,"texte":"Question retirée par Emma","demande":null,"titre":null},"merged":[{"famille":"question","ton":null,"qui":null,"texte":"Question retirée par Emma","demande":null,"titre":null}]},
   {"name":"question group","merged":[null,{"famille":"question","ton":null,"qui":null,"texte":"Question retirée par Emma — oops","demande":null,"titre":null}]},
   {"name":"question group announcement","merged":[null,{"famille":"question","ton":null,"qui":null,"texte":"Question retirée par Emma","demande":null,"titre":null}]},
+  {"name":"kind named like an object member","single":{"famille":"neutre","ton":null,"qui":null,"texte":"server text"},"merged":[{"famille":"neutre","ton":null,"qui":null,"texte":"server text"}]},
   {"name":"not system","single":null,"merged":[null]},
 ],
   en: [
@@ -438,6 +440,7 @@ const EXPECTED = {
   {"name":"question withdrawn lone nor","single":{"famille":"question","ton":null,"qui":null,"texte":"Question withdrawn by Emma","demande":null,"titre":null},"merged":[{"famille":"question","ton":null,"qui":null,"texte":"Question withdrawn by Emma","demande":null,"titre":null}]},
   {"name":"question group","merged":[null,{"famille":"question","ton":null,"qui":null,"texte":"Question withdrawn by Emma — oops","demande":null,"titre":null}]},
   {"name":"question group announcement","merged":[null,{"famille":"question","ton":null,"qui":null,"texte":"Question withdrawn by Emma","demande":null,"titre":null}]},
+  {"name":"kind named like an object member","single":{"famille":"neutre","ton":null,"qui":null,"texte":"server text"},"merged":[{"famille":"neutre","ton":null,"qui":null,"texte":"server text"}]},
   {"name":"not system","single":null,"merged":[null]},
 ],
 };

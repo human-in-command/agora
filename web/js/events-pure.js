@@ -27,8 +27,8 @@
  *   values of the withdrawal in `qui` and `raison`; the separate pill no longer exists when
  *   the card is there). A failure (`lancement_echec`, `fin_echec`) stays a line of its own.
  *
- * Pure logic (neither DOM nor network; imports only the translation, `tp` and `tn` of
- * i18n-pure.js). The renderer of each kind lives with its family: events-lifecycle-pure.js,
+ * Pure logic (neither DOM nor network; imports only `*-pure.js` modules: the translation, the
+ * spawn-refusal and handoff helpers, and the four events-*-pure.js below). The renderer of each kind lives with its family: events-lifecycle-pure.js,
  * events-documents-pure.js, events-notices-pure.js; the shared helpers in events-shared-pure.js.
  * unit tests in tests/front/evenements-645.test.mjs.
  */
@@ -163,7 +163,7 @@ function groupRendering(members) {
     if (scheduled) return scheduled;
   }
   // -- kinds alone
-  const renderer = KIND_RENDERERS[first.event];
+  const renderer = Object.hasOwn(KIND_RENDERERS, first.event) ? KIND_RENDERERS[first.event] : null;
   const rendered = renderer ? renderer(d, first) : null;
   if (rendered) return rendered;
   // An unknown kind, or an older line without an event: the server's text, as is (neutral
