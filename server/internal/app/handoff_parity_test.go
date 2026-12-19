@@ -735,7 +735,7 @@ func TestHandoffLevelEffortAndStatedFallbackPostgres(t *testing.T) {
 						t.Fatalf("unexpected fallback %+v", f)
 					}
 				} else if f == nil || f.Requested != "expert" || f.Obtained != tc.wantObtained ||
-					!strings.Contains(f.Reason, "no model of this level on this machine") {
+					!strings.Contains(f.Reason, "claude-opus-5-5-high (not offered on this machine)") {
 					t.Fatalf("fallback = %+v", f)
 				}
 			}
