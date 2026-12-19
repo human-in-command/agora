@@ -1,13 +1,48 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"agora/server/internal/domain"
 	"agora/shared/apiv3"
+	"github.com/jackc/pgx/v5"
 )
+
+// decodeDeckFeedbackRequest reads the feedback body: the action ("send" or
+// "validate", their French spellings accepted) and the remark the round starts at.
+func decodeDeckFeedbackRequest(w http.ResponseWriter, r *http.Request) (string, *int64, error) {
+	var body struct {
+		Action           string `json:"action"`
+		SinceRemarkID    *int64 `json:"since_remark_id"`
+		LegacySinceRemID *int64 `json:"depuis_remarque_id"`
+	}
+	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+		return "", nil, err
+	}
+	action := strings.ToLower(strings.TrimSpace(body.Action))
+	switch action {
+	case "send", "envoyer":
+		action = "send"
+	case "validate", "valider":
+		action = "validate"
+	default:
+		return "", nil, domain.InvalidInput(
+			apiv3.CodeInvalidField,
+			"Invalid feedback action.",
+			"Use \"send\" or \"validate\".",
+			apiv3.FieldProblem{Name: "action", Problem: "must be 'send' or 'validate'"},
+		)
+	}
+	sinceRemID := body.SinceRemarkID
+	if sinceRemID == nil {
+		sinceRemID = body.LegacySinceRemID
+	}
+	return action, sinceRemID, nil
+}
 
 func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
@@ -29,33 +64,10 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	var body struct {
-		Action           string `json:"action"`
-		SinceRemarkID    *int64 `json:"since_remark_id"`
-		LegacySinceRemID *int64 `json:"depuis_remarque_id"`
-	}
-	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
+	action, sinceRemID, err := decodeDeckFeedbackRequest(w, r)
+	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
-	}
-	action := strings.ToLower(strings.TrimSpace(body.Action))
-	switch action {
-	case "send", "envoyer":
-		action = "send"
-	case "validate", "valider":
-		action = "validate"
-	default:
-		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(
-			apiv3.CodeInvalidField,
-			"Invalid feedback action.",
-			"Use \"send\" or \"validate\".",
-			apiv3.FieldProblem{Name: "action", Problem: "must be 'send' or 'validate'"},
-		))
-		return
-	}
-	sinceRemID := body.SinceRemarkID
-	if sinceRemID == nil {
-		sinceRemID = body.LegacySinceRemID
 	}
 
 	th, err := rt.loadThreadForDeckAction(r.Context(), actor, threadID, true)
@@ -106,53 +118,11 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 
 	var msgIDPtr *int64
 	if action == "send" {
-		shortSummary, detail := buildFeedbackSummaries(deck, deck.Blocks, myRemarks)
-		eventData := map[string]any{
-			"par":      "humain",
-			"qui":      whoName,
-			"titre":    deck.Title,
-			"document": deckID,
-			"fil":      threadID,
-			"travail":  true,
-			"retours":  true,
-			// the round the feedback closes: the round history dates it there (#136)
-			"round": max(deck.Round, 1),
-		}
-		if shortSummary != "" {
-			eventData["resume"] = shortSummary
-		}
-		if detail != "" {
-			eventData["detail"] = detail
-		}
-		head := fmt.Sprintf("%s sent feedback on %q", whoName, deck.Title)
-		if shortSummary != "" {
-			head += fmt.Sprintf(" (%s)", shortSummary)
-		}
-		head += fmt.Sprintf(" — odea deck read %d %d", threadID, deckID)
-		content := head
-		if detail != "" {
-			content = head + "\n" + detail
-		}
-		// Sending feedback keeps the deck open for the human: the agent revises it in a
-		// new round, which shows in place; only "I'm done" files it (#123).
-		if err := rt.upsertDeckReadSeen(r.Context(), tx, actor.UserID, deck.ID, now); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck read on send: %w", err))
-			return
-		}
-		if deck.IsOrigin && effectiveMode != domain.DeckAccessModeRead {
-			if _, err := tx.Exec(r.Context(), `
-				UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2 AND thread_id = $3
-			`, now, deck.ID, threadID); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("mark deck reviewed on send: %w", err))
-				return
-			}
-		}
-		mid, err := rt.insertDeckSystemMessage(r.Context(), tx, th, humanAgentID, content, eventData, now)
+		msgIDPtr, err = rt.sendDeckFeedbackInTx(r.Context(), tx, actor, th, threadID, deck, humanAgentID, whoName, myRemarks, effectiveMode, now)
 		if err != nil {
 			WriteError(w, r, rt.deps.Logger, err)
 			return
 		}
-		msgIDPtr = &mid
 	} else {
 		// Validate & file: keep open human remarks unresolved so the author sees them,
 		// emit the feedback summary when remarks exist (read and decide), and file the deck.
@@ -174,25 +144,101 @@ func (rt *Router) handleUIDeckFeedback(w http.ResponseWriter, r *http.Request) {
 	if msgIDPtr != nil {
 		rt.publishThreadMessageWakeup(r.Context(), threadID, *msgIDPtr, domain.MessageKindSystem)
 	}
-	// Targeted breadcrumbs for deck review validate/send.
-	woken := []string{}
-	if rt.deps.Content != nil {
-		if action == "validate" {
-			if names, werr := rt.deps.Content.WarnDeckEnd(r.Context(), actor, threadID, deckID); werr == nil {
-				woken = append(woken, names...)
-			}
-		} else if msgIDPtr == nil {
-			if names, werr := rt.deps.Content.WarnDeckFeedback(r.Context(), actor, threadID, deckID, false); werr == nil {
-				woken = append(woken, names...)
-			}
-		} else if !deck.IsOrigin {
-			if names, werr := rt.deps.Content.WarnDeckFeedback(r.Context(), actor, threadID, deckID, true); werr == nil {
-				woken = append(woken, names...)
-			}
-		}
-	}
+	woken := rt.warnDeckFeedbackReaders(r.Context(), actor, threadID, deck, action, msgIDPtr != nil)
 	rt.wakeHibernatedThread(r.Context(), threadID)
 	WriteJSON(w, http.StatusOK, deckFeedbackActionToJSON(action, deckID, threadID, msgIDPtr, comment, woken))
+}
+
+// buildDeckFeedbackMessage builds the thread system message of a human sending
+// feedback on a deck, with the event data that carries its summary.
+func buildDeckFeedbackMessage(threadID int64, deck domain.Deck, whoName string, remarks []domain.BlockRemark) (string, map[string]any) {
+	shortSummary, detail := buildFeedbackSummaries(deck, deck.Blocks, remarks)
+	eventData := map[string]any{
+		"par":      "humain",
+		"qui":      whoName,
+		"titre":    deck.Title,
+		"document": deck.ID,
+		"fil":      threadID,
+		"travail":  true,
+		"retours":  true,
+		// the round the feedback closes: the round history dates it there (#136)
+		"round": max(deck.Round, 1),
+	}
+	if shortSummary != "" {
+		eventData["resume"] = shortSummary
+	}
+	if detail != "" {
+		eventData["detail"] = detail
+	}
+	head := fmt.Sprintf("%s sent feedback on %q", whoName, deck.Title)
+	if shortSummary != "" {
+		head += fmt.Sprintf(" (%s)", shortSummary)
+	}
+	head += fmt.Sprintf(" — odea deck read %d %d", threadID, deck.ID)
+	content := head
+	if detail != "" {
+		content = head + "\n" + detail
+	}
+	return content, eventData
+}
+
+// sendDeckFeedbackInTx records a feedback send: the deck stays open in the
+// human's view, the origin deck is marked reviewed, and the summary is posted in
+// the thread. It returns the posted message.
+func (rt *Router) sendDeckFeedbackInTx(
+	ctx context.Context,
+	tx pgx.Tx,
+	actor domain.Actor,
+	th domain.ThreadSummary,
+	threadID int64,
+	deck domain.Deck,
+	humanAgentID int64,
+	whoName string,
+	remarks []domain.BlockRemark,
+	effectiveMode string,
+	now time.Time,
+) (*int64, error) {
+	content, eventData := buildDeckFeedbackMessage(threadID, deck, whoName, remarks)
+	// Sending feedback keeps the deck open for the human: the agent revises it in a
+	// new round, which shows in place; only "I'm done" files it (#123).
+	if err := rt.upsertDeckReadSeen(ctx, tx, actor.UserID, deck.ID, now); err != nil {
+		return nil, fmt.Errorf("mark deck read on send: %w", err)
+	}
+	if deck.IsOrigin && effectiveMode != domain.DeckAccessModeRead {
+		if _, err := tx.Exec(ctx, `
+			UPDATE decks SET state = 'reviewed', reviewed_at = $1 WHERE id = $2 AND thread_id = $3
+		`, now, deck.ID, threadID); err != nil {
+			return nil, fmt.Errorf("mark deck reviewed on send: %w", err)
+		}
+	}
+	mid, err := rt.insertDeckSystemMessage(ctx, tx, th, humanAgentID, content, eventData, now)
+	if err != nil {
+		return nil, err
+	}
+	return &mid, nil
+}
+
+// warnDeckFeedbackReaders leaves the targeted breadcrumbs of a deck review
+// validate or send, and returns who they woke.
+func (rt *Router) warnDeckFeedbackReaders(ctx context.Context, actor domain.Actor, threadID int64, deck domain.Deck, action string, posted bool) []string {
+	woken := []string{}
+	if rt.deps.Content == nil {
+		return woken
+	}
+	if action == "validate" {
+		if names, err := rt.deps.Content.WarnDeckEnd(ctx, actor, threadID, deck.ID); err == nil {
+			woken = append(woken, names...)
+		}
+	} else if !posted {
+		if names, err := rt.deps.Content.WarnDeckFeedback(ctx, actor, threadID, deck.ID, false); err == nil {
+			woken = append(woken, names...)
+		}
+	} else if !deck.IsOrigin {
+		if names, err := rt.deps.Content.WarnDeckFeedback(ctx, actor, threadID, deck.ID, true); err == nil {
+			woken = append(woken, names...)
+		}
+	}
+	return woken
 }
 
 // deckFeedbackActionResponse is the answer of a feedback send or validate. Fields
