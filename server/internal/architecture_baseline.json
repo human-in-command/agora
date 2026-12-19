@@ -509,7 +509,6 @@
     "connector/internal/tools/zcode/sentinel.go": 612,
     "server/cmd/odea-loadtest/main.go": 737,
     "server/cmd/odea-migrate/migrator.go": 800,
-    "server/cmd/odea-migrate/schema.go": 1753,
     "server/cmd/odea-server/main.go": 657,
     "server/internal/adapters/httpapi/handlers_ui.go": 729
   },
