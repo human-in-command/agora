@@ -1,6 +1,7 @@
 // Contract tests for rich attachment reader detection/rendering and block version payloads.
 // Runs with Node's built-in test runner without DOM or network.
 
+import { deckScreenSource } from './decks-screen-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const staticDir = new URL('../../web/js/', import.meta.url);
 const readersPure = await import(fileURLToPath(new URL('readers-pure.js', staticDir)));
 const readersSrc = fs.readFileSync(new URL('readers.js', staticDir), 'utf8');
-const decksScreenSrc = fs.readFileSync(new URL('decks-screen.js', staticDir), 'utf8');
+const decksScreenSrc = deckScreenSource()   // the screen and the factories cut out of it;
 const decksMarginSrc = fs.readFileSync(new URL('decks-margin.js', staticDir), 'utf8');
 
 test('detectAttachmentReader accepts canonical v3 name/size fields across all rich formats', () => {

@@ -12,6 +12,7 @@ export const DECK_SCREEN_MODULES = [
   'decks-screen-read.js',
   'decks-screen-review.js',
   'decks-screen-actions.js',
+  'decks-screen-card-head.js',
   'decks-screen-block-modal.js',
   'decks-screen-page.js',
   'decks-screen-left.js',
