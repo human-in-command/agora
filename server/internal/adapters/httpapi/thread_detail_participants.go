@@ -31,7 +31,7 @@ type detailParticipantsBuilder struct {
 type detailSessionFields struct {
 	code, role     *string
 	endedAt        *string
-	capabilities   any
+	capabilities   *sessionCapabilitiesSummaryJSON
 	metrics        sessionMetricsView
 	model, effort  *string
 	level          any
@@ -275,7 +275,8 @@ func (b *detailParticipantsBuilder) sessionFields(p domain.ThreadParticipant, id
 	}
 	si, ok := b.sessMap[*p.SessionID]
 	if !ok {
-		f.capabilities = parseSessionCapabilitiesSummary(nil, false)
+		summary := parseSessionCapabilitiesSummary(nil, false)
+		f.capabilities = &summary
 		f.warning = ptrOf(noPushDelivererWarning)
 		return f
 	}
@@ -328,9 +329,10 @@ func (b *detailParticipantsBuilder) sessionFields(p domain.ThreadParticipant, id
 		for _, k := range defaultSessionCapabilityKeys {
 			noMap[k] = "session has ended"
 		}
-		f.capabilities = map[string]any{"yes": []string{}, "no": noMap}
+		f.capabilities = &sessionCapabilitiesSummaryJSON{No: noMap, Yes: []string{}}
 	} else {
-		f.capabilities = parseSessionCapabilitiesSummary(si.caps, hasDeliverer)
+		summary := parseSessionCapabilitiesSummary(si.caps, hasDeliverer)
+		f.capabilities = &summary
 	}
 	if si.endedAt == nil && !hasDeliverer {
 		f.warning = ptrOf(noPushDelivererWarning)

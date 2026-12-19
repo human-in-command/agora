@@ -67,11 +67,11 @@ func TestBuildSessionEffectiveCapabilitiesKinds(t *testing.T) {
 		"odea/host.fs.browse":            "unavailable",
 	}
 	for k, want := range wantKinds {
-		entry, ok := caps[k].(map[string]any)
+		entry, ok := caps[k]
 		if !ok {
 			t.Fatalf("capability %s missing from output", k)
 		}
-		if got, _ := entry["kind"].(string); got != want {
+		if got := entry.Kind; got != want {
 			t.Errorf("%s kind = %q, want %q (entry=%v)", k, got, want, entry)
 		}
 	}
@@ -85,7 +85,7 @@ func TestBuildSessionEffectiveCapabilitiesKinds(t *testing.T) {
 		AccountCaps: unmeasuredAcc,
 		HasAccount:  true,
 	})
-	if got := caps2["odea/account.quota.read"].(map[string]any)["kind"]; got != "unsupported" {
+	if got := caps2["odea/account.quota.read"].Kind; got != "unsupported" {
 		t.Errorf("unmeasured quota kind = %v, want unsupported", got)
 	}
 }
