@@ -179,6 +179,7 @@
     "../../web/js/repositories-governance.js",
     "../../web/js/repositories-shared.js",
     "../../web/js/repositories.js",
+    "../../web/js/screens.js",
     "../../web/js/secret.js",
     "../../web/js/session-actions-core.js",
     "../../web/js/session-actions-strips.js",
