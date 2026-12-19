@@ -1,4 +1,3 @@
-// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, reactions.js:
  * reacting to a message with an emoji. When hovering a message, a button in its header opens
@@ -25,11 +24,11 @@ function reactIcon() {
   const svg = document.createElementNS(NS_SVG, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  for (const [tag, attrs] of [
+  for (const [tag, attrs] of /** @type {Array<[string, Record<string, string>]>} */ ([
     ['circle', { cx: '11', cy: '12.5', r: '7.5' }],
     ['path', { d: 'M8.3 14.6c1.4 1.5 4 1.5 5.4 0' }],
     ['path', { d: 'M8.6 10.4h.01M13.4 10.4h.01', 'stroke-width': '2.4' }],
-    ['path', { d: 'M19.5 2.8v5M17 5.3h5' }]]) {
+    ['path', { d: 'M19.5 2.8v5M17 5.3h5' }]])) {
     const el = document.createElementNS(NS_SVG, tag);
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
     svg.appendChild(el);
@@ -146,6 +145,7 @@ export function closePalette() {
 /**
  * Full emoji panel by categories with quick search, reused in the message reaction palette
  * AND in the `😊` button of the chat composer (`composer.js`).
+ * @param {{ surChoix?: (emoji: string, label: string) => void, dejaPoses?: string[] }} [opts]
  */
 export function emojisPickerEl({ surChoix: onChoice, dejaPoses: alreadySet = [] } = {}) {
   const setSet = new Set(alreadySet);
@@ -386,7 +386,8 @@ export function longPress(el, m, text) {
 }
 
 document.addEventListener('click', (ev) => {
-  if (open && !(ev.target.closest && ev.target.closest('.rx-palette'))) closePalette();
+  const target = /** @type {Element} */ (ev.target);
+  if (open && !(target.closest && target.closest('.rx-palette'))) closePalette();
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape' || !open) return;

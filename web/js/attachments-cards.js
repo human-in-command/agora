@@ -1,4 +1,3 @@
-// typecheck-ceiling: 3
 /*
  * Odea v2 — the user's interface, attachments-cards.js:
  * preview cards for PDF, ZIP archives, video, audio, text and generic file attachments
@@ -187,6 +186,9 @@ function textCard(tid, p, { num, legende: caption }) {
  * without a preview (older server, "unavailable", Office), in its place. `num`: the block
  * number; `legende`: its own, in the card. A generic file has its card right away, without a
  * preview requested.
+ * @param {number | string} tid
+ * @param {Record<string, any>} p
+ * @param {{ fiche?: (() => Node | null), num?: (number | string), legende?: string }} [opts]
  */
 export function fileCard(tid, p, { fiche: sheet, num, legende: caption } = {}) {
   void sheet;

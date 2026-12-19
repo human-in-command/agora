@@ -1,4 +1,3 @@
-// typecheck-ceiling: 10
 /*
  * Odea v2 — the user's interface, messages.js:
  * Orchestrator for message rendering, KaTeX and Mermaid lazy loaders (with CSP-safe
@@ -58,6 +57,12 @@ export function rememberMessagePageRefs(page) {
 
 // -- KaTeX lazy loader & CSP-safe formula renderer ----------------------------------------
 
+/**
+ * @typedef {{ renderToString: (src: string, opts?: Record<string, unknown>) => string }} KatexApi
+ * @typedef {{ initialize: (cfg: unknown) => void, render: (id: string, code: string) => Promise<{ svg: string }> }} MermaidApi
+ * @typedef {Window & { katex?: KatexApi, mermaid?: MermaidApi }} VendorWindow
+ */
+
 const KATEX_JS = '/static/vendor/katex/katex.min.js';
 const KATEX_CSS = '/static/vendor/katex/katex.min.css';
 let katexBundle = null;
@@ -77,7 +82,7 @@ function katexWhen() {
     const s = document.createElement('script');
     s.src = KATEX_JS;
     s.onload = () => {
-      const k = window.katex;
+      const k = /** @type {VendorWindow} */ (window).katex;
       if (k && typeof k.renderToString === 'function') { received(); return; }
       replay(new Error(tp('msg.err_katex_no_api')));
     };
@@ -123,7 +128,7 @@ async function passMaths() {
 }
 
 function mathEl(content, display) {
-  const k = window.katex;
+  const k = /** @type {VendorWindow} */ (window).katex;
   if (!k || typeof k.renderToString !== 'function') return null;
   const rendered = contentMath(content, display);
   return rendered && h(display ? 'div' : 'span',
@@ -131,7 +136,7 @@ function mathEl(content, display) {
 }
 
 function contentMath(content, display) {
-  const k = window.katex;
+  const k = /** @type {VendorWindow} */ (window).katex;
   let html;
   try {
     html = k.renderToString(content,
@@ -148,7 +153,7 @@ function contentMath(content, display) {
     n.removeAttribute('data-kstyle');
     for (const decl of decls.split(';')) {
       const i = decl.indexOf(':');
-      if (i > 0) n.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim());
+      if (i > 0) /** @type {HTMLElement} */ (n).style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim());
     }
   }
   return tpl.content;
@@ -176,7 +181,7 @@ function mermaidWhen() {
     const s = document.createElement('script');
     s.src = '/static/vendor/mermaid/mermaid.min.js';
     s.onload = () => {
-      const m = window.mermaid;
+      const m = /** @type {VendorWindow} */ (window).mermaid;
       if (m && typeof m.initialize === 'function' && typeof m.render === 'function') {
         try { m.initialize(configMermaid()); res(m); return; } catch (e) { replay(e); }
       }
@@ -219,11 +224,11 @@ function setGuardMermaid(id) {
   const appNative = Node.prototype.appendChild;
   const parseNative = DOMParser.prototype.parseFromString;
   Element.prototype.setAttribute = function (name, val) {
-    if (name === 'style') { this.style.cssText = val == null ? '' : String(val); return; }
+    if (name === 'style') { /** @type {HTMLElement} */ (this).style.cssText = val == null ? '' : String(val); return; }
     return nativeSet.call(this, name, val);
   };
   Element.prototype.setAttributeNS = function (ns, name, val) {
-    if (name === 'style') { this.style.cssText = val == null ? '' : String(val); return; }
+    if (name === 'style') { /** @type {HTMLElement} */ (this).style.cssText = val == null ? '' : String(val); return; }
     return nsSetNative.call(this, ns, name, val);
   };
   Node.prototype.insertBefore = function (n, ref) {
@@ -282,7 +287,7 @@ function mermaidSvgEl(svg, guardCss, renderedId, cssClass) {
     adoptSheetMermaid(style.textContent || '', renderedId, cssClass);
     style.remove();
   }
-  const root = tpl.content.firstElementChild;
+  const root = /** @type {SVGElement | null} */ (tpl.content.firstElementChild);
   if (!root || root.tagName.toLowerCase() !== 'svg') throw new Error(tp('msg.err_mermaid_unexpected'));
   root.classList.add(cssClass);
   root.removeAttribute('id');
@@ -294,7 +299,7 @@ function mermaidSvgEl(svg, guardCss, renderedId, cssClass) {
     n.removeAttribute('data-mstyle');
     for (const decl of decls.split(';')) {
       const i = decl.indexOf(':');
-      if (i > 0) n.style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim());
+      if (i > 0) /** @type {SVGElement | HTMLElement} */ (n).style.setProperty(decl.slice(0, i).trim(), decl.slice(i + 1).trim());
     }
   }
   return root;
@@ -334,7 +339,8 @@ async function passMermaid() {
       const pre = block.querySelector('pre');
       if (pre) pre.remove();
       for (const previousOne of block.querySelectorAll(':scope > svg')) {
-        if (previousOne.style.zoom) svg.style.zoom = previousOne.style.zoom;
+        const prevSvg = /** @type {SVGElement} */ (previousOne);
+        if (prevSvg.style.zoom) svg.style.zoom = prevSvg.style.zoom;
         previousOne.remove();
       }
       block.appendChild(svg);
