@@ -699,6 +699,38 @@ function longestJsFunction(src) {
       }
     }
   }
+
+  // Shorthand object/class methods: `foo(...) {`, `async foo(...) {`,
+  // `get foo() {`, `set foo(v) {`, `static foo(...) {`, `*foo(...) {`.
+  // In valid JS, `ident(...) {` can only be a control-flow statement, a
+  // `function` declaration (handled above), or a shorthand method definition.
+  const controlKeywords = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'function']);
+  const methodRe = /(?:^|[\n{;,])\s*(?:(?:static|async|get|set)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*\(/g;
+  while ((m = methodRe.exec(cleaned)) !== null) {
+    const name = m[1];
+    if (controlKeywords.has(name)) continue;
+    let depth = 1;
+    let j = m.index + m[0].length;
+    while (j < n && depth > 0) {
+      if (cleaned[j] === '(') depth += 1;
+      else if (cleaned[j] === ')') depth -= 1;
+      j += 1;
+    }
+    if (depth !== 0) continue;
+    while (j < n && /\s/.test(cleaned[j])) j += 1;
+    if (cleaned[j] === '{' && !seenOpen.has(j)) {
+      seenOpen.add(j);
+      const closeIdx = matchBrace(j);
+      if (closeIdx !== -1) {
+        const nameIdx = cleaned.indexOf(name, m.index);
+        const startLine = lineOf[nameIdx >= 0 ? nameIdx : m.index];
+        const span = lineOf[closeIdx] - startLine + 1;
+        if (span > best.lines) {
+          best = { name, startLine, lines: span };
+        }
+      }
+    }
+  }
   return best;
 }
 
@@ -766,8 +798,8 @@ const FRENCH_IDENTIFIER_WORDS = new Set([
   'accueil', 'actif', 'actifs', 'afficher', 'ajout', 'ajouter',
   'alerte', 'alertes', 'ancien', 'ancienne', 'annuler', 'apercu',
   'appel', 'appels', 'attente', 'aucun', 'aucune', 'auteur',
-  'autres', 'avant', 'avec', 'avis',
-  'barre', 'bascule', 'basculer', 'besoin', 'bienvenue', 'blocs',
+  'autres', 'avec',
+  'bascule', 'basculer', 'besoin', 'bienvenue', 'blocs',
   'boite', 'bordure', 'bouton', 'boutons', 'brouillon', 'brouillons',
   'cacher', 'cadre', 'calculer', 'carte', 'cartes', 'categorie',
   'champ', 'champs', 'charger', 'chargement', 'chemin', 'chemins',
@@ -780,7 +812,7 @@ const FRENCH_IDENTIFIER_WORDS = new Set([
   'delai', 'demande', 'demandes', 'demander', 'demarrage', 'demarrer',
   'depasse', 'deplacer', 'depot', 'depots', 'dernier', 'derniere',
   'destinataire', 'destinataires', 'deverrouiller', 'disponible', 'disponibles',
-  'donnee', 'donnees', 'dossier', 'dossiers', 'droit', 'droits', 'duree',
+  'donnee', 'donnees', 'dossiers', 'droit', 'droits', 'duree',
   'echec', 'echecs', 'ecran', 'ecrans', 'ecrire', 'ecriture',
   'effacer', 'emetteur', 'emplacement', 'enregistrer', 'entree', 'entrees',
   'envoyer', 'envoi', 'epingle', 'epingler', 'equipe', 'equipes',
@@ -790,18 +822,18 @@ const FRENCH_IDENTIFIER_WORDS = new Set([
   'fiche', 'fiches', 'fichier', 'fichiers', 'fil', 'fils',
   'filtre', 'filtres', 'filtrer', 'fleche', 'formulaire',
   'fournisseur', 'fournisseurs',
-  'garde', 'garder', 'gauche', 'generer', 'gestion', 'grille',
+  'garder', 'gauche', 'generer', 'gestion', 'grille',
   'groupe', 'groupes', 'grouper', 'guichet',
   'hauteur', 'heure', 'heures', 'historique', 'hors', 'hote', 'hotes',
   'humain', 'humains',
   'icone', 'icones', 'identifiant', 'identifiants', 'identite', 'identites',
-  'inconnu', 'inconnue', 'indice', 'initialiser', 'inscrire', 'interdit',
+  'inconnu', 'inconnue', 'initialiser', 'inscrire', 'interdit',
   'jauge', 'jauges', 'jeton', 'jetons', 'joindre', 'jour', 'jours',
   'lancement', 'lancer', 'langue', 'langues', 'largeur',
   'lecteur', 'lecture', 'legende', 'libelle', 'libelles',
   'liens', 'ligne', 'lignes', 'limite', 'limites', 'lire',
   'liste', 'listes', 'lister', 'livraison', 'livrer',
-  'marge', 'marque', 'marquer', 'marqueur', 'masquer',
+  'marge', 'marquer', 'marqueur', 'masquer',
   'membre', 'membres', 'memoire', 'mesure', 'mesurer',
   'metrique', 'metriques', 'mettre', 'milieu', 'modele', 'modeles',
   'mois', 'montrer', 'mots',
@@ -812,11 +844,11 @@ const FRENCH_IDENTIFIER_WORDS = new Set([
   'outil', 'outils', 'ouvert', 'ouverte', 'ouverts', 'ouvrir',
   'panneau', 'panneaux', 'paquet', 'parametre', 'parametres',
   'partage', 'partager', 'partages', 'passerelle', 'periode', 'permis',
-  'personne', 'personnes', 'plafond', 'plafonds', 'plage', 'plein',
-  'poids', 'portee', 'poste', 'postes', 'pour', 'precedente', 'prefixe',
+  'personne', 'personnes', 'plafond', 'plafonds', 'plage',
+  'poids', 'portee', 'poste', 'postes', 'precedente', 'prefixe',
   'premier', 'premiere', 'preuve', 'priorite', 'prive', 'privee',
   'prochain', 'prochaine', 'profil', 'profils', 'projet', 'projets',
-  'propos', 'publier', 'puce', 'puces',
+  'publier', 'puce', 'puces',
   'quitter',
   'rafraichir', 'raison', 'raisons', 'rappel', 'rappels',
   'recevoir', 'recherche', 'rechercher', 'recu', 'recus',
@@ -827,13 +859,13 @@ const FRENCH_IDENTIFIER_WORDS = new Set([
   'requete', 'requetes', 'reseau', 'restant', 'restants', 'restaurer',
   'resultat', 'resultats', 'retirer', 'retour', 'reussi',
   'reveil', 'reveils', 'reveiller', 'revoquer', 'ruban',
-  'saisie', 'saisir', 'sans', 'sauvegarde', 'sauvegarder',
+  'saisie', 'saisir', 'sauvegarde', 'sauvegarder',
   'seconde', 'secondes', 'selectionner', 'semaine', 'separateur',
   'serveur', 'serveurs', 'seuil', 'seuils', 'sigle', 'signe', 'signes',
   'silencieux', 'sombre', 'sommaire', 'sortie', 'sourdine', 'sous',
   'statut', 'statuts', 'suivant', 'suivante', 'suivi', 'suivre',
   'sujet', 'sujets', 'supprimer', 'systeme',
-  'tableau', 'tache', 'taches', 'taille', 'teinte', 'teintes',
+  'tache', 'taches', 'taille', 'teinte', 'teintes',
   'telecharger', 'telechargement', 'telemetrie', 'temps', 'terminer',
   'texte', 'textes', 'tiroir', 'titre', 'titres', 'toile',
   'touche', 'touches', 'tous', 'tout', 'toutes', 'traduire',
@@ -884,10 +916,12 @@ function countJsFrenchIdentifiers(stripped) {
   return count;
 }
 
-test('unit: longestJsFunction measures declared and arrow functions accurately across multiline comments/strings', () => {
+test('unit: longestJsFunction measures declared, arrow and shorthand methods accurately and ignores control flow', () => {
   const src = [
-    'function shortFn() {',
-    '  return 1;',
+    'if (true) {',
+    '  for (let i = 0; i < 3; i += 1) {',
+    '    console.log(i);',
+    '  }',
     '}',
     '/* multi',
     '   line',
@@ -897,11 +931,16 @@ test('unit: longestJsFunction measures declared and arrow functions accurately a
     '  b`;',
     '  return x + s;',
     '}',
-    'const arrow = () => {',
-    '  return 2;',
+    'const obj = {',
+    '  async renderItem(a) {',
+    '    const x = 1;',
+    '    const y = 2;',
+    '    const z = 3;',
+    '    return a + x + y + z;',
+    '  },',
     '};',
   ].join('\n');
-  assert.deepEqual(longestJsFunction(src), { name: 'longFn', startLine: 7, lines: 5 });
+  assert.deepEqual(longestJsFunction(src), { name: 'renderItem', startLine: 15, lines: 6 });
 });
 
 test('unit: importCycleEdgeCounts returns 0 for acyclic graphs and intra-SCC edge counts for cycles', () => {
@@ -925,6 +964,10 @@ test('unit: countJsFrenchIdentifiers catches French declarations and ignores Eng
   const sample = [
     '// const titre = "raison";',
     'const title = "bonjour texte";',
+    'const sansSerif = 1;',
+    'const pourOver = 2;',
+    'const dossierId = 3;',
+    'const tableauName = 4;',
     'const versB = ev.raison;',
     'function loadDepots() {}',
     'const pxByUnite = 1;',
