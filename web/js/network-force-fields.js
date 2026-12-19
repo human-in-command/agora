@@ -1,4 +1,3 @@
-// typecheck-ceiling: 15
 /*
  * Odea v2 — the user's interface, network-force-fields.js:
  * the forces of the Network scene: the ones set on the force graph at start (organization by
@@ -38,6 +37,11 @@ export function adjustForces(G) {
       : 1 / Math.max(1, Math.min(l.source.__deg || 1, l.target.__deg || 1))));
 }
 
+/**
+ * @typedef {((alpha?: number) => void) & { initialize?: (nodes: any[]) => void, nodes?: any[] }} D3Force
+ * @typedef {D3Force & { t?: number }} D3TimedForce
+ */
+
 /** Set the forces of the force graph `G` (called once, at scene start). */
 export function installForces(G) {
   // Organization by thread: threads are the anchors: charge -150 against -50 for sessions,
@@ -50,6 +54,7 @@ export function installForces(G) {
   adjustForces(G);
   G.cooldownTime(4000);
   // A d3 force is a function with `initialize`: no need for the d3 handle to set one.
+  /** @type {D3Force} */
   const organize = (alpha) => {
     for (const n of organize.nodes || []) {
       if (!Number.isFinite(n.x)) continue; // not placed yet: the force waits
@@ -101,6 +106,7 @@ export function installForces(G) {
   G.d3Force('organiser', organize);
   // ("Plain" rendering): two nodes do not overlap: a gap of 20 more than their radii, on
   // both sides (34 before). No effect in other renderings.
+  /** @type {D3Force} */
   const gap = () => {
     if (!rendered().epure) return;
     const ns = gap.nodes || [];
@@ -128,6 +134,7 @@ export function installForces(G) {
   G.d3Force('arbre', tree);
   // a light force brings the sessions of one repository toward their common center: enough
   // for the envelope to read, not enough to freeze the layout (thread links remain masters).
+  /** @type {D3Force} */
   const repo = (alpha) => {
     const gs = [...repoGroups(repo.nodes || []).values()];
     for (const g of gs) {
@@ -162,6 +169,7 @@ export function installForces(G) {
   G.d3Force('depot', repo);
   // the liaison and the shared threads of its team come closer, gently: the team ring reads
   // without freezing the scene.
+  /** @type {D3Force} */
   const team = (alpha) => {
     for (const g of teamGroups(team.nodes || []).values()) {
       if (g.noeuds.length < 2) continue;
@@ -176,6 +184,7 @@ export function installForces(G) {
   G.d3Force('equipe', team);
   // what settles after an arrival goes at bounded speed: set last, this force applies after
   // the others, before friction.
+  /** @type {D3Force} */
   const arrival = () => {
     if (!graph.mobiles.size) return;
     for (const n of arrival.nodes || []) {
@@ -188,6 +197,7 @@ export function installForces(G) {
   G.d3Force('arrivee', arrival);
   // each node slides toward its layout place, by the clock (about half a second, whatever
   // the frame rate); `finishG5` places it exactly on stop.
+  /** @type {D3TimedForce} */
   const g5 = () => {
     if (!rendered().g5) return;
     const t = performance.now(), dt = Math.min(250, Math.max(0, t - (g5.t || t)));

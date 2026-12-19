@@ -1,4 +1,3 @@
-// typecheck-ceiling: 12
 /*
  * Odea v2 — the user's interface, network-textures.js:
  * the canvas textures of the Network scene: background, human gradient ring, tool icons and
@@ -89,12 +88,14 @@ const ICON_PX = 128;
 /**
  * the canvas is finer than its frame (`DA.px` pixels for `ICON_PX` units): drawings keep
  * their measures, the line stays sharp up close.
+ * @returns {[HTMLCanvasElement, CanvasRenderingContext2D]}
  */
 function iconCanvas() {
+  const px = /** @type {{ px: number }} */ (DA).px;
   const c = document.createElement('canvas');
-  c.width = c.height = DA.px;
+  c.width = c.height = px;
   const g = c.getContext('2d');
-  g.scale(DA.px / ICON_PX, DA.px / ICON_PX);
+  g.scale(px / ICON_PX, px / ICON_PX);
   return [c, g];
 }
 
