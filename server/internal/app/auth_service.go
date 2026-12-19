@@ -227,11 +227,13 @@ func (s *AuthService) resolveInterfaceActor(ctx context.Context, creds AuthCrede
 		return domain.Actor{}, false, nil
 	}
 	if !creds.HasInterfaceHdr {
+		// A browser page loaded before a server update can send an older header
+		// name. The human reads why and what_to_do; the header stays in details.
 		return domain.Actor{}, true, domain.Forbidden(
 			apiv3.CodeInterfaceHeaderMiss,
-			"The X-Odea-Interface header is required for interface cookie requests.",
-			"Include X-Odea-Interface: 1 with the interface session cookie.",
-		)
+			"This page is older than the server and can no longer talk to it.",
+			"Reload the page.",
+		).WithDetails(map[string]any{"required_header": "X-Odea-Interface: 1"})
 	}
 	tokenHash := SHA256Hex(creds.rawInterfaceToken)
 	uiSess, user, err := s.auth.GetUISessionByTokenHash(ctx, tokenHash)
