@@ -157,3 +157,50 @@ func formatReportText(r report) string {
 	}
 	return b.String()
 }
+
+// buildReport assembles the final report from the recorder and the phase counts.
+func buildReport(cfg config, rec *recorder, machines, sessions, threads int, totalDur, msgPhaseDur time.Duration) report {
+	totalReqs := rec.totalRequests.Load()
+	errCount := rec.errCount.Load()
+	msgsSent := rec.messagesSent.Load()
+
+	var errorRate float64
+	if totalReqs > 0 {
+		errorRate = float64(errCount) / float64(totalReqs)
+	}
+	throughputRPS := 0.0
+	if totalDur > 0 {
+		throughputRPS = float64(totalReqs) / totalDur.Seconds()
+	}
+	msgRPS := 0.0
+	if msgPhaseDur > 0 {
+		msgRPS = float64(msgsSent) / msgPhaseDur.Seconds()
+	}
+
+	rec.mu.Lock()
+	overallStats := computeLatencyStats(rec.overall)
+	msgStats := computeLatencyStats(rec.messages)
+	sampleErrs := append([]string(nil), rec.sampleErrors...)
+	rec.mu.Unlock()
+
+	return report{
+		BaseURL:            cfg.BaseURL,
+		Machines:           machines,
+		SessionsPerMachine: cfg.SessionsPerMachine,
+		TotalSessions:      sessions,
+		ThreadsOpened:      threads,
+		MessagesTarget:     cfg.Messages,
+		MessagesSent:       msgsSent,
+		Concurrency:        cfg.Concurrency,
+		LongPollsCompleted: rec.pollsDone.Load(),
+		TotalRequests:      totalReqs,
+		Errors:             errCount,
+		ErrorRate:          math.Round(errorRate*10000) / 10000,
+		DurationMs:         math.Round((float64(totalDur)/float64(time.Millisecond))*100) / 100,
+		ThroughputRPS:      math.Round(throughputRPS*100) / 100,
+		MessageRPS:         math.Round(msgRPS*100) / 100,
+		MessageLatency:     msgStats,
+		OverallLatency:     overallStats,
+		SampleErrors:       sampleErrs,
+	}
+}
