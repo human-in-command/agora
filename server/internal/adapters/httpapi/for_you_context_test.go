@@ -138,18 +138,26 @@ func TestFilterForYouByContextProjectAlerts(t *testing.T) {
 
 func TestFilterSilentThreadsByContext(t *testing.T) {
 	t.Parallel()
-	thread := func(id int, spaces []string, sessions ...map[string]any) map[string]any {
-		if sessions == nil {
-			sessions = []map[string]any{}
-		}
-		return map[string]any{"id": id, "spaces": spaces, "sessions": sessions}
+	spaced := func(keys ...string) forYouSpaces {
+		var sp forYouSpaces
+		sp.setSpaces(domain.SpaceSet{Keys: keys})
+		return sp
 	}
-	build := func() []map[string]any {
-		return []map[string]any{
-			thread(1, []string{"personal"}, forYouItem(11, "personal")),
-			thread(2, []string{"personal", "work"}, forYouItem(21, "personal"), forYouItem(22, "work")),
-			thread(3, []string{}, forYouItem(31, "personal")),
-			thread(4, []string{"work"}, forYouItem(41)),
+	session := func(id int64, keys ...string) silentSessionJSON {
+		return silentSessionJSON{forYouSpaces: spaced(keys...), SessionID: id}
+	}
+	thread := func(id int64, keys []string, sessions ...silentSessionJSON) silentThreadJSON {
+		if sessions == nil {
+			sessions = []silentSessionJSON{}
+		}
+		return silentThreadJSON{forYouSpaces: spaced(keys...), Sessions: sessions, ThreadID: id}
+	}
+	build := func() []silentThreadJSON {
+		return []silentThreadJSON{
+			thread(1, []string{"personal"}, session(11, "personal")),
+			thread(2, []string{"personal", "work"}, session(21, "personal"), session(22, "work")),
+			thread(3, []string{}, session(31, "personal")),
+			thread(4, []string{"work"}, session(41)),
 		}
 	}
 	kept, total := filterSilentThreadsByContext(build(), domain.SpaceKeyAll)
@@ -157,13 +165,13 @@ func TestFilterSilentThreadsByContext(t *testing.T) {
 		t.Fatalf("no filter: %d threads, %d sessions; want 4 and 5", len(kept), total)
 	}
 	kept, total = filterSilentThreadsByContext(build(), "work")
-	if got := forYouIDs(kept); len(got) != 2 || got[0] != 2 || got[1] != 4 {
-		t.Errorf("work: threads %v, want [2 4] (personal thread gone, untagged thread with only a personal session gone)", got)
+	if len(kept) != 2 || kept[0].ThreadID != 2 || kept[1].ThreadID != 4 {
+		t.Errorf("work: threads %+v, want [2 4] (personal thread gone, untagged thread with only a personal session gone)", kept)
 	}
 	if total != 2 {
 		t.Errorf("work: %d sessions, want 2", total)
 	}
-	if got := forYouIDs(kept[0]["sessions"]); len(got) != 1 || got[0] != 22 {
+	if got := kept[0].Sessions; len(got) != 1 || got[0].SessionID != 22 {
 		t.Errorf("work: thread 2 sessions %v, want [22]", got)
 	}
 }

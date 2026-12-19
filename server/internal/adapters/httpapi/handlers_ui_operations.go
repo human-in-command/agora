@@ -38,8 +38,8 @@ func uiPermissionRowFromPort(row ports.ThreadPermissionRow) uiPermissionRow {
 }
 
 type threadPermissionsJSON struct {
-	ThreadID int64 `json:"thread_id"`
-	Items    []any `json:"items"`
+	ThreadID int64            `json:"thread_id"`
+	Items    []permissionCard `json:"items"`
 }
 
 type reconnectStartedJSON struct {
@@ -112,7 +112,7 @@ func (rt *Router) handleUIThreadPermissions(w http.ResponseWriter, r *http.Reque
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	items := make([]any, 0)
+	items := make([]permissionCard, 0)
 	inThread := map[int64]struct{}{}
 	if rt.deps.DB != nil {
 		if !rt.ensureUIService(w, r) {
@@ -124,18 +124,18 @@ func (rt *Router) handleUIThreadPermissions(w http.ResponseWriter, r *http.Reque
 			return
 		}
 		for _, row := range rows {
-			items = append(items, buildUIPermissionCard(uiPermissionRowFromPort(row)))
+			items = append(items, permissionCard{request: buildUIPermissionCard(uiPermissionRowFromPort(row))})
 		}
 		inThread = threadSessions
 	}
 	// Priority per session: open request > wait card > raw activity.
 	now := rt.deps.Clock.Now().UTC()
-	var waitCards, activityCards []any
+	var waitCards, activityCards []permissionCard
 	for _, c := range rt.loadOpenPermissionWaitCards(r.Context(), actor.UserID) {
-		waitCards = append(waitCards, buildPermissionWaitCard(c, "action"))
+		waitCards = append(waitCards, permissionCard{wait: buildPermissionWaitCard(c, "action")})
 	}
 	for _, c := range rt.loadThreadActivityPermissionWaits(r.Context(), actor.UserID, threadID, now) {
-		activityCards = append(activityCards, buildPermissionWaitCard(c, "activity"))
+		activityCards = append(activityCards, permissionCard{wait: buildPermissionWaitCard(c, "activity")})
 	}
 	items = mergeThreadPermissionWaits(items, waitCards, activityCards, inThread)
 	WriteJSON(w, http.StatusOK, threadPermissionsJSON{

@@ -101,6 +101,10 @@ func filterForYouBucket(items any, mode string) (any, int) {
 		return keepVisibleCards(items, mode)
 	case []forYouContextSessionJSON:
 		return keepVisibleCards(items, mode)
+	case []deckInboxItemJSON:
+		return keepVisibleCards(items, mode)
+	case []permissionCard:
+		return keepVisibleCards(items, mode)
 	case []forYouHandoffJSON:
 		return keepVisibleCards(items, mode)
 	case []forYouAgentInviteJSON:
@@ -114,45 +118,33 @@ func filterForYouBucket(items any, mode string) (any, int) {
 // filterSilentThreadsByContext keeps the silent-session groups of a thread visible under the
 // filter, and within them the sessions visible under it; a group whose sessions are all
 // hidden leaves too. Returns the kept groups and their session count.
-func filterSilentThreadsByContext(threads []map[string]any, mode string) ([]map[string]any, int) {
-	kept := make([]map[string]any, 0, len(threads))
+func filterSilentThreadsByContext(threads []silentThreadJSON, mode string) ([]silentThreadJSON, int) {
+	kept := make([]silentThreadJSON, 0, len(threads))
 	total := 0
 	filtered := mode != "" && mode != domain.SpaceKeyAll
 	for _, th := range threads {
-		sessions, _ := th["sessions"].([]map[string]any)
 		if filtered {
-			if !domain.SpaceSetVisible(spaceSetOf(th), mode) {
+			if !domain.SpaceSetVisible(th.spaceSet(), mode) {
 				continue
 			}
-			visible := make([]map[string]any, 0, len(sessions))
-			for _, s := range sessions {
-				if domain.SpaceSetVisible(spaceSetOf(s), mode) {
-					visible = append(visible, s)
-				}
-			}
-			if len(sessions) > 0 && len(visible) == 0 {
+			visible, _ := keepVisibleCards(th.Sessions, mode)
+			if len(th.Sessions) > 0 && len(visible) == 0 {
 				continue
 			}
-			sessions = visible
-			th["sessions"] = sessions
+			th.Sessions = visible
 		}
 		kept = append(kept, th)
-		total += len(sessions)
+		total += len(th.Sessions)
 	}
 	return kept, total
 }
 
 // keepContextItems returns the items visible under the space filter
-// (`domain.SpaceSetVisible` on each item's `spaces` / `all_spaces`); the list itself without a filter.
-func keepContextItems(items []map[string]any, mode string) []map[string]any {
+// (`domain.SpaceSetVisible` on each item's spaces); the list itself without a filter.
+func keepContextItems[T spaceScoped](items []T, mode string) []T {
 	if mode == "" || mode == domain.SpaceKeyAll {
 		return items
 	}
-	kept := make([]map[string]any, 0, len(items))
-	for _, it := range items {
-		if domain.SpaceSetVisible(spaceSetOf(it), mode) {
-			kept = append(kept, it)
-		}
-	}
+	kept, _ := keepVisibleCards(items, mode)
 	return kept
 }
