@@ -381,6 +381,16 @@ func enteredLines(sid string, msgs []sessionMessage) []string {
 	return lines
 }
 
+// removeServerFiles: the server file and the password of a turn, once the turn is over.
+func removeServerFiles(errs string) {
+	if errs == "" {
+		return
+	}
+	serverPath, passwordPath := turnFiles(errs)
+	_ = os.Remove(serverPath)
+	_ = os.Remove(passwordPath)
+}
+
 // readServer: the helper's server of a turn and the password of the turn.
 func readServer(errs string) (url, pw string, ok bool) {
 	serverPath, passwordPath := turnFiles(errs)

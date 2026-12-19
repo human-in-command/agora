@@ -36,17 +36,18 @@ func (a *Agent) noteResult(c *conversation, r Result, output string) {
 	}
 	a.Mu.Lock()
 	key := turnKey(c.SpinePersisted()) // a live turn names itself; a readopted one was named by the base
-	steered := map[string][]string(nil)
+	steered, errs := map[string][]string(nil), ""
 	if ev := c.SpinePersisted(); ev != nil {
-		steered = ev.Steered
+		steered, errs = ev.Steered, ev.Errors
 	}
 	if key == "" {
-		key, steered = c.settling, c.settlingSteered
+		key, steered, errs = c.settling, c.settlingSteered, c.settlingErrs
 	}
-	c.settling, c.settlingSteered = "", nil
+	c.settling, c.settlingSteered, c.settlingErrs = "", nil, ""
 	conv := c.SpineKey()
 	a.Mu.Unlock()
 	a.finishSteers(conv, key, steered, output)
+	removeServerFiles(errs) // a helper killed with its turn leaves them
 	a.settleCount(c, key, output)
 	a.Mu.Lock()
 	if m := c.Model; m != "" && c.Tokens != nil {

@@ -41,6 +41,7 @@ type conversation struct {
 	coldStartMargin time.Duration       // runtime, not serialized
 	settling        string              // runtime: the key of the turn being folded in (see stepcount.go)
 	settlingSteered map[string][]string // runtime: the hands that turn had sent and not seen
+	settlingErrs    string              // runtime: that turn's error file (its server files sit beside it)
 }
 
 // Agent: the OpenCode adapter — the embedded turnspine.Core is the shared agent

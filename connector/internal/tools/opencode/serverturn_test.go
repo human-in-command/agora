@@ -157,3 +157,21 @@ func TestLaunchHookFillsFilesAndKeepsThePasswordOutOfTheCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestServerFilesAreRemovedWithTheTurn(t *testing.T) {
+	t.Parallel()
+	errs := filepath.Join(t.TempDir(), "t.err")
+	serverPath, passwordPath := turnFiles(errs)
+	for _, p := range []string{serverPath, passwordPath} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	removeServerFiles(errs)
+	for _, p := range []string{serverPath, passwordPath} {
+		if _, err := os.Stat(p); err == nil {
+			t.Fatalf("%s left behind", p)
+		}
+	}
+	removeServerFiles("") // nothing to do, nothing to break
+}
