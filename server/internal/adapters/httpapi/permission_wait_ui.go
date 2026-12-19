@@ -45,9 +45,6 @@ func buildPermissionWaitCard(c ports.PermissionWaitCard, source string) *permiss
 // loadOpenPermissionWaitCards returns the open permission wait cards (seen or
 // not) of the sessions owned by the user. Ended sessions are skipped.
 func (rt *Router) loadOpenPermissionWaitCards(ctx context.Context, ownerUserID int64) []ports.PermissionWaitCard {
-	if rt.deps.DB == nil {
-		return nil
-	}
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT x.id, s.id, COALESCE(x.parameters->>'depuis', ''),
 		       COALESCE(x.parameters->>'tool', ''), COALESCE(x.parameters->>'description', ''),
@@ -82,7 +79,7 @@ func (rt *Router) loadOpenPermissionWaitCards(ctx context.Context, ownerUserID i
 // sessions of the thread owned by the user that are waiting for a permission
 // right now. Without a command: it is not known.
 func (rt *Router) loadThreadActivityPermissionWaits(ctx context.Context, ownerUserID, threadID int64, now time.Time) []ports.PermissionWaitCard {
-	if rt.deps.DB == nil || rt.deps.Ephemeral == nil {
+	if rt.deps.Ephemeral == nil {
 		return nil
 	}
 	rows, err := rt.deps.DB.Query(ctx, `

@@ -63,35 +63,35 @@ func (rt *Router) gatewayWithCodeJSON(r *http.Request, res app.CreateGatewayResu
 
 // gatewayProposalToJSON renders a proposal. It never carries a code: none
 // exists before approval.
-func gatewayProposalToJSON(p domain.GatewayProposal) map[string]any {
+func gatewayProposalToJSON(p domain.GatewayProposal) gatewayProposalResponse {
 	action := p.NormalizedAction()
-	out := map[string]any{
-		"id":                p.ID,
-		"thread_id":         p.ThreadID,
-		"action":            action,
-		"target_gateway_id": p.TargetGatewayID,
-		"state":             "pending_approval",
-		"name":              p.Name,
-		"duration_h":        p.DurationHours,
-		"history_scope":     p.HistoryScope(),
-		"permissions":       p.NormalizedPermissions(),
-		"requester_handle":  p.RequesterHandle,
-		"created_at":        p.CreatedAt.UTC().Format(time.RFC3339Nano),
+	out := gatewayProposalResponse{
+		ID:              p.ID,
+		ThreadID:        p.ThreadID,
+		Action:          domain.GatewayProposalAction(action),
+		TargetGatewayID: p.TargetGatewayID,
+		State:           domain.GatewayProposalWirePending,
+		Name:            p.Name,
+		DurationH:       p.DurationHours,
+		HistoryScope:    domain.GatewayHistoryScope(p.HistoryScope()),
+		Permissions:     domain.GatewayPermission(p.NormalizedPermissions()),
+		RequesterHandle: p.RequesterHandle,
+		CreatedAt:       p.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
 	if p.State == "pending" {
 		switch action {
 		case domain.GatewayProposalActionRearm:
-			out["message"] = fmt.Sprintf("Gateway %q rearm (%dh) is waiting for operator approval. No new code exists yet; the operator approves it in For you.", p.Name, p.DurationHours)
+			out.Message = fmt.Sprintf("Gateway %q rearm (%dh) is waiting for operator approval. No new code exists yet; the operator approves it in For you.", p.Name, p.DurationHours)
 		case domain.GatewayProposalActionExtend:
-			out["message"] = fmt.Sprintf("Gateway %q extension (%dh) is waiting for operator approval. The operator approves it in For you.", p.Name, p.DurationHours)
+			out.Message = fmt.Sprintf("Gateway %q extension (%dh) is waiting for operator approval. The operator approves it in For you.", p.Name, p.DurationHours)
 		case domain.GatewayProposalActionRevoke:
-			out["message"] = fmt.Sprintf("Gateway %q revocation is waiting for operator approval. The operator approves it in For you.", p.Name)
+			out.Message = fmt.Sprintf("Gateway %q revocation is waiting for operator approval. The operator approves it in For you.", p.Name)
 		default:
-			out["message"] = fmt.Sprintf("Gateway %q (%dh) is waiting for operator approval. No code exists yet; the operator approves it in For you.", p.Name, p.DurationHours)
+			out.Message = fmt.Sprintf("Gateway %q (%dh) is waiting for operator approval. No code exists yet; the operator approves it in For you.", p.Name, p.DurationHours)
 		}
 	} else {
-		out["state"] = p.State
-		out["message"] = fmt.Sprintf("Gateway proposal %q is %s.", p.Name, p.State)
+		out.State = domain.GatewayProposalWireState(p.State)
+		out.Message = fmt.Sprintf("Gateway proposal %q is %s.", p.Name, p.State)
 	}
 	return out
 }
@@ -121,7 +121,10 @@ func (rt *Router) handleApproveGatewayProposal(w http.ResponseWriter, r *http.Re
 	default:
 		gwOut = rt.gatewayWithCodeJSON(r, res)
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"gateway": gwOut, "action": res.Action})
+	WriteJSON(w, http.StatusOK, approveGatewayProposalResponse{
+		Action:  domain.GatewayProposalAction(res.Action),
+		Gateway: gwOut,
+	})
 }
 
 func (rt *Router) handleRejectGatewayProposal(w http.ResponseWriter, r *http.Request) {
@@ -149,7 +152,7 @@ func (rt *Router) handleRejectGatewayProposal(w http.ResponseWriter, r *http.Req
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"proposal": gatewayProposalToJSON(prop)})
+	WriteJSON(w, http.StatusOK, rejectGatewayProposalResponse{Proposal: gatewayProposalToJSON(prop)})
 }
 
 func isPersonalAgentSession(actor domain.Actor) bool {
@@ -164,7 +167,7 @@ func isPersonalAgentSession(actor domain.Actor) bool {
 }
 
 func (rt *Router) lookupThreadOwnerUserID(ctx context.Context, threadID int64) *int64 {
-	if rt.deps.DB == nil || threadID <= 0 {
+	if threadID <= 0 {
 		return nil
 	}
 	var ownerUserID *int64
@@ -320,13 +323,13 @@ func (rt *Router) handleGetGatewayDocument(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":      doc.ID,
-		"title":   doc.Title,
-		"content": doc.Content,
-		"version": doc.Version,
-		"author":  doc.Author.Name,
-		"at":      doc.CreatedAt.UTC().Format(time.RFC3339Nano),
+	WriteJSON(w, http.StatusOK, gatewayDocumentResponse{
+		ID:      doc.ID,
+		Title:   doc.Title,
+		Content: doc.Content,
+		Version: doc.Version,
+		Author:  doc.Author.Name,
+		At:      doc.CreatedAt.UTC().Format(time.RFC3339Nano),
 	})
 }
 

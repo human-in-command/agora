@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"time"
 
 	"odea/server/internal/domain"
@@ -33,7 +32,7 @@ type forYouPayloadJSON struct {
 	Refs                   *textRefsResponse           `json:"refs,omitempty"`
 	ShortCode              bool                        `json:"short_code"`
 	Threads                []forYouThreadJSON          `json:"threads"`
-	UnapprovedRepositories []json.RawMessage           `json:"unapproved_repositories"`
+	UnapprovedRepositories []forYouUnapprovedRepoJSON  `json:"unapproved_repositories"`
 }
 
 // forYouSections are the lists of the For You payload.
@@ -135,7 +134,7 @@ func (rt *Router) forYouPayload(ctx context.Context, actor domain.Actor, data po
 		Questions:              s.questions,
 		ShortCode:              false,
 		Threads:                s.threads,
-		UnapprovedRepositories: make([]json.RawMessage, 0),
+		UnapprovedRepositories: make([]forYouUnapprovedRepoJSON, 0),
 	}
 	if len(s.questions) > 0 {
 		out.Refs = rt.resolveTextRefs(ctx, actor, forYouQuestionRefTexts(s.questions)...)

@@ -84,11 +84,23 @@ func truncatePermissionRunes(s string, maxRunes int) (string, bool) {
 	return string(runes[:maxRunes-1]) + "…", true
 }
 
+func unmarshalJSONStringField(obj map[string]json.RawMessage, key string) (string, bool) {
+	raw, ok := obj[key]
+	if !ok {
+		return "", false
+	}
+	var s *string
+	if json.Unmarshal(raw, &s) != nil || s == nil {
+		return "", false
+	}
+	return *s, true
+}
+
 // extractPermissionCommand returns the real command preview from the tool input
 // JSON and reports whether the preview was truncated. It never substitutes the
 // agent-authored description field for the real command.
 func extractPermissionCommand(tool, inputStr string) (string, bool) {
-	var obj map[string]any
+	var obj map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(inputStr), &obj); err != nil {
 		obj = nil
 	}
@@ -96,7 +108,7 @@ func extractPermissionCommand(tool, inputStr string) (string, bool) {
 	if obj != nil {
 		fieldName := permissionCommandFieldByTool[strings.ToLower(strings.TrimSpace(tool))]
 		if fieldName != "" {
-			if v, ok := obj[fieldName].(string); ok && strings.TrimSpace(v) != "" {
+			if v, ok := unmarshalJSONStringField(obj, fieldName); ok && strings.TrimSpace(v) != "" {
 				text = v
 			}
 		}
@@ -115,11 +127,11 @@ func extractPermissionCommand(tool, inputStr string) (string, bool) {
 // extractPermissionDescription returns the optional description field from a
 // JSON object tool input, cleaned and bounded for secondary display.
 func extractPermissionDescription(inputStr string) string {
-	var obj map[string]any
+	var obj map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(inputStr), &obj); err != nil || obj == nil {
 		return ""
 	}
-	desc, ok := obj["description"].(string)
+	desc, ok := unmarshalJSONStringField(obj, "description")
 	if !ok {
 		return ""
 	}
