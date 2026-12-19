@@ -1,3 +1,4 @@
+// typecheck-ceiling: 19
 /*
  * Odea v2 — usage.js: the Consumption (`/usage`) investigation screen.
  * Top compact provider ribbon, extended periods + custom date range, explicit metric

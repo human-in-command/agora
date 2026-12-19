@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — interface, people-members.js:
  * Level 2 drawers (+ New team, + Invite) and Tab 2 Members & Access (member directory with

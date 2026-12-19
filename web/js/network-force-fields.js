@@ -1,3 +1,4 @@
+// typecheck-ceiling: 15
 /*
  * Odea v2 — the user's interface, network-force-fields.js:
  * the forces of the Network scene: the ones set on the force graph at start (organization by

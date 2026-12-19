@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — core-ident.js:
  * Shared UI labels, session tints, agent/session identity formatters, three-state session

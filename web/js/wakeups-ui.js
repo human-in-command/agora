@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, wakeups-ui.js: the "New wake-up" panel of the thread
  * sheet (redesigned following the owner's choice: easily create a wake-up with sliders,

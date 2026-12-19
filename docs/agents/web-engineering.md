@@ -44,7 +44,7 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 - `*-pure.js`: `tests/front/tsconfig.check.json`, ES2022 lib only (no DOM), zero errors, `// @ts-check` on line 1.
 - Display modules (every other `web/js/*.js`): `tests/front/tsconfig.screens.json`, DOM lib. Errors are being
   driven to zero: `python3 tools/screens_typecheck.py check` compares each file with its ceiling in
-  `tests/front/screens-typecheck-ceilings.json` (absent = 0). A file over its ceiling fails; a file under it
+  its own line 1 (`// typecheck-ceiling: N`, absent = 0). A file over its ceiling fails; a file under it
   fails too until its ceiling is lowered in the same change. Never raise a ceiling, never use `@ts-nocheck`.
   Fix with JSDoc annotations or casts only; a real defect goes in a separate PR.
 

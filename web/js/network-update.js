@@ -1,3 +1,4 @@
+// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, network-update.js:
  * the rebuild of the Network scene at each view read: which filtered period and context apply,

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 1
 /*
  * Odea v2 — decks-screen-card-passages.js: text selection, floating "Comment"
  * action, passage quote helpers, and anchored passage highlights inside deck cards,

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, network-filter-apply.js:
  * the quick filter applied to the drawn Network scene at each frame: who is shown, the

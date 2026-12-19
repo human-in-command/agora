@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, viewer.js:
  * Full-screen image viewer: zoom, pan, pinch, swipe, thumbnail strip, keyboard navigation,

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — thread-live.js:
  * Live tracking for an open thread: inline question controls (`setQuestionsThread`),

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 26
 /*
  * Odea v2 — the user's interface, app.js:
  * Application entry point: SPA router, lazy dynamic screen loaders (keeping heavy secondary

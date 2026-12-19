@@ -1,3 +1,4 @@
+// typecheck-ceiling: 1
 /*
  * Odea v2 — decks-screen-dialogs.js: modal window shell, section/move filing dialogs,
  * agent-view dialog, block correction dialog, and proposal review dialog extracted from

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 4
 /*
  * Odea v2 — participant-picker-launch.js: the configurator of one launch in the
  * participant picker modal (see participant-picker.js). Owns the "Spawn an agent" tab:

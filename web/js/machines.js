@@ -1,3 +1,4 @@
+// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, machines.js:
  * the "Machines" screen as a compact progressive-disclosure list (#728, Lot 1):

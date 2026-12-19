@@ -1,3 +1,4 @@
+// typecheck-ceiling: 6
 /*
  * Odea v2 — the user's interface, network-islands.js:
  * the islands of the Network islands (G5) layout: the discs and crown circles on the ground,

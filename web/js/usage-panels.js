@@ -1,3 +1,4 @@
+// typecheck-ceiling: 5
 /*
  * Odea v2 — usage-panels.js:
  * Consumption screen visual panels: compact top provider ribbon (`renderProviderRibbon`),

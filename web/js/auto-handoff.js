@@ -1,3 +1,4 @@
+// typecheck-ceiling: 4
 /*
  * Odea v2 — the user's interface, auto-handoff.js:
  * the switch of automatic handoff in the header (the owner decided it must be easy to

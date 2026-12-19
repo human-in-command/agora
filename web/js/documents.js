@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, documents.js:
  * The documents rail card of an open thread, visit/filing/pin state tracking, full-screen

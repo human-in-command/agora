@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, for-you-ops.js:
  * operational session/tool cards on "For You" and Sessions: silent-session follow-up panel

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, secret.js:
  * entrusting a secret to the agents of a thread: the "Secret" button (padlock) of the

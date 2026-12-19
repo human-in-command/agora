@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, thread.js:
  * Open-thread screen orchestrator: loading (`loadThread`), anchor jumping (`jumpToMessage`),

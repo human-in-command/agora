@@ -1,3 +1,4 @@
+// typecheck-ceiling: 20
 /*
  * Odea v2 — the user's interface, network-links.js:
  * the lines of the Network view: material, color, temperature, width of a session–thread

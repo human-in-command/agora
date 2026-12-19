@@ -1,3 +1,4 @@
+// typecheck-ceiling: 6
 /*
  * Odea v2 — app-auth.js:
  * Lock screen, code and passkey sign-in, rate-limit countdown, first-run setup wizard,

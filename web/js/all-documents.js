@@ -1,3 +1,4 @@
+// typecheck-ceiling: 7
 /*
  * Odea v2 — all-documents.js: the rendering of the Documents view of all threads. Five
  * exclusive chips with their count, the shared filter bar (search, period, content type,

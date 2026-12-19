@@ -1,3 +1,4 @@
+// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, plans.js:
  * the collapsible AI plan ribbon below the header navigation: one compact card per provider,

@@ -1,3 +1,4 @@
+// typecheck-ceiling: 1
 /*
  * Odea v2 — thread-permission.js: the permission a thread session is waiting for, shown above
  * the composer while the blockage lasts (docs/conception-permissions.md § 8).

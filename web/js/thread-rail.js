@@ -1,3 +1,4 @@
+// typecheck-ceiling: 2
 /*
  * Odea v2 — thread-rail.js:
  * Right column / mobile drawer of an open thread: rail open/close/scroll helpers, phone

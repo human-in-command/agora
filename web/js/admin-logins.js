@@ -1,3 +1,4 @@
+// typecheck-ceiling: 4
 /*
  * Odea v2 — admin-logins.js:
  * Connection log (`loadLogins`) and signed-in user sign-in methods / passkey management

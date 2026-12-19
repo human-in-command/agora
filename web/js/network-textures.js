@@ -1,3 +1,4 @@
+// typecheck-ceiling: 12
 /*
  * Odea v2 — the user's interface, network-textures.js:
  * the canvas textures of the Network scene: background, human gradient ring, tool icons and
