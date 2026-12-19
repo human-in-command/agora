@@ -129,11 +129,12 @@ func buildSessionWakeupSummary(wakeMode string, endedAt *time.Time, deliverer *s
 		wakeReason = "session has ended"
 		wakeYes = false
 	} else if wc, ok := caps["odea/session.wake.push"]; ok {
-		if wc.State == "yes" {
+		switch wc.State {
+		case "yes":
 			wakeYes = true
 			wakeSource = "connector"
 			wakeReason = "delivered by connector"
-		} else if wc.State == "no" {
+		case "no":
 			if r := wc.reasonText(); r != "" && r != "not declared: no active connector" {
 				wakeYes = false
 				wakeSource = "connector"

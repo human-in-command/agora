@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -126,10 +127,19 @@ type connectorRevokeResponseJSON struct {
 	SessionsEnded int64  `json:"sessions_ended"`
 }
 
+type installationCodeDefectDetailsJSON struct {
+	Defaut string `json:"defaut"`
+	Defect string `json:"defect"`
+}
+
 func malformedInstallationCodeRefusal(defect string) *domain.Refusal {
 	ref := domain.NewRefusal(http.StatusBadRequest, apiv3.RefusalCode("code_malformed"),
 		"Malformed installation code: "+defect+".", installCodeWhatToDo)
-	ref.Details = map[string]any{"defaut": defect, "defect": defect}
+	// The refusal carries its details as the decoded object the error envelope
+	// writes; the typed struct is the single place their names are fixed.
+	if b, err := json.Marshal(installationCodeDefectDetailsJSON{Defaut: defect, Defect: defect}); err == nil {
+		_ = json.Unmarshal(b, &ref.Details)
+	}
 	return ref
 }
 
