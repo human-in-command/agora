@@ -11,48 +11,26 @@ import { appEl, registerLockHandler, setCurrent } from './state.js';
 import { forgetForYou } from './for-you.js';
 import { applyLanguageDom, t } from './i18n.js';
 import { tp } from './i18n-pure.js';
-import {
-  createPrefillSelection,
-  onShortLoginBlur,
-  onShortLoginFocus,
-  onShortLoginInput,
-  onShortLoginMouseDown,
-  onShortLoginMouseUp,
-  prefillShortLoginOnEmailBlur,
-} from './logins-pure.js';
+import { isPrefilled, suggestShortLogin } from './logins-pure.js';
 import { browserMessage, credentialJson, requestOptions } from './passkeys-pure.js';
 
 const LOGIN_KEY = 'odea.login';
 
 /**
- * Prefills the short identifier from the e-mail on blur and selects the prefilled text on entry.
+ * Prefills the short identifier from the e-mail on blur and selects the prefilled text on focus.
  * @param {HTMLInputElement | null} sEmail
  * @param {HTMLInputElement | null} sLogin
  */
 function wireShortLoginPrefill(sEmail, sLogin) {
   if (!sEmail || !sLogin) return;
-  let state = createPrefillSelection();
   sEmail.addEventListener('blur', () => {
-    const res = prefillShortLoginOnEmailBlur(state, sEmail.value, sLogin.value);
-    state = res.state;
-    if (res.value !== null) sLogin.value = res.value;
-  });
-  sLogin.addEventListener('mousedown', () => {
-    state = onShortLoginMouseDown(state, document.activeElement === sLogin);
+    if (!sLogin.value.trim()) {
+      const suggested = suggestShortLogin(sEmail.value);
+      if (suggested) sLogin.value = suggested;
+    }
   });
   sLogin.addEventListener('focus', () => {
-    if (onShortLoginFocus(state, sLogin.value).select) sLogin.select();
-  });
-  sLogin.addEventListener('mouseup', (ev) => {
-    const res = onShortLoginMouseUp(state, sLogin.value);
-    state = res.state;
-    if (res.preventDefault) ev.preventDefault();
-  });
-  sLogin.addEventListener('input', () => {
-    state = onShortLoginInput(state);
-  });
-  sLogin.addEventListener('blur', () => {
-    state = onShortLoginBlur(state);
+    if (isPrefilled(sLogin.value, sEmail.value)) requestAnimationFrame(() => sLogin.select());
   });
 }
 
