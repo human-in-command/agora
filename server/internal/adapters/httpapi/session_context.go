@@ -13,7 +13,7 @@ import (
 // project of the user's stays unclassified, so the space filter never hides it.
 func (rt *Router) loadSessionSpaces(ctx context.Context, userID int64, sessionIDs []int64) map[int64]domain.SpaceSet {
 	out := make(map[int64]domain.SpaceSet, len(sessionIDs))
-	if userID <= 0 || len(sessionIDs) == 0 {
+	if rt.deps.DB == nil || userID <= 0 || len(sessionIDs) == 0 {
 		return out
 	}
 	idx := rt.loadProjectIndex(ctx, userID)
