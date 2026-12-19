@@ -100,43 +100,31 @@
  * bottom bar. A single-block document has its text titles as contents.
  */
 
-import { api, appendAll, clear, errorBox, h, navigate, sessionStyle, when } from './core.js';
+import { api, clear, errorBox, h, sessionStyle, when } from './core.js';
 import { registerPoll } from './poll.js';
-import { authorName, rememberRefs, renderText, renderInline, renderMermaid } from './messages.js';
+import { authorName, renderText, renderInline, renderMermaid } from './messages.js';
 import { initials } from './one-to-one-thread-pure.js';
 import { imageFrame, fileCard, icon, thumbnail, videoReader, audioReader } from './attachments.js';
 import { ACCEPT, rendered, readableSize, SIZE_MAX } from './attachments-pure.js';
-import { pageCategory, archivePath, audiencePath, pinPath, detachPath, isAttachedDocument, originThreadInfo, attachedThreadsList, listPath, lineState as listState, archiveBannerLabel, filedBannerLabel,
-  whatsNewLabel, archivedDocumentMessage, wordsOf, nextInList } from './documents-pure.js';
-import { recordPinDocument, recordStateDocument, recordVisitDocument, setAffordanceScroll, downloadMarkdown } from './documents.js';
-import { layerPath } from './documents-screen-pure.js';
+import { pageCategory, isAttachedDocument, whatsNewLabel, archivedDocumentMessage } from './documents-pure.js';
+import { recordVisitDocument, downloadMarkdown } from './documents.js';
 import { lengthWarning } from './composer.js';
-import { ACK_MS, filterBanner, summary, currentBlock, readBlock, drafts, hiddenDrafts,
-  remarkListPath, remarkPath, documentChoices, blockChoices, asksDecision, statusClass, attachmentKey,
-  deckRoundTabs, remarkAuthor, textKey, accounts, conflict, headerBody, depositMove,
-  sendClears, followDraft, isHeader, isCard, isContent, panelContents, withPanels, isSection, isLiveSection, filtersOf, usefulFilters, doneForm, focusAfterDecision, mergeConflict,
-  keptBeforeFilter, readingGroups, filterId, documentImages, accountLabel,
-  remarksLabel, readingLine, readingMeta, leaveQuestion,
-  choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
-  leftToReview, visitOnOpen, sections, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke,
-  onlyNew, filteredView, phoneView, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
+import { ACK_MS, filterBanner, summary, currentBlock, readBlock, hiddenDrafts, remarkPath, blockChoices, asksDecision, statusClass, attachmentKey, remarkAuthor, textKey, accounts, conflict, headerBody, depositMove, sendClears, followDraft, isHeader, panelContents, isSection, isLiveSection, filtersOf, usefulFilters, focusAfterDecision, mergeConflict, keptBeforeFilter, readingGroups, filterId, documentImages, accountLabel, remarksLabel, readingLine, readingMeta, choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders, leftToReview, visitOnOpen, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { blockLineDiff, versionsPath, proposalsLabel, versionLine, openOnesOf, proposable, recentVersions } from './decks-pure.js';
-import { documentFeedbackPath, keepBoardColumns, pastLabel, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
-import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers,
-  tooLongLabel, remarksByTitle, squeeze,
-  threadReopenPath, isReadOnlyKind, readOnlyCause, readOnlyReason, threadBannerState,
-  blockCommentButtonState, verdictButtonTitle, reviewBarLabels, reviewBarPrimaryLabel, reviewBarEndActions, remarkBody } from './decks-pure.js';
+import { keepBoardColumns, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
+import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers, tooLongLabel, remarksByTitle, squeeze, readOnlyCause, readOnlyReason, blockCommentButtonState, verdictButtonTitle, remarkBody } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
-import {
-  REREAD_MS, BUREAU_WIDTH, STATUS_ICON, IDENTITY_HUMAN,
-  abbreviate, ic, localStorage, pageDrafts, shortName, windowName, nameIt,
-} from './decks-screen-shared.js';
+import { REREAD_MS, BUREAU_WIDTH, STATUS_ICON, IDENTITY_HUMAN, abbreviate, ic, localStorage, pageDrafts, shortName, windowName, nameIt } from './decks-screen-shared.js';
 import { createUploadTray } from './decks-screen-upload.js';
 import { createDeckDialogs } from './decks-screen-dialogs.js';
 import { createCardPassages } from './decks-screen-card-passages.js';
 import { createDeckGrid } from './decks-screen-grid.js';
 import { createDeckMobile } from './decks-screen-mobile.js';
+import { createDeckActions } from './decks-screen-actions.js';
+import { createDeckReview } from './decks-screen-review.js';
+import { createDeckRead } from './decks-screen-read.js';
+import { createDeckNav } from './decks-screen-nav.js';
 
 /**
  * Mounts the screen of document `docId` of thread `tid` into `hote`. `fil`: the thread read
@@ -174,19 +162,20 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     modeForce: null, colsPlanche: null, imgSize: (() => { try { const s = localStorage()?.getItem('odea.deck.imgSize'); return (s === 's' || s === 'm' || s === 'l') ? s : 'm'; } catch (e) { return 'm'; } })(), masquerDiff: true, passeChoix: 0, passeNotes: 0, feedbackSent: false, remarqueIdInitial: null, saisieCarte: new Set(), modalBloc: null,
     // multi-round review tabs: null = latest round, integer < latestRound = read-only historical round
     selectedRound: null, latestRound: 1, allRounds: [] };
-  let threadState = thread && thread.state ? thread.state : null;
-  const openThread = () => threadState === 'open';
+  // the mutable locals shared by the functions below
+  const local = { threadState: thread && thread.state ? thread.state : null, reviewGenInput: null, reviewMore: false, actionsSig: '' };
+  const openThread = () => local.threadState === 'open';
   const isPastRound = () => state.selectedRound !== null && state.latestRound > 1 && state.selectedRound < state.latestRound;
   // A wholly archived document or a historical round no longer receives writes.
   const canWrite = () => openThread() && !(state.doc && state.doc.archived_at) && !isPastRound();
   const readOnlyCauseFor = (b = null) => readOnlyCause({
-    threadState: threadState || 'closed',
+    threadState: local.threadState || 'closed',
     doc: state.doc,
     isPastRound: isPastRound(),
     block: b,
   });
   const readOnlyReasonFor = (b = null) => readOnlyReason({
-    threadState: threadState || 'closed',
+    threadState: local.threadState || 'closed',
     doc: state.doc,
     isPastRound: isPastRound(),
     block: b,
@@ -247,7 +236,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   };
   document.addEventListener('click', onClickMenuBlock);
   const onClickReviewMore = (ev) => {
-    if (!reviewMore) return;
+    if (!local.reviewMore) return;
     if (ev.target && ev.target.closest && ev.target.closest('.trv-review-bar')) return;
     setReviewMore(false);
   };
@@ -385,130 +374,21 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   clear(hostName).append(...[top, visitLine, docBanner, roundTabsEl, lineState, signal, backLine, body, mobile, reviewBarEl, sheet, box, win, bModal, cardFlow, entry].filter(Boolean));
   hostName.classList.add('trv');
 
-  // -- phones: Back closes what is open over the card (the remark sheet, the other exits)
-  // before leaving the deck. A history entry at the same address is set at opening; its
-  // removal is handled here before the router (capture listening), like the viewer's.
-  let backMark = null; // the mark of our entry, while it is in history
-  let backPending = null; // what follows the removal of our entry, while it is under way
-  const onBackGesture = (ev) => {
-    if (backPending) {
-      ev.stopImmediatePropagation();
-      const then = backPending;
-      backPending = null;
-      then();
-      syncBack();
-      return;
-    }
-    // landing on our entry: what closes was opened above it (the viewer)
-    if (!backMark || (ev.state && ev.state.deckOver === backMark)) return;
-    ev.stopImmediatePropagation();
-    backMark = null;
-    if (state.feuille) openSheet(false); else setReviewMore(false);
-    syncBack();
-  };
-  window.addEventListener('popstate', onBackGesture, true);
-  function syncBack() {
-    if (state.demonte || backPending) return;
-    const open = state.mode === 'mobile' && (state.feuille || reviewMore);
-    if (open && !backMark) {
-      backMark = `${Date.now()}-${Math.random()}`;
-      history.pushState({ ...(history.state || {}), deckOver: backMark }, '', location.href);
-    } else if (!open && backMark) {
-      backMark = null;
-      backPending = () => {};
-      history.back();
-    }
-  }
-  /** Leaves the deck, our history entry removed first (leaving is a step back too). */
-  function back() { afterBack(leaveScreen); }
-  function afterBack(then) {
-    state.feuille = false;
-    reviewMore = false;
-    syncBack();
-    if (backPending) backPending = then; else then();
-  }
-
-  /**
-   * Leave the document. A draft storage does not keep would be lost on page reload: ask on
-   * screen (no browser confirm()); in all other cases, leave.
-   */
-  function quit() {
-    const q = leaveQuestion(brs.persistant(), brs.blocs(), state.blocs.map((b) => b.id), brs.aDocument(docId));
-    if (!q) { back(); return; }
-    state.quitter = true;
-    const stay = h('button', { class: 'btn primary', type: 'button', text: tp('te.stay') });
-    const leave = h('button', { class: 'btn', type: 'button', text: tp('te.leave_anyway') });
-    stay.addEventListener('click', () => closeLeave());
-    leave.addEventListener('click', () => { closeLeave(); back(); });
-    clear(box).append(h('div', { class: 'trv-leave-c', role: 'alertdialog', 'aria-modal': 'true',
-      'aria-labelledby': 'trv-quitter-q', 'aria-describedby': 'trv-quitter-d' },
-    h('p', { class: 'trv-leave-q', id: 'trv-quitter-q', text: q }),
-    h('p', { class: 'faint', id: 'trv-quitter-d', text: tp('te.no_persist_warn') }),
-    h('div', { class: 'trv-leave-b' }, leave, stay)));
-    box.hidden = false;
-    stay.focus();
-  }
-
-  function closeLeave() {
-    state.quitter = false;
-    box.hidden = true;
-    clear(box);
-    if (!state.demonte && !withoutBack) backB.focus();
-  }
+  const {
+    onBackGesture, syncBack, back, afterBack, quit, closeLeave,
+  } = createDeckNav({
+    state, openSheet: (...a) => openSheet(...a), setReviewMore: (...a) => setReviewMore(...a), local, leaveScreen, brs, docId, box, withoutBack, backB,
+  });
 
   // -- data
   // A document to read is a text: no extracted section heading, no status filter. Each block
   // stays a card, rendered in Markdown.
   // The live sections of a document to read make its groups; its Markdown titles stay text.
-  const visible = () => {
-    if (!reading()) {
-      const v = filteredView(aShow(), state.filtre, choice());
-      return state.mode === 'mobile' ? phoneView(v) : v;
-    }
-    const blocks = state.blocs || [];
-    return { filtre: 'tout', sections: sections(blocks, isLiveSection), cartes: blocks };
-  };
-  const ids = () => visible().cartes.map((b) => b.id);
-  // what is new since the human's last feedback (`doc.retour`, deck to decide); `aShow`:
-  // the blocks the view and its filters apply to
-  const fresh = () => {
-    const r = state.doc && state.doc.feedback;
-    return r && r.new.length ? onlyNew(state.blocs, r.new) : [];
-  };
-  const aShow = () => (state.depuisRetour && accounts(fresh(), choice()).tout ? fresh() : state.blocs);
-  let backSig = '';
-  function drawBack() {
-    const n = reading() ? 0 : accounts(fresh(), choice()).tout;
-    const total = accounts(state.blocs, choice()).tout;
-    const sig = n ? `${n}|${total}|${state.depuisRetour}|${state.doc.feedback.at}` : '';
-    if (sig === backSig) return;
-    backSig = sig;
-    backLine.hidden = !n;
-    if (!n) { clear(backLine); return; }
-    const alone = !!state.depuisRetour;
-    const b = h('button', { class: 'btn small', type: 'button', dataset: { f: 'depuis' },
-      text: alone ? tp('trv.depuis_tout', { n: total }) : tp('trv.depuis_seuls') });
-    b.addEventListener('click', () => { showSinceBack(!state.depuisRetour); draw(true); });
-    clear(backLine).append(h('span', { text: tn(alone ? 'trv.depuis_on' : 'trv.depuis_off', n, { quand: when(state.doc.feedback.at) }) }), b);
-  }
-  function showSinceBack(yes) {
-    state.depuisRetour = yes;
-    state.filtre = 'tout';
-    state.fin = false;
-    state.sig = '';
-  }
-  const block = (id) => state.blocs.find((b) => b.id === id) || null;
-  /** The block that opens the panel of block `id`: its card, its choices, its verdict. */
-  const panelOf = (id) => { const b = block(id); return isContent(b) ? b.panel : id; };
-  const isNatureReading = () => isReadOnlyKind(state.doc);
-  // Single unified view: no Page / Board / Grid switch on desktop.
-  const modeDoc = () => 'planche';
-  const reading = () => false;
-  /** The agent placed the panels itself: nothing is arranged, no size to pick. */
-  const laidOut = () => !!(state.doc && state.doc.laid_out);
-  const boardCols = () => laidOut() ? 1 : (state.imgSize === 's' ? 3 : state.imgSize === 'l' ? 1 : 2);
-  // "assemblage" or "document", and their articles
-  const words = () => wordsOf(state.doc);
+  const {
+    visible, ids, aShow, drawBack, block, panelOf, isNatureReading, modeDoc, reading, laidOut, boardCols, words, choice, grid, updateHelp, setReading, setCurrent, signalDoc, read, readingNote, setBanner,
+  } = createDeckRead({
+    state, backLine, draw, right, sheet, margin, mSom, help, SHORTCUTS, stack, center, tid, docId, onDocument, visitLine, hostName, lineState, drawRoundTabs: (...a) => drawRoundTabs(...a), drawActions: (...a) => drawActions(...a), drawReviewBar: (...a) => drawReviewBar(...a), readOnlyReasonFor, docBanner, local, reopenThread: (...a) => reopenThread(...a), archiveAction: (...a) => archiveAction(...a), listAction: (...a) => listAction(...a), detachAction: (...a) => detachAction(...a),
+  });
   const {
     openWindow, closeWindow, sectionDialog, moveDialog, file,
     agentDialog, correctDialog, propositionDialog,
@@ -522,735 +402,20 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     state, tid, docId, hostName, frameCenter, center, box, tray, veil, entry,
     canWrite, draw, choose, read,
   });
-  /** The names set at mount, before the document is read. */
-  function setNames() {
-    const m = words();
-    right.setAttribute('aria-label', tp('te.disc_of', { du: m.du }));
-    sheet.setAttribute('aria-label', tp('te.disc_of', { du: m.du }));
-    margin.setAttribute('aria-label', tp('te.remarks_of', { du: m.du }));
-    mSom.setAttribute('aria-label', tp('te.in_ce', { ce: m.ce }));
-  }
-  // the choices set by the agent, the default ones otherwise
-  const choice = () => documentChoices(state.doc);
-  // the grid stays accessible, and every document can switch Page / Board
-  const grid = () => false;
-  let modeHelp = '';
-  function updateHelp() {
-    // those of the panel being read: without choices, nothing to decide from the keyboard
-    const b = block(state.courant);
-    const ch = b ? blockChoices(b) : choice();
-    const mode = reading() || !ch.length ? 'lire' : 'trancher';
-    const sig = `${mode}|${grid() ? 1 : 0}|${ch.map((c) => c.cle).join(',')}`;
-    if (sig === modeHelp) return;
-    modeHelp = sig;
-    clear(help).append(...SHORTCUTS[mode](ch, grid()).map(([k, t]) => h('span', { class: k === tp('te.key_space') ? 'tard' : null },
-      ...k.split(' ').map((x) => h('kbd', { text: x })), t)));
-  }
-  function setReading() {
-    const zone = reading() ? (state.mode === 'mobile' ? stack : center) : null;
-    if (!zone) return;
-    setAffordanceScroll(zone);
-    renderMermaid().then(() => { if (!state.demonte) setAffordanceScroll(zone); });
-    if (document.fonts) document.fonts.ready.then(() => { if (!state.demonte) setAffordanceScroll(zone); });
-  }
-  /**
-   * Show `id` by the person's choice (click, J / K, gesture); a chosen heading gives way.
-   */
-  const setCurrent = (id) => { state.courant = id; state.garde = id; state.entete = null; };
+  const {
+    drawRoundTabs, setReviewMore, reopenThread, drawReviewBar,
+  } = createDeckReview({
+    state, roundTabsEl, isPastRound, read, local, reviewBarEl, syncBack, brs, docId, tid, thread, onThread, lineState, setBanner, drawActions: (...a) => drawActions(...a), draw, actionError: (...a) => actionError(...a), canWrite, readOnlyReasonFor, openThread, archiveAction: (...a) => archiveAction(...a), listAction: (...a) => listAction(...a), choice, isNatureReading, words, exitPast: (...a) => exitPast(...a),
+  });
 
-  async function readRemarks() {
-    const items = [];
-    let after = null;
-    for (let i = 0; i < 20; i++) {
-      const q = new URLSearchParams({ limit: '200' });
-      if (after) q.set('after', after);
-      const page = await api('GET', `${remarkListPath(tid, docId)}?${q}`);
-      if (page) rememberRefs(page.refs, (page.items || []).map((r) => r && r.body).filter(Boolean));
-      for (const r of (page && page.items) || []) {
-        const v = remarkList(r);
-        if (v) items.push(v);
-      }
-      if (!page || !page.has_more || !page.next_cursor) break;
-      after = page.next_cursor;
-    }
-    return items;
-  }
-
-  /** The breadcrumb follows the document and its state in the list. */
-  function signalDoc() {
-    if (onDocument && state.doc) onDocument({ ...state.doc, human_state: state.humain });
-  }
-
-  function drawRoundTabs() {
-    const tabs = deckRoundTabs(state.doc, state.latestRound, state.allRounds);
-    roundTabsEl.hidden = tabs.length <= 1;
-    if (roundTabsEl.hidden) { clear(roundTabsEl); return; }
-    const activeN = state.selectedRound !== null ? state.selectedRound : state.latestRound;
-    const liveBlocks = (state.blocs || []).filter(isCard);
-    const liveCount = liveBlocks.length;
-    const allImages = liveCount > 0 && liveBlocks.every((b) => b.type === 'attachment' && b.attachment && /^image\//.test(b.attachment.type || ''));
-    const hintText = isPastRound()
-      ? tp('te.round_past_ro', { n: state.selectedRound })
-      : tp('te.round_history_hint', { n: 1 });
-    clear(roundTabsEl).append(
-      ...tabs.map((tab) => {
-        const on = tab.n === activeN;
-        const suffix = tab.reviewed
-          ? tp('te.round_reviewed')
-          : (tab.current ? tn(allImages ? 'docs.images_count' : 'docs.blocks', liveCount) : tp('te.round_open'));
-        const btn = h('button', {
-          class: `chip trv-round-tab${on ? ' on' : ''}`,
-          type: 'button',
-          role: 'tab',
-          'aria-selected': String(on),
-          dataset: { round: String(tab.n) },
-          text: `${tp('docs.round_n', { n: tab.n })} · ${suffix}`,
-        });
-        btn.addEventListener('click', () => {
-          const nextRound = tab.current ? null : tab.n;
-          if (nextRound === state.selectedRound) return;
-          state.selectedRound = nextRound;
-          state.sig = '';
-          read();
-        });
-        return btn;
-      }),
-      h('span', { class: 'trv-round-hint faint', text: hintText }),
-    );
-    // phones: the rounds scroll on one line, the shown one in sight
-    const shownTab = roundTabsEl.querySelector('.trv-round-tab.on');
-    if (state.mode === 'mobile' && shownTab) roundTabsEl.scrollLeft = Math.max(0, shownTab.offsetLeft - 12);
-  }
-
-  let reviewGenInput = null;
-  let reviewMore = false; // secondary end-of-review menu (and general remark on phones), unfolded
-  function setReviewMore(open) {
-    reviewMore = open;
-    reviewBarEl.classList.toggle('is-open', open);
-    const b = reviewBarEl.querySelector('.trv-review-more');
-    if (b) b.setAttribute('aria-expanded', String(open));
-    const m = reviewBarEl.querySelector('.trv-review-menu');
-    if (m) m.hidden = !open;
-    syncBack();
-  }
-  function pendingFeedbackCount() {
-    const genDraft = (reviewGenInput ? reviewGenInput.value : brs.lireDocument(docId)).trim() ? 1 : 0;
-    return (state.passeChoix || 0) + (state.passeNotes || 0) + genDraft;
-  }
-
-  let reopeningThread = false;
-  async function reopenThread(triggerBtn = null) {
-    if (reopeningThread || threadState !== 'closed') return;
-    reopeningThread = true;
-    if (triggerBtn) triggerBtn.disabled = true;
-    try {
-      const updated = await api('POST', threadReopenPath(tid), { reason: tp('te.reopen_from_doc_reason') });
-      if (state.demonte) return;
-      threadState = (updated && updated.state) || 'open';
-      if (thread) thread.state = threadState;
-      if (onThread) {
-        onThread(updated && updated.id ? updated : (thread ? { ...thread, state: threadState } : { id: tid, state: threadState }));
-      }
-      lineState.hidden = true;
-      state.sig = '';
-      actionsSig = '';
-      state.sigCompo = '';
-      setBanner();
-      drawActions();
-      drawReviewBar();
-      draw(true);
-    } catch (e) {
-      if (triggerBtn && triggerBtn.isConnected) triggerBtn.disabled = false;
-      actionError(e);
-    } finally {
-      reopeningThread = false;
-    }
-  }
-
-  function drawReviewBar() {
-    const d = state.doc;
-    if (!d) {
-      reviewMore = false;
-      reviewBarEl.hidden = true;
-      reviewBarEl.classList.remove('is-readonly', 'is-open');
-      clear(reviewBarEl);
-      reviewGenInput = null;
-      return;
-    }
-    if (!canWrite()) {
-      reviewMore = false;
-      reviewBarEl.hidden = false;
-      reviewBarEl.classList.add('is-readonly');
-      reviewBarEl.classList.remove('is-open');
-      reviewGenInput = null;
-      const reason = readOnlyReasonFor(null);
-      const filed = !!(state.humain && state.humain.state === 'filed');
-      const roActions = [];
-      if (threadState === 'closed') {
-        const reopenBtn = h('button', {
-          class: 'btn primary trv-review-reopen',
-          type: 'button',
-          text: tp('te.reopen_thread_short'),
-          title: tp('te.reopen_to_comment'),
-        });
-        reopenBtn.addEventListener('click', () => reopenThread(reopenBtn));
-        roActions.push(reopenBtn);
-      }
-      if (isPastRound()) {
-        const latestBtn = h('button', {
-          class: 'btn trv-review-latest',
-          type: 'button',
-          text: tp('te.review_back_latest'),
-        });
-        latestBtn.addEventListener('click', () => {
-          state.selectedRound = null;
-          state.sig = '';
-          read();
-        });
-        roActions.push(latestBtn);
-      }
-      if (d.archived_at && openThread()) {
-        const restoreBtn = h('button', {
-          class: 'btn trv-review-restore',
-          type: 'button',
-          text: tp('de.restore'),
-        });
-        restoreBtn.addEventListener('click', () => archiveAction('restore'));
-        roActions.push(restoreBtn);
-      }
-      if (!d.archived_at && !filed) {
-        const dismissBtn = h('button', {
-          class: 'btn trv-review-dismiss',
-          type: 'button',
-          text: tp('docs.dismiss'),
-          title: tp('te.file_tip_short'),
-        });
-        dismissBtn.addEventListener('click', () => listAction('file'));
-        roActions.push(dismissBtn);
-      }
-      appendAll(clear(reviewBarEl), [
-        h('div', { class: 'trv-review-ro-reason', role: 'status', text: reason }),
-        roActions.length ? h('div', { class: 'trv-review-actions' }, ...roActions) : null,
-      ]);
-      return;
-    }
-    reviewBarEl.hidden = false;
-    reviewBarEl.classList.remove('is-readonly');
-    const b = summary(state.blocs, choice());
-    const remCount = (state.remarques && state.remarques.length)
-      || (state.blocs || []).reduce((acc, x) => acc + ((x && x.remarks && x.remarks.length) || 0), 0);
-    const isReadOnlyKindDoc = isNatureReading();
-    const barLabels = reviewBarLabels(d);
-    const countText = isReadOnlyKindDoc
-      ? (remCount > 0 ? tn('docs.remarks', remCount) : words().Nom)
-      : `${b.tranches} / ${b.total}`;
-    const progBar = isReadOnlyKindDoc ? null : h('div', { class: 'trv-review-prog', role: 'img', 'aria-label': tp('te.decided_of', { n: b.tranches, m: b.total }) },
-      b.parts.map((p) => h('i', { class: p.classe, style: `width:${p.pct}%` })));
-    const prevVal = reviewGenInput ? reviewGenInput.value : brs.lireDocument(docId);
-    const prevFocused = reviewGenInput && document.activeElement === reviewGenInput;
-    const genInput = h('input', {
-      class: 'trv-review-gen',
-      type: 'text',
-      value: prevVal,
-      placeholder: barLabels.placeholder,
-      'aria-label': barLabels.ariaLabel,
-    });
-    reviewGenInput = genInput;
-    const pendingN = pendingFeedbackCount();
-    const endBar = reviewBarEndActions(d, { pendingCount: pendingN, layout: state.mode });
-    const finishBtn = h('button', {
-      class: 'btn primary sends-agent trv-review-finish',
-      type: 'button',
-      text: endBar.primary.label,
-      title: endBar.primary.title,
-    });
-    genInput.addEventListener('input', () => {
-      brs.garderDocument(docId, genInput.value);
-      finishBtn.textContent = reviewBarPrimaryLabel(endBar.primary.baseLabel, pendingFeedbackCount());
-    });
-    genInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && !ev.shiftKey) {
-        ev.preventDefault();
-        setReviewMore(false);
-        exitPast(endBar.primary.action);
-      }
-    });
-    finishBtn.addEventListener('click', () => {
-      setReviewMore(false);
-      exitPast(endBar.primary.action);
-    });
-
-    const secondaryBtns = endBar.secondaryMenu.items.map((item) => {
-      const btn = h('button', {
-        class: `btn sends-agent trv-review-menu-item ${item.className}`,
-        type: 'button',
-        role: 'menuitem',
-        text: item.label,
-        title: item.title,
-      });
-      btn.addEventListener('click', () => {
-        setReviewMore(false);
-        exitPast(item.action);
-      });
-      return btn;
-    });
-    const secondaryMenuEl = h('div', {
-      class: 'trv-review-menu',
-      role: 'menu',
-      hidden: !reviewMore,
-    }, ...secondaryBtns);
-
-    // wide and phone: the line keeps the secondary menu trigger and the main "Send and file away" button
-    const moreBtn = h('button', {
-      class: 'btn trv-review-more',
-      type: 'button',
-      text: endBar.secondaryMenu.label,
-      title: endBar.secondaryMenu.title,
-      'aria-haspopup': 'menu',
-      'aria-expanded': String(reviewMore),
-    });
-    moreBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      setReviewMore(!reviewMore);
-    });
-
-    reviewBarEl.classList.toggle('is-open', reviewMore);
-    clear(reviewBarEl).append(
-      h('div', { class: 'trv-review-meta' },
-        h('span', { class: 'trv-review-count', text: countText }),
-        progBar),
-      genInput,
-      secondaryMenuEl,
-      h('div', { class: 'trv-review-actions' }, moreBtn, finishBtn),
-    );
-    if (prevFocused) genInput.focus({ preventScroll: true });
-  }
-
-  async function read() {
-    const gone = Date.now();
-    try {
-      const qs = new URLSearchParams();
-      if (state.archives) qs.set('archived', 'true');
-      if (state.selectedRound !== null) qs.set('round', String(state.selectedRound));
-      const qStr = qs.toString();
-      const d = await api('GET', `/api/v3/threads/${tid}/decks/${docId}${qStr ? `?${qStr}` : ''}`);
-      if (state.demonte) return;
-      const deckTexts = [];
-      for (const b of (d && d.blocks) || []) {
-        if (b && b.content) deckTexts.push(b.content);
-        for (const rm of (b && b.remarks) || []) if (rm && rm.body) deckTexts.push(rm.body);
-      }
-      for (const rm of (d && d.global_remarks) || []) if (rm && rm.body) deckTexts.push(rm.body);
-      rememberRefs(d && d.refs, deckTexts);
-      if (Array.isArray(d.rounds) && d.rounds.length) {
-        state.allRounds = d.rounds;
-        state.latestRound = Math.max(state.latestRound, d.round || 1, ...d.rounds.map((r) => Number(r.n) || 1));
-      } else if (state.selectedRound === null && Number.isInteger(d.round) && d.round > 0) {
-        state.latestRound = Math.max(state.latestRound, d.round);
-      }
-      // GET …/decks/{d} does not carry `seen_at`: the visit of this opening gives it.
-      state.doc = state.vuLe ? { ...d, seen_at: state.vuLe } : d;
-      state.blocs = withPanels(d.blocks || []);
-      // decided only at opening; what arrives afterwards does not change the view
-      if (state.depuisRetour === null) {
-        state.depuisRetour = accounts(fresh(), choice()).tout > 0;
-        if (state.depuisRetour) visitLine.hidden = true;
-      }
-      // the state in the human's list; an action done here after this read started wins.
-      if (state.humainT < gone && d.human_state) { state.humain = listState({ human_state: d.human_state }); state.humainT = 0; }
-      hostName.classList.toggle('lire', reading());
-      setNames();
-      signalDoc();
-      updateHelp();
-      lineState.hidden = true;
-      setBanner();
-      drawRoundTabs();
-      drawActions();
-      drawReviewBar();
-    } catch (e) {
-      if (state.demonte) return;
-      if (!state.doc) { clear(lineState).appendChild(errorBox(e)); lineState.hidden = false; }
-      return;
-    }
-    try {
-      state.remarques = await readRemarks();
-      if (state.remarqueIdInitial === null) {
-        state.remarqueIdInitial = state.remarques.reduce((m, r) => Math.max(m, r.id || 0), 0);
-      }
-      state.remErreur = null;
-    } catch (e) {
-      if (state.demonte) return;
-      state.remErreur = e;
-    }
-    draw();
-  }
-
-  function readingNote(b = null) {
-    return readOnlyReasonFor(b);
-  }
-
-  /**
-   * The top banner: closed/archived parent thread (with 1-click reopen when closed),
-   * archived document ("Restore"), or filed on the human's side ("Put back in my list").
-   */
-  function setBanner() {
-    clear(docBanner);
-    const d = state.doc;
-    const filed = state.humain && state.humain.state === 'filed';
-    const tb = threadBannerState(threadState ? { state: threadState } : null);
-    const banners = [];
-    if (tb) {
-      const reopenBtn = tb.canReopen
-        ? h('button', { class: 'btn small primary trv-reopen-btn', type: 'button', text: tb.reopenLabel })
-        : null;
-      if (reopenBtn) reopenBtn.addEventListener('click', () => reopenThread(reopenBtn));
-      banners.push(h('div', { class: `doc-archive doc-thread-ro doc-thread-${tb.state}`, role: 'status' },
-        h('span', { text: tb.text }),
-        reopenBtn ? h('span', { class: 'doc-archive-sep', 'aria-hidden': 'true', text: '—' }) : null,
-        reopenBtn));
-    }
-    if (d && (d.archived_at || filed)) {
-      const b = d.archived_at ? h('button', { class: 'btn small', type: 'button', text: tp('de.restore') })
-        : h('button', { class: 'btn small', type: 'button', text: tp('dt.put_back'),
-          title: tp('te.put_back_tip') });
-      b.addEventListener('click', () => (d.archived_at ? archiveAction('restore') : listAction('unfile')));
-      banners.push(h('div', { class: `doc-archive${d.archived_at ? '' : ' doc-filed'}`, role: 'status' },
-        h('span', { text: d.archived_at ? archiveBannerLabel(d.archived_by, when(d.archived_at))
-          : filedBannerLabel(state.humain, state.humain.filed_at ? when(state.humain.filed_at) : '') }),
-        h('span', { class: 'doc-archive-sep', 'aria-hidden': 'true', text: '—' }),
-        b));
-    }
-    const origin = originThreadInfo(d);
-    if (origin) {
-      const originLink = h('a', { href: origin.href, text: origin.label });
-      const detachBtn = h('button', { class: 'btn small', type: 'button', text: tp('docs.detach_btn'), title: tp('docs.detach_tip') });
-      detachBtn.addEventListener('click', () => detachAction(null));
-      banners.push(h('div', { class: 'doc-archive doc-origin-bar', role: 'status' },
-        originLink,
-        origin.readonly ? h('span', { class: 'doc-sign ro', text: tp('docs.attached_readonly') }) : null,
-        h('span', { class: 'doc-archive-sep', 'aria-hidden': 'true', text: '—' }),
-        detachBtn));
-    } else if (d) {
-      const shared = attachedThreadsList(d);
-      if (shared.length) {
-        const items = [];
-        for (const link of shared) {
-          const subj = link.thread_subject ? ` ${link.thread_subject}` : '';
-          const ro = link.access_mode === 'read' ? ` (${tp('docs.attached_readonly')})` : '';
-          const revokeBtn = h('button', {
-            class: 'btn small',
-            type: 'button',
-            text: tp('docs.detach_btn'),
-            title: tp('docs.detach_target_tip', { id: link.thread_id }),
-          });
-          revokeBtn.addEventListener('click', () => detachAction(link.thread_id));
-          items.push(h('span', { class: 'doc-shared-item' },
-            h('a', { href: `/threads/${link.thread_id}`, text: `#${link.thread_id}${subj}${ro}` }),
-            ' ',
-            revokeBtn));
-        }
-        banners.push(h('div', { class: 'doc-archive doc-shared-bar', role: 'status' },
-          h('span', { text: tp('docs.shared_in_label') }),
-          ' ',
-          ...items));
-      }
-    }
-    docBanner.hidden = !banners.length;
-    if (banners.length) docBanner.append(...banners);
-  }
-
-  /** Detach this document from the current thread (or revoke another attached thread from origin). */
-  async function detachAction(targetTid = null) {
-    try {
-      const body = targetTid ? { target_thread_id: targetTid } : {};
-      await api('POST', detachPath(tid, docId), body);
-      if (state.demonte) return;
-      state.menu = false;
-      if (!targetTid || targetTid === tid) {
-        if (typeof back === 'function') back();
-        else navigate(`/threads/${tid}`);
-        return;
-      }
-      state.sig = '';
-      read();
-    } catch (e) {
-      actionError(e);
-    }
-  }
-
-  function actionError(e) {
-    const light = archivedDocumentMessage(e, words());
-    lineState.hidden = false;
-    clear(lineState).appendChild(light
-      ? h('div', { class: 'error-line', role: 'alert', text: light }) : errorBox(e));
-  }
-
-  /** Archive for everyone, or restore. */
-  async function archiveAction(action) {
-    try {
-      const update = await api('POST', archivePath(tid, 'travail', docId, action));
-      if (state.demonte) return;
-      if (update && update.id) state.doc = { ...state.doc, ...update, blocks: (update.blocks && update.blocks.length) ? update.blocks : state.blocs };
-      state.menu = false;
-      state.sig = '';
-      setBanner();
-      signalDoc();
-      drawActions();
-      draw(true);
-    } catch (e) {
-      actionError(e);
-    }
-  }
-
-  /**
-   * pin or unpin this document/deck in 1 click (direct toggle according to the active
-   * state).
-   */
-  async function togglePin() {
-    if (state.geste || !state.doc || state.doc.archived_at) return;
-    state.geste = true;
-    const action = state.doc.pinned_at ? 'unpin' : 'pin';
-    try {
-      const update = await api('POST', pinPath(tid, 'travail', docId, action));
-      state.geste = false;
-      if (state.demonte) return;
-      const pin = update && 'pinned_at' in update ? update.pinned_at : (action === 'pin' ? new Date().toISOString() : null);
-      const byPin = update && 'pinned_by' in update ? update.pinned_by : null;
-      state.doc = { ...state.doc, pinned_at: pin, pinned_by: byPin };
-      recordPinDocument(tid, docId, pin, byPin);
-      clear(lineState);
-      lineState.hidden = true;
-      signalDoc();
-      drawActions();
-      if (state.menu) drawMenu();
-    } catch (e) {
-      state.geste = false;
-      if (!state.demonte) actionError(e);
-    }
-  }
-
-  // -- what the human does with it
-  // -----------------------------------------------------------
-
-  /**
-   * The document changes state in the human's list: the page, the breadcrumb and the thread
-   * card show it right away.
-   */
-  function setHuman(change) {
-    const le = change.state === 'filed' ? new Date().toISOString() : null;
-    state.humain = { ...(state.humain || {}), comment: null, filed_at: le, ...change };
-    state.humainT = Date.now();
-    recordStateDocument(tid, docId, change);
-    clear(lineState);
-    lineState.hidden = true;
-    setBanner();
-    signalDoc();
-    drawActions();
-  }
-
-  /**
-   * An action on the human's list, for this document alone (POST /api/v3/ui/documents/…):
-   * `file` (the author will learn "read": the page is open), `unfile` (Put back in my
-   * list), `new`.
-   */
-  async function listAction(action) {
-    if (state.geste) return;
-    state.geste = true;
-    try {
-      await api('POST', listPath(action), { ids: [docId] });
-    } catch (e) {
-      state.geste = false;
-      if (!state.demonte) actionError(e);
-      return;
-    }
-    state.geste = false;
-    if (state.demonte) return;
-    state.menu = false;
-    drawMenu();
-    setHuman(action === 'file' ? { state: 'filed', comment: 'read' } : { state: action === 'new' ? 'new' : 'open' });
-    if (action === 'file') updateNext();
-  }
-
-  /**
-   * Unified bottom-bar exits:
-   * - `send`: sends general draft (if any) + pending feedback, wakes agent once, closes deck
-   *   and returns where the human came from (NOT filed: the agent's next round shows in it).
-   * - `validate`: sends general draft (if any) + settled signal, files the deck, and returns.
-   * - `discuss`: sends general draft/feedback if any (NOT filed either), and opens the thread
-   *   with the composer prefilled "À propos de « <title> » : ".
-   * Only `validate` ("I'm done, file it") files the deck (#123).
-   */
-  async function exitPast(action) {
-    if (state.geste) return;
-    state.geste = true;
-    try {
-      const genText = (reviewGenInput ? reviewGenInput.value : brs.lireDocument(docId)).trim();
-      if (genText) {
-        await sendRemark(null, null, genText);
-        brs.garderDocument(docId, '');
-        if (reviewGenInput) reviewGenInput.value = '';
-      }
-      const apiAction = action === 'discuss' ? 'send' : action;
-      const hasPending = (state.passeChoix || 0) + (state.passeNotes || 0) > 0;
-      if (apiAction !== 'send' || hasPending || action === 'send') {
-        const body = { action: apiAction };
-        if (state.remarqueIdInitial !== null) body.since_remark_id = state.remarqueIdInitial;
-        await api('POST', documentFeedbackPath(tid, docId), body);
-      }
-    } catch (e) {
-      state.geste = false;
-      if (!state.demonte) actionError(e);
-      return;
-    }
-    state.geste = false;
-    if (state.demonte) return;
-    const cat = pageCategory(state.doc);
-    if (state.doc) {
-      state.doc = { ...state.doc, state: 'reviewed', reviewed_at: new Date().toISOString() };
-      signalDoc();
-    }
-    state.passeChoix = 0;
-    state.passeNotes = 0;
-    state.feedbackSent = true;
-    const allIds = [
-      ...(state.remarques || []).map((r) => r.id),
-      ...(state.blocs || []).flatMap((b) => (b.remarks || []).map((r) => r.id)),
-    ].filter((n) => Number.isFinite(n));
-    if (allIds.length) state.remarqueIdInitial = Math.max(...allIds);
-
-    if (action === 'discuss') {
-      setHuman({ state: 'open' });
-      const titleText = (state.doc && state.doc.title) ? state.doc.title : `#${docId}`;
-      try { sessionStorage.setItem(`odea.prefill.${tid}`, `À propos de « ${titleText} » : `); } catch (e) {}
-      afterBack(() => navigate(`/threads/${tid}`));
-      return;
-    }
-    if (action === 'send') {
-      // Close the deck and return to where the human came from (NOT filed).
-      back();
-      return;
-    }
-    // `validate`: file and return (or go to next).
-    setHuman({ state: 'filed', comment: cat === 'trancher' ? 'decided' : 'read' });
-    back();
-  }
-
-  /**
-   * "It's for me" / "It's a note between agents": the author receives a one-line sign.
-   */
-  async function reclassify(audience) {
-    if (state.geste) return;
-    state.geste = true;
-    try {
-      await api('POST', audiencePath(tid, docId), { audience });
-    } catch (e) {
-      state.geste = false;
-      if (!state.demonte) actionError(e);
-      return;
-    }
-    state.geste = false;
-    if (state.demonte) return;
-    state.doc = { ...state.doc, audience };
-    state.menu = false;
-    drawMenu();
-    recordStateDocument(tid, docId, { audience });
-    signalDoc();
-    drawActions();
-    updateNext();
-  }
-
-  /** "For me" (GET /api/v3/ui/documents?view=for_me), for "Next ›". */
-  function readForMe() {
-    return api('GET', '/api/v3/ui/documents?view=for_me&limit=200').then((r) => (r && r.items) || [], () => null);
-  }
-
-  /**
-   * The next one of "For me" after this document: the known list keeps order once the
-   * document is filed (`suivantDeListe`).
-   */
-  async function updateNext() {
-    if (pageCategory(state.doc) !== 'pour_toi') return;
-    const after = await readForMe();
-    if (state.demonte || !after) return;
-    state.suivant = nextInList(state.liste || after, after, `${tid}:${docId}`);
-    state.liste = after;
-    drawActions();
-  }
-
-  function goNext() {
-    const s = state.suivant;
-    if (s) navigate(layerPath(s.thread_id, `t${s.id}`));
-  }
-
-  /**
-   * "Archive for everyone…" is confirmed on screen: it leaves everyone's lists, agents
-   * included.
-   */
-  function confirmArchiver() {
-    state.menu = false;
-    drawMenu();
-    const yes = h('button', { class: 'btn danger', type: 'button', text: tp('docs.archive_all') });
-    const no = h('button', { class: 'btn', type: 'button', text: tp('common.cancel') });
-    const close = () => { box.hidden = true; clear(box); };
-    no.addEventListener('click', close);
-    yes.addEventListener('click', () => { close(); archiveAction('archive'); });
-    clear(box).append(h('div', { class: 'trv-leave-c', role: 'alertdialog', 'aria-modal': 'true',
-      'aria-labelledby': 'trv-arch-q' },
-    h('p', { class: 'trv-leave-q', id: 'trv-arch-q', text: tp('te.arch_confirm_q', { ce: words().ce }) }),
-    h('p', { class: 'faint', text: tp('te.arch_confirm_d') }),
-    h('div', { class: 'trv-leave-b' }, no, yes)));
-    box.hidden = false;
-    no.focus();
-  }
-
-  /**
-   * The action bar. On phones, the main action alone; the others go into the ⋯ menu. Redrawn
-   * only if what it shows changes.
-   */
-  let actionsSig = '';
-  function drawActions() {
-    const d = state.doc;
-    const cat = pageCategory(d);
-    const filed = !!(state.humain && state.humain.state === 'filed');
-    const tel = state.mode === 'mobile';
-    const f = d && cat === 'trancher' ? doneForm(d, state.blocs) : null;
-    const s = state.suivant;
-    const past = pastLabel(state.passeChoix, state.passeNotes);
-    const aFeedback = (state.passeChoix + state.passeNotes) > 0
-      || (state.blocs || []).some((b) => !b.archived && (b.status === 'to_redo' || ((b.remarks || []).some((r) => !r.resolved_at && r.by && r.by.agent_type === IDENTITY_HUMAN))));
-    const sig = [d ? 1 : 0, d && d.archived_at ? 1 : 0, d && d.pinned_at ? 1 : 0, cat, filed ? 1 : 0, tel ? 1 : 0, f ? `${f.forme}${f.reste}` : '',
-      s ? `${s.thread_id}:${s.id}` : '', canWrite() ? 1 : 0, past, aFeedback ? 1 : 0].join('|');
-    if (sig === actionsSig) return;
-    actionsSig = sig;
-    const out = [];
-    const button = (text, cssClass, help, run, icon) => {
-      const b = h('button', { class: `btn${cssClass ? ` ${cssClass}` : ''}`, type: 'button', title: help },
-        icon ? ic(icon) : null, h('span', { text: text }));
-      b.addEventListener('click', run);
-      return b;
-    };
-    // Clean header: no duplicate "Valider & Ranger" button, no "gardé au calme" pill,
-    // and Pin lives in the ⋯ menu. Keep only "C'est pour moi" (agent notes), "Ranger"
-    // when read-only, and "Suivant ›" when applicable.
-    pinB.hidden = true;
-    if (d && !d.archived_at) {
-      if (cat === 'note' && !filed) {
-        out.push(button(tp('dt.is_for_me'), '', tp('te.for_me_tip'),
-          () => reclassify('human')));
-      } else if (!canWrite() && !filed) {
-        out.push(button(tp('docs.dismiss'), 'primary', tp('te.file_tip_short'), () => listAction('file'), 'ok'));
-      }
-    }
-    if (s && cat === 'pour_toi' && (!tel || filed || (d && d.archived_at))) {
-      out.push(button(tp('te.next_btn'), filed ? 'primary' : '', tp('te.next_tip', { titre: s.title }), goNext));
-    }
-    docActions.replaceChildren(...out);
-    docActions.hidden = !out.length;
-    if (state.menu) drawMenu();
-  }
+  const {
+    detachAction, actionError, archiveAction, togglePin, listAction, exitPast, reclassify, updateNext, goNext, confirmArchiver, drawActions,
+  } = createDeckActions({
+    tid, docId, state, back, read, words, lineState, setBanner, signalDoc, draw, drawMenu, local, brs, sendRemark: (...a) => sendRemark(...a), afterBack, box, canWrite, pinB, docActions,
+  });
 
   function fingerprint() {
-    return [threadState || '', isPastRound() ? 1 : 0, state.filtre, state.depuisRetour ? 1 : 0, modeDoc(), boardCols(), laidOut() ? 1 : 0, state.masquerDiff ? 1 : 0, [...state.saisieCarte].join('.'), choice().map((c) => c.cle).join(','), state.archives, state.doc && state.doc.archived_at ? 1 : 0, state.courant, state.garde, state.entete, state.cible, state.mode, state.fin, state.plusTard.size, state.menuBloc, [...state.remOuvertes].join('.'),
+    return [local.threadState || '', isPastRound() ? 1 : 0, state.filtre, state.depuisRetour ? 1 : 0, modeDoc(), boardCols(), laidOut() ? 1 : 0, state.masquerDiff ? 1 : 0, [...state.saisieCarte].join('.'), choice().map((c) => c.cle).join(','), state.archives, state.doc && state.doc.archived_at ? 1 : 0, state.courant, state.garde, state.entete, state.cible, state.mode, state.fin, state.plusTard.size, state.menuBloc, [...state.remOuvertes].join('.'),
       (state.remarques || []).map((r) => `${r.id}${r.resolved_at ? 'r' : ''}`).join(','), state.remErreur ? 1 : 0, ...state.blocs.map((b) =>
       `${b.id}:${b.version}:${b.beside ? 1 : 0}:${b.status}:${b.previous_verdict ? b.previous_verdict.version : ''}:${b.archived ? 1 : 0}:${(b.remarks || []).length}:${state.notes.get(b.id) || ''}:${state.envoi.has(b.id) ? 1 : 0}:${brs.a(b.id) ? 1 : 0}:${openOnesOf(b).join('.')}`)].join('|');
   }
@@ -3286,7 +2451,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     // Escape in an input leaves it, without closing the document
     if (ev.key === 'Escape' && input && hostName.contains(input)) { ev.preventDefault(); input.blur(); return true; }
     if (state.menu && ev.key === 'Escape') { ev.preventDefault(); state.menu = false; drawMenu(); return true; }
-    if (reviewMore && ev.key === 'Escape') { ev.preventDefault(); setReviewMore(false); return true; }
+    if (local.reviewMore && ev.key === 'Escape') { ev.preventDefault(); setReviewMore(false); return true; }
     if (state.feuille && ev.key === 'Escape') { ev.preventDefault(); openSheet(false); return true; }
     // Escape removes "Comment", then the empty input of a passage, then the choice of a card
     if (ev.key === 'Escape' && !flow.hidden) {
