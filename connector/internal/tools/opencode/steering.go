@@ -26,7 +26,7 @@ import (
 const (
 	steerConfirmWait = 30 * time.Minute
 	steerPollStep    = 2 * time.Second
-	pollLimit        = 40 // messages read by the sondage: the last ones only
+	pollLimit        = 10 // messages read at a new step: the last ones only
 )
 
 var markerIDRe = regexp.MustCompile(`^[0-9A-Za-z_.-]+$`)
@@ -114,6 +114,8 @@ type serverPort struct {
 	errs    string
 	// out: the turn's output file, read when the server is gone.
 	out string
+	// reads: the step-driven reading of this turn's server (nil: every call reads).
+	reads *stepRead
 }
 
 // messageIDFor (pure): the id of the message of a hand, in the form of the server's own
@@ -204,7 +206,12 @@ func turnIsClosed(errs string) bool {
 // else from what the helper wrote to the turn's output at the end of the run.
 func (p *serverPort) answered() []sessionMessage {
 	if p.url != "" {
-		if msgs, err := fetchMessages(p.hc, p.url, p.pw, p.sid, pollLimit); err == nil {
+		fetch := func() ([]sessionMessage, error) { return fetchMessages(p.hc, p.url, p.pw, p.sid, pollLimit) }
+		if p.reads == nil {
+			if msgs, err := fetch(); err == nil {
+				return answeredUsers(msgs)
+			}
+		} else if msgs, ok := p.reads.read(p.out, fetch); ok {
 			return answeredUsers(msgs)
 		}
 	}
@@ -286,7 +293,7 @@ func (a *Agent) livePort(key string) (*serverPort, *persistedTurn, *conversation
 	if sid == "" {
 		return nil, nil, nil
 	}
-	return &serverPort{hc: &http.Client{Timeout: 5 * time.Second}, url: url, pw: pw, sid: sid, model: model, variant: variant, errs: ev.Errors, out: ev.Output}, ev, c
+	return &serverPort{hc: &http.Client{Timeout: 5 * time.Second}, url: url, pw: pw, sid: sid, model: model, variant: variant, errs: ev.Errors, out: ev.Output, reads: a.readsFor(key, ev.Errors)}, ev, c
 }
 
 // SteerWaiting: turnspine.MidTurnSteerer. The waiting messages are handed to the turn's

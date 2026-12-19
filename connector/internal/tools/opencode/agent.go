@@ -73,6 +73,7 @@ type Agent struct {
 	smu     sync.Mutex
 	books   map[string]*turnspine.HandBook // the hands of the turns in flight, by turn key
 	polling map[string]bool
+	reads   map[string]*stepRead // the step-driven readings of the turn of each conversation
 }
 
 // New: the OpenCode adapter. `conf`: its section of the machine configuration
