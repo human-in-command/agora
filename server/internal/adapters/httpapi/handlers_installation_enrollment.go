@@ -104,11 +104,6 @@ func installationCodeDefect(raw string) string {
 	return ""
 }
 
-type installationCodeDefectDetailsJSON struct {
-	Defaut string `json:"defaut"`
-	Defect string `json:"defect"`
-}
-
 type installationVerifyResponseJSON struct {
 	State      string  `json:"state"`
 	Linked     *string `json:"linked,omitempty"`
@@ -134,7 +129,7 @@ type connectorRevokeResponseJSON struct {
 func malformedInstallationCodeRefusal(defect string) *domain.Refusal {
 	ref := domain.NewRefusal(http.StatusBadRequest, apiv3.RefusalCode("code_malformed"),
 		"Malformed installation code: "+defect+".", installCodeWhatToDo)
-	ref.Details = rawMapToAnyMap(anyToRawMap(installationCodeDefectDetailsJSON{Defaut: defect, Defect: defect}))
+	ref.Details = map[string]any{"defaut": defect, "defect": defect}
 	return ref
 }
 

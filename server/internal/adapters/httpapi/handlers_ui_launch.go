@@ -14,12 +14,12 @@ import (
 )
 
 type launchOfferJSON struct {
-	InstallationID int64  `json:"installation_id"`
-	Machine        string `json:"machine"`
-	Tool           string `json:"tool"`
-	Version        string `json:"version"`
-	Capabilities   any    `json:"capabilities"`
-	Models         []any  `json:"models"`
+	InstallationID int64                      `json:"installation_id"`
+	Machine        string                     `json:"machine"`
+	Tool           string                     `json:"tool"`
+	Version        string                     `json:"version"`
+	Capabilities   map[string]json.RawMessage `json:"capabilities"`
+	Models         []launchModelJSON          `json:"models"`
 	// RequiresModel: the tool cannot be launched while Models is empty.
 	RequiresModel     bool             `json:"requires_model,omitempty"`
 	Repositories      []launchRepoJSON `json:"repositories"`
@@ -94,7 +94,7 @@ func (rt *Router) queryLaunchOffers(ctx context.Context, userID int64) ([]launch
 			Machine:           inst.MachineName,
 			Tool:              inst.Tool,
 			Version:           derefStrPtr(entry.Version),
-			Capabilities:      rawMapToAnyMap(caps),
+			Capabilities:      canonicalRawMap(caps),
 			Models:            models,
 			RequiresModel:     domain.RequiresKnownModel(inst.Tool),
 			Repositories:      repos,
@@ -181,8 +181,23 @@ func attachLaunchRepoSpaces(repos []launchRepoJSON, idx *domain.ProjectIndex, ma
 		repos[i].AllSpaces = set.AllSpaces
 	}
 }
-func extractLaunchOfferModels(caps map[string]json.RawMessage) []any {
-	out := make([]any, 0)
+
+// launchModelJSON is a model a tool declares: a bare name, or an object with
+// its own id and details.
+type launchModelJSON struct {
+	name   string
+	object map[string]json.RawMessage
+}
+
+func (m launchModelJSON) MarshalJSON() ([]byte, error) {
+	if m.object != nil {
+		return unescapedJSON(m.object), nil
+	}
+	return unescapedJSON(m.name), nil
+}
+
+func extractLaunchOfferModels(caps map[string]json.RawMessage) []launchModelJSON {
+	out := make([]launchModelJSON, 0)
 	if caps == nil {
 		return out
 	}
@@ -194,7 +209,7 @@ func extractLaunchOfferModels(caps map[string]json.RawMessage) []any {
 		var s string
 		if json.Unmarshal(item, &s) == nil {
 			if t := strings.TrimSpace(s); t != "" {
-				out = append(out, t)
+				out = append(out, launchModelJSON{name: t})
 			}
 			continue
 		}
@@ -203,7 +218,7 @@ func extractLaunchOfferModels(caps map[string]json.RawMessage) []any {
 			continue
 		}
 		if stringFromRawMap(m, "id") != "" {
-			out = append(out, rawMapToAnyMap(m))
+			out = append(out, launchModelJSON{object: canonicalRawMap(m)})
 		}
 	}
 	return out

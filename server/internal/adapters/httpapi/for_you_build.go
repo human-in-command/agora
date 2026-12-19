@@ -14,8 +14,8 @@ import (
 type forYouSections struct {
 	questions        []forYouQuestionJSON
 	threads          []forYouThreadJSON
-	documents        []map[string]any
-	decks            []map[string]any
+	documents        []deckInboxItemJSON
+	decks            []deckInboxItemJSON
 	compactions      []forYouCompactionJSON
 	contextSessions  []forYouContextSessionJSON
 	joinRequests     []map[string]any
@@ -37,8 +37,8 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 		questions:        forYouQuestions(data.PendingRequests, now),
 		enrollments:      make([]enrollmentJSON, 0, len(data.PendingEnrollments)),
 		threads:          make([]forYouThreadJSON, 0),
-		documents:        make([]map[string]any, 0),
-		decks:            make([]map[string]any, 0),
+		documents:        make([]deckInboxItemJSON, 0),
+		decks:            make([]deckInboxItemJSON, 0),
 		compactions:      make([]forYouCompactionJSON, 0),
 		contextSessions:  make([]forYouContextSessionJSON, 0),
 		joinRequests:     make([]map[string]any, 0),
@@ -67,8 +67,7 @@ func (rt *Router) buildUIForYouJSON(ctx context.Context, actor domain.Actor, dat
 func (rt *Router) loadForYouDatabaseSections(ctx context.Context, actor domain.Actor, now time.Time, s *forYouSections, timer *stageTimer) {
 	s.threads = rt.forYouThreads(ctx, actor)
 	timer.mark("sections")
-	documents, decks := rt.loadForYouDocumentsAndDecks(ctx, actor.UserID, now)
-	s.documents, s.decks = deckInboxItemsToMaps(documents), deckInboxItemsToMaps(decks)
+	s.documents, s.decks = rt.loadForYouDocumentsAndDecks(ctx, actor.UserID, now)
 	timer.mark("documents_decks")
 	s.joinRequests = rt.loadForYouJoinRequests(ctx, actor.UserID, now)
 	timer.mark("join_requests")

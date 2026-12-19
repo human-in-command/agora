@@ -479,17 +479,24 @@ func applyDeckPreviewToItemJSON(item *deckInboxItemJSON, p deckPreview) {
 	item.HasFiles = p.HasFiles
 }
 
-// deckInboxItemsToMaps converts typed deck items to the decoded-object form
-// the For You context enrichment in ui_parity.go operates on.
-func deckInboxItemsToMaps(items []deckInboxItemJSON) []map[string]any {
-	out := make([]map[string]any, 0, len(items))
-	for _, item := range items {
-		m := rawMapToAnyMap(anyToRawMap(item))
-		if m != nil {
-			m["id"] = item.ID
-			m["thread_id"] = item.ThreadID
-		}
-		out = append(out, m)
+// threadID, setSpaces and spaceSet let For You tag a deck or document item with
+// the spaces of its thread and filter on them. A tagged item always carries
+// both spaces and all_spaces, as the inbox items do.
+func (it *deckInboxItemJSON) threadID() int64 { return it.ThreadID }
+
+func (it *deckInboxItemJSON) setSpaces(set domain.SpaceSet) {
+	spaces := nonNilStrings(set.Keys)
+	it.Spaces = &spaces
+	it.AllSpaces = &set.AllSpaces
+}
+
+func (it deckInboxItemJSON) spaceSet() domain.SpaceSet {
+	var set domain.SpaceSet
+	if it.Spaces != nil {
+		set.Keys = *it.Spaces
 	}
-	return out
+	if it.AllSpaces != nil {
+		set.AllSpaces = *it.AllSpaces
+	}
+	return set
 }

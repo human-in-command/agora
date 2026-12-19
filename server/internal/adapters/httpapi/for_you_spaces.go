@@ -116,11 +116,15 @@ func (rt *Router) applyForYouThreadSpaces(ctx context.Context, userID int64, s *
 	for _, p := range s.gatewayProposals {
 		add(p.ThreadID)
 	}
-	for _, list := range [][]map[string]any{s.documents, s.decks, s.joinRequests} {
-		for _, item := range list {
-			if id, ok := item["thread_id"].(int64); ok {
-				add(id)
-			}
+	for _, i := range s.documents {
+		add(i.ThreadID)
+	}
+	for _, i := range s.decks {
+		add(i.ThreadID)
+	}
+	for _, item := range s.joinRequests {
+		if id, ok := item["thread_id"].(int64); ok {
+			add(id)
 		}
 	}
 	contexts := map[int64]threadContext{}
@@ -133,11 +137,11 @@ func (rt *Router) applyForYouThreadSpaces(ctx context.Context, userID int64, s *
 	applyThreadSpaces(s.questions, contexts)
 	applyThreadSpaces(s.pendingInvites, contexts)
 	applyThreadSpaces(s.gatewayProposals, contexts)
-	for _, list := range [][]map[string]any{s.documents, s.decks, s.joinRequests} {
-		for _, item := range list {
-			id, _ := item["thread_id"].(int64)
-			setItemSpaces(item, contexts[id].spaces)
-		}
+	applyThreadSpaces(s.documents, contexts)
+	applyThreadSpaces(s.decks, contexts)
+	for _, item := range s.joinRequests {
+		id, _ := item["thread_id"].(int64)
+		setItemSpaces(item, contexts[id].spaces)
 	}
 }
 
