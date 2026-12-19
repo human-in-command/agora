@@ -18,20 +18,20 @@ server/
 │   └── architecture-ports.md
 └── internal/
     ├── domain/              # Pure business types, invariants, state machines (zero I/O)
-    ├── ports/               # Go interfaces owned by the application core
+    ├── ports/               # Go interfaces owned by the application core (+ clock)
     ├── app/                 # Cohesive structs organized by capability
     └── adapters/
         ├── httpapi/         # net/http handlers, middleware, SSE/WebSocket streaming
+        ├── machinereturn/   # Shared SQL for machine leave/return within caller transactions
         ├── postgres/        # pgx/v5 repositories, TxManager, Solo LISTEN/NOTIFY & UNLOGGED
-        ├── valkey/          # Cluster EventBus (Pub/Sub) + EphemeralStore (TTL hashes/locks)
-        ├── objectstore/     # S3-compatible (MinIO / S3) ObjectStore implementation
-        └── clock/           # System clock and deterministic test clock
+        ├── s3/              # S3-compatible (MinIO / S3) ObjectStore implementation
+        └── valkey/          # Cluster EventBus (Pub/Sub) + EphemeralStore (TTL hashes/locks)
 ```
 
 ### Dependency rules
 - **`domain/`**: Standard library only. No `context.Context`, no `pgx`, no `net/http`, no `time.Now()` (receive `time.Time` as an argument). Every state transition and pre-flight guardrail lives here as a pure function.
 - **`ports/`**: Interfaces only plus small value types shared across adapters (`TxManager`, `EventBus`, `EphemeralStore`, `ObjectStore`, `Clock`, and aggregate repositories). No implementation imports.
-- **`app/`**: Depends only on `domain/` and `ports/`. Never imports `adapters/*` or `pgx`. Organize cohesive structs by capability and repositories by aggregate. Keep files at or below 600 lines, functions at or below 120 lines, and interfaces at or below 15 methods. New `httpapi/` handlers contain no SQL, and new `app/` code contains no `.(ports.` type assertions.
+- **`app/`**: Depends only on `domain/` and `ports/`. Never imports `adapters/*` or `pgx`. Organize cohesive structs by capability and repositories by aggregate. Keep files at or below 600 lines, functions at or below 120 lines, and interfaces at or below 15 methods. New `httpapi/` handlers contain no SQL, and new `app/` code contains no `.(ports.` type assertions. Existing code above those limits is capped and must only go down.
 - **`adapters/`**: Implement `ports/` and translate external protocols (HTTP, SQL, Valkey, S3) into `domain/` types.
 - **`cmd/odea-server/`**: The only place that wires concrete adapters to `app/` services.
 
@@ -104,7 +104,7 @@ Every error is handled **exactly once**: either logged/recorded at the boundary 
 - **Structured concurrency**: Every goroutine must have a clear owner and a bounded lifetime tied to a cancellable `ctx` or `errgroup.Group` / `sync.WaitGroup`. Fire-and-forget `go func()` without a shutdown join path is forbidden.
 - **Graceful shutdown**: `cmd/odea-server` listens for `SIGINT`/`SIGTERM`, cancels the root context, drains HTTP servers with a bounded timeout, stops background workers (wakeup scheduler, ephemeral sweeper, `EventBus` subscribers), and closes pools in reverse dependency order.
 - **Mandatory race & leak gates**:
-  - All unit and integration tests run with `go test -race ./...`.
+  - All unit and integration tests run in CI with `go test -race ./...` (do not run test suites locally; see [development-workflow](development-workflow.md)).
   - Packages that spawn goroutines include `goleak.VerifyTestMain(m)` (`go.uber.org/goleak`) so any leaked goroutine fails CI immediately.
 
 ---

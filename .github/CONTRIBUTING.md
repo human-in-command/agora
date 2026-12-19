@@ -8,7 +8,7 @@ For repository layout, architecture boundaries, and coding rules (shared by huma
 
 ### Prerequisites
 - **Go 1.27+** (for `server/`, `connector/`, and `shared/`)
-- **Node.js 20+** (for frontend pure-logic & WCAG tests — no `npm install` or bundler needed)
+- **Node.js 22** (for frontend pure-logic & WCAG tests — no `npm install` or bundler needed)
 - **Docker & Docker Compose** (for running PostgreSQL 17, MinIO, and the full local stack)
 
 ### Run Odea locally with Docker Compose
