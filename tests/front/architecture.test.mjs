@@ -459,7 +459,6 @@ const FROZEN_AGORA_CSS_LINES = 2452;
 const FROZEN_JS_OVER_CAP = {
   'decks-pure.js': 2433,
   'documents-pure.js': 927,
-  'events-pure.js': 956,
   'machines-pure.js': 1406,
   'network-g5-pure.js': 2084,
   'network-pure.js': 2049,
