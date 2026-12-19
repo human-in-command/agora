@@ -1,17 +1,22 @@
 name: No Bypass
 
-# Refuses a pull request that weakens a check (ceilings, skips, removed tests, released migrations,
-# dependencies). Its own small workflow so that a maintainer adding or removing the exception label
-# re-runs only this check, not the whole CI.
+# SECURITY: this workflow runs on `pull_request_target`, so GitHub runs the copy on the BASE branch:
+# a pull request cannot rewrite it, nor the script it runs. Keep these three rules when editing it:
+#   1. Check out the base only, with `persist-credentials: false`; no secret, no cache, and
+#      read-only permissions (`contents: read`, `pull-requests: read` for the labels and the body).
+#   2. The pull request arrives as DATA: its head is fetched as `refs/pull/<n>/head` and read with
+#      `git diff` / `git show`. It is never checked out and none of its code is executed.
+#   3. Title, body and labels go through `env:`, never `${{ }}` inside a `run:` script.
+# The script's own unit tests run in ci.yml, on `pull_request`.
 on:
-  pull_request:
+  pull_request_target:
     branches: [main]
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
 
 permissions: {}
 
 concurrency:
-  group: no-bypass-${{ github.ref }}
+  group: no-bypass-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -24,33 +29,24 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fetch-depth: 2
-
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: "3.12"
-
-      - name: Run the check's unit tests
-        run: python3 -m unittest tools/no_bypass_test.py
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Refuse a change that weakens a check
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           set -euo pipefail
-          # The check runs from the base commit, so a pull request cannot switch it off.
-          if ! git cat-file -e HEAD^1:tools/no_bypass.py 2>/dev/null; then
+          if [ ! -f tools/no_bypass.py ]; then
             echo "::notice::tools/no_bypass.py is not on the base yet; check skipped."
             exit 0
           fi
-          guard="$RUNNER_TEMP/guard"
-          mkdir -p "$guard"
-          git show HEAD^1:tools/no_bypass.py > "$guard/no_bypass.py"
-          git show HEAD^1:tools/pr_title.py > "$guard/pr_title.py"
-          # Live labels, so a maintainer who labels then re-runs this job is taken into account.
-          PR_LABELS=$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/labels" --jq '[.[].name]' || echo '[]')
-          export PR_LABELS
-          python3 "$guard/no_bypass.py" check --base HEAD^1
+          # The pull request head is data: fetched, then only read through git.
+          git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+          # Live labels and body, so a maintainer who labels then re-runs this job is taken into account.
+          PR_LABELS=$(gh api "repos/${GH_REPO}/issues/${PR_NUMBER}/labels" --jq '[.[].name]')
+          PR_BODY=$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" --jq '.body // ""')
+          export PR_LABELS PR_BODY
+          python3 tools/no_bypass.py check --base HEAD --head refs/remotes/pr/head

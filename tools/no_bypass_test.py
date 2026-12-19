@@ -14,6 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import no_bypass as nb  # noqa: E402
+import no_bypass_constants as nbc  # noqa: E402
 
 CEIL = "tests/front/architecture-ceilings.json"
 BASELINE = "server/internal/architecture_baseline.json"
@@ -160,7 +161,7 @@ class ProtectedTests(unittest.TestCase):
                      ".github/workflows/no-bypass.yml", ".github/workflows/ci.yml", ".golangci.yml"):
             with self.subTest(path=path):
                 self.assertEqual(len(nb.check_protected(ch(statuses={path: "M"}))), 1)
-        self.assertEqual(nb.check_protected(ch(statuses={"tools/leak_gate.py": "M"})), [])
+        self.assertEqual(nb.check_protected(ch(statuses={"tools/release_notes.py": "M"})), [])
 
     def test_protected_file_renamed_away_refused(self) -> None:
         self.assertEqual(len(nb.check_protected(ch(statuses={"tools/x.py": "R"}, renamed={"tools/x.py": "tools/no_bypass.py"}))), 1)
@@ -244,11 +245,16 @@ class DependencyTests(unittest.TestCase):
         self.assertEqual(len(nb.check_dependencies(change, "")), 1)
         self.assertEqual(nb.check_dependencies(change, "## Dependency\nacme/tool pinned by SHA\n"), [])
 
-    def test_indirect_requirement_needs_no_section_direct_does(self) -> None:
+    def test_indirect_requirement_next_to_a_direct_change_accepted_alone_refused(self) -> None:
         indirect = GO_MOD_BASE.replace(")\n", "\tgithub.com/c/d v0.2.0 // indirect\n)\n")
-        change = nb.Change(statuses={"server/go.mod": "M"}, base={"server/go.mod": GO_MOD_BASE},
-                           head={"server/go.mod": indirect})
-        self.assertEqual(nb.check_dependencies(change, ""), [])
+        bumped = nb.Change(statuses={"server/go.mod": "M"}, base={"server/go.mod": GO_MOD_BASE},
+                           head={"server/go.mod": indirect},
+                           added={"server/go.mod": ["\tgithub.com/a/b v1.1.0", "\tgithub.com/c/d v0.2.0 // indirect"]})
+        alone = nb.Change(statuses={"server/go.mod": "M"}, base={"server/go.mod": GO_MOD_BASE},
+                          head={"server/go.mod": indirect},
+                          added={"server/go.mod": ["\tgithub.com/c/d v0.2.0 // indirect"]})
+        self.assertEqual(nb.check_dependencies(bumped, ""), [])
+        self.assertEqual(len(nb.check_dependencies(alone, "")), 1)
 
     def test_replace_tool_and_workspace_use_need_section(self) -> None:
         for path, extra in (("tests/contract/go.mod", "replace github.com/a/b => ../b\n"),
@@ -303,6 +309,126 @@ class ParseDiffTests(unittest.TestCase):
         added, removed = nb.parse_diff(diff)
         self.assertEqual(added, {"a.go": ["new"]})
         self.assertEqual(removed, {"a.go": ["old"], "b.txt": ["++ gone"]})
+
+
+ARCH = "const JS_CAP = 600;\nconst FROZEN_JS_OVER_CAP = {\n  'a.js': 900,\n};\nconst FROZEN_EMPTY = {};\nconst FROZEN_FREE = {\n  'm.js': 2,\n};\n"
+
+
+class ConstantsFailClosedTests(unittest.TestCase):
+    def errors(self, head: str) -> list[str]:
+        return nb.check_js_constants(nb.ARCH_TEST, ARCH, head)
+
+    def test_unchanged_and_lowered_accepted(self) -> None:
+        self.assertEqual(self.errors(ARCH), [])
+        self.assertEqual(self.errors(ARCH.replace("900", "10")), [])
+
+    def test_empty_table_does_not_absorb_the_next_one(self) -> None:
+        entries, kinds, problems = nbc.parse(ARCH)
+        self.assertEqual(problems, [])
+        self.assertEqual(kinds["FROZEN_EMPTY"], "table")
+        self.assertEqual(entries[("FROZEN_FREE", "m.js")], 2)
+        self.assertNotIn(("FROZEN_EMPTY", "m.js"), entries)
+
+    def test_every_unreadable_form_refused(self) -> None:
+        variants = [
+            ARCH.replace("const JS_CAP = 600;", "const JS_CAP = 900;"),
+            ARCH.replace("600;", "600 + 900;"),
+            ARCH.replace("const JS_CAP", "let JS_CAP"),
+            ARCH.replace("600;", "0xFFFF;"),
+            ARCH.replace("600;", "9_999;"),
+            ARCH.replace("600;", "'9999';"),
+            ARCH.replace("600;", "LIM.a;"),
+            ARCH.replace("  'a.js': 900,", "  ...EXTRA,\n  'a.js': 900,"),
+            ARCH.replace("  'a.js': 900,", "  'a.js': 900, 'b.js': 9999,"),
+            ARCH.replace("  'a.js': 900,", "  'a.js': '9999',"),
+            ARCH.replace("\n};\nconst FROZEN_EMPTY", "\n  };\nconst FROZEN_EMPTY"),
+            ARCH.replace("const JS_CAP = 600;\n", ""),
+            ARCH.replace("const FROZEN_JS_OVER_CAP = {", "const FROZEN_JS_OVER_CAP = make({"),
+        ]
+        for i, head in enumerate(variants):
+            with self.subTest(i=i):
+                self.assertNotEqual(self.errors(head), [], head)
+
+    def test_trailing_comment_and_own_line_comment_accepted(self) -> None:
+        head = ARCH.replace("  'a.js': 900,", "  // why\n  'a.js': 900, // frozen")
+        self.assertEqual(self.errors(head), [])
+
+    def test_real_architecture_test_is_read_completely(self) -> None:
+        text = (Path(__file__).resolve().parent.parent / nb.ARCH_TEST).read_text()
+        entries, kinds, problems = nbc.parse(text)
+        self.assertEqual(problems, [])
+        for name in ("JS_CAP", "CSS_CAP", "FROZEN_AGORA_CSS_LINES", "JS_FUNCTION_CAP"):
+            self.assertEqual(kinds.get(name), "scalar", name)
+            self.assertIn((name,), entries)
+        for name in ("FROZEN_JS_OVER_CAP", "FROZEN_INNERHTML", "FROZEN_FREE_SUFFIX_PARSING", "FROZEN_CSS_OVER_CAP"):
+            self.assertEqual(kinds.get(name), "table", name)
+        self.assertEqual([k for k in entries if k[0] == "FROZEN_CSS_OVER_CAP"], [])
+        self.assertTrue([k for k in entries if k[0] == "FROZEN_JS_OVER_CAP"])
+        self.assertEqual(nb.check_js_constants(nb.ARCH_TEST, text, text), [])
+
+
+class VanishingTestTests(unittest.TestCase):
+    def test_test_file_renamed_to_a_non_test_name_refused(self) -> None:
+        change = ch(statuses={"a_test.go.off": "R"}, renamed={"a_test.go.off": "a_test.go"},
+                    base={"a_test.go.off": "func TestA(t *testing.T) {}\nfunc TestB(t *testing.T) {}\n"})
+        self.assertEqual(len(nb.check_removed_tests(change, "")), 1)
+
+    def test_test_file_renamed_to_another_test_name_accepted(self) -> None:
+        change = ch(statuses={"b_test.go": "R"}, renamed={"b_test.go": "a_test.go"})
+        self.assertEqual(nb.check_removed_tests(change, ""), [])
+
+    def test_deleted_test_helper_without_tests_accepted(self) -> None:
+        change = ch(statuses={"helper_test.go": "D"}, base={"helper_test.go": "package x\nfunc helper() {}\n"},
+                    removed={"helper_test.go": ["package x", "func helper() {}"]})
+        self.assertEqual(nb.check_removed_tests(change, ""), [])
+
+    def test_deleted_non_code_file_does_not_cover_a_test(self) -> None:
+        change = ch(statuses={"tests/front/a.test.mjs": "D", "docs/old-pure.md": "D"},
+                    base={"tests/front/a.test.mjs": "// see old-pure\ntest('x', () => {});"},
+                    removed={"tests/front/a.test.mjs": ["test('x', () => {});"]})
+        self.assertEqual(len(nb.check_removed_tests(change, "")), 1)
+
+    def test_moved_ceiling_architecture_test_or_allow_list_refused(self) -> None:
+        for path in (nb.ARCH_TEST, "tools/leak-gate-allow.txt", CEIL):
+            with self.subTest(path=path):
+                self.assertEqual(len(nb.check_deleted_ceilings({path + ".off": "R"}, {path + ".off": path})), 1)
+
+
+class TypecheckRenameTests(unittest.TestCase):
+    def test_rename_out_of_web_js_accepted_into_web_js_with_ceiling_refused(self) -> None:
+        out = ch(statuses={"web/js/a.js": "D"}, base={"web/js/a.js": TC + "3\nx"})
+        into = ch(statuses={"web/js/a.js": "R"}, renamed={"web/js/a.js": "tools/a.js"},
+                  base={"web/js/a.js": "x"}, head={"web/js/a.js": TC + "2\nx"})
+        self.assertEqual(nb.check_typecheck_ceiling(out), [])
+        self.assertEqual(len(nb.check_typecheck_ceiling(into)), 2)
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_other_workflow_reusing_the_check_name_refused(self) -> None:
+        wf = ".github/workflows/other.yml"
+        self.assertEqual(len(nb.check_workflows(ch(added={wf: ["    name: Checks Not Bypassed"]}))), 1)
+        self.assertEqual(nb.check_workflows(ch(added={wf: ["    name: Build"]})), [])
+        self.assertEqual(nb.check_workflows(ch(added={".github/workflows/no-bypass.yml": ["    name: Checks Not Bypassed"]})), [])
+
+    def test_continue_on_error_and_if_false_refused(self) -> None:
+        wf = ".github/workflows/ci.yml"
+        for line in ("    continue-on-error: true", "    if: false", "    if: ${{ false }}"):
+            with self.subTest(line=line):
+                self.assertEqual(len(nb.check_workflows(ch(added={wf: [line]}))), 1)
+        self.assertEqual(nb.check_workflows(ch(added={wf: ["    if: github.event_name == 'pull_request'"]})), [])
+
+
+class QuotedPathTests(unittest.TestCase):
+    def test_unquote_decodes_c_style_paths(self) -> None:
+        self.assertEqual(nb._unquote('"b/a\\tb\\"c\\\\d"'), 'b/a\tb"c\\d')
+        self.assertEqual(nb._unquote('"b/caf\\303\\251.go"'), "b/caf\u00e9.go")
+        self.assertEqual(nb._unquote("b/plain.go"), "b/plain.go")
+
+    def test_lines_of_a_quoted_path_are_attributed_to_it(self) -> None:
+        diff = ('diff --git "a/x\\ty_test.go" "b/x\\ty_test.go"\n--- "a/x\\ty_test.go"\n+++ "b/x\\ty_test.go"\n'
+                '@@ -0,0 +1 @@\n+t.Skip("x")\n')
+        added, _ = nb.parse_diff(diff)
+        self.assertEqual(added, {'x\ty_test.go': ['t.Skip("x")']})
 
 
 class ParsingTests(unittest.TestCase):

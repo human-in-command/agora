@@ -36,15 +36,15 @@ If `main` moved while the PR is open, rebase or merge `main` into the branch and
 
 ## Checks Are Not Bypassed
 
-The `No Bypass` workflow runs `tools/no_bypass.py`, taken from the PR base, and fails when the change:
+The `No Bypass` workflow (job `Checks Not Bypassed`) runs `tools/no_bypass.py` on `pull_request_target`: GitHub runs the workflow and the script from the base branch, and reads the pull request only as data through git, so a pull request cannot switch the check off. It fails when the change:
 
-- raises a ceiling or adds an exception entry (`architecture_baseline.json`, `architecture-ceilings.json`, the frozen constants of `architecture.test.mjs`, `// typecheck-ceiling:` lines, `tools/leak-gate-allow.txt`). An existing entry never goes up; a new one (a split or renamed file) is accepted while its category total does not go up;
-- removes more tests than it adds, or adds more test skips or silencers (`t.Skip`, `test.skip`, `nolint`, `@ts-ignore`, ...) than it removes. A renamed test counts as neither. Explain a legitimate case (a test removed with its function, a Windows-only `t.Skip`) in a `## Test changes` section of the PR description;
+- raises a ceiling or adds an exception entry (`architecture_baseline.json`, `architecture-ceilings.json`, the frozen constants of `architecture.test.mjs`, `// typecheck-ceiling:` lines, `tools/leak-gate-allow.txt`), or deletes or moves one of those files. An existing entry never goes up; a new one (a split or renamed file) is accepted while its category total does not go up (`forbidden_imports`: while its folder and import pair was already allowed);
+- removes more tests than it adds, or adds more test skips or silencers (`t.Skip`, `test.skip`, `nolint`, `@ts-ignore`, ...) than it removes. A renamed test counts as neither. Explain a legitimate case (a test removed with its function, a Windows-only `t.Skip`) in a `## Test changes` section of the PR description; by design, a one-line section waives it;
 - modifies or deletes a released migration;
-- adds a Go module, `replace`, `tool` or GitHub Action without a `## Dependency` section;
-- touches the check itself (`tools/no_bypass*.py`, `tools/pr_title.py`, its workflow, `ci.yml`, `.golangci.yml`).
+- adds a Go module, `replace`, `tool`, `use` or GitHub Action without a `## Dependency` section;
+- touches the check or what configures it (`tools/no_bypass*.py`, `tools/pr_title.py`, `tools/leak_gate.py`, `tools/screens_typecheck.py`, the `ci.yml` and `no-bypass.yml` workflows, `.golangci.yml`), reuses its name in another workflow, or adds `continue-on-error: true` or `if: false` to a workflow.
 
-Fix the cause. The maintainer alone accepts a ceiling, a migration or a change to the check itself, with the `guard-exception` label; an agent never sets, requests or removes it. The label is a convention (all agents share one GitHub account), not an access control.
+Fix the cause. The maintainer alone accepts a ceiling, a migration or a change to the check itself, with the `guard-exception` label, then re-runs the job; an agent never sets, requests or removes it. The label is a convention (all agents share one GitHub account), not an access control.
 
 ## Publication Gate
 

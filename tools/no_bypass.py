@@ -35,6 +35,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import no_bypass_constants  # noqa: E402
 import pr_title  # noqa: E402
 
 EXCEPTION_LABEL = "guard-exception"
@@ -44,9 +45,13 @@ CEILING_JSONS = (
     "tests/front/types/api-untyped-ceiling.json",
 )
 EXCEPTION_LIST_FILES = ("tools/leak-gate-allow.txt",)
-PROTECTED = ("tools/no_bypass*.py", "tools/pr_title.py", ".github/workflows/no-bypass.yml",
-             ".github/workflows/ci.yml", ".golangci.yml")
+PROTECTED = ("tools/no_bypass*.py", "tools/pr_title.py", "tools/leak_gate.py", "tools/screens_typecheck.py",
+             ".github/workflows/no-bypass.yml", ".github/workflows/ci.yml",
+             ".golangci.yml")
+CHECK_NAME = "Checks Not Bypassed"
+CODE_EXT = (".go", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".py")
 ARCH_TEST = "tests/front/architecture.test.mjs"
+CEILING_FILES = CEILING_JSONS + (ARCH_TEST,)
 MIGRATIONS_DIR = "server/db/migrations/"
 DEP_FILES = ("go.mod", "go.work")
 ACTION_DIRS = (".github/workflows/", ".github/actions/")
@@ -68,6 +73,7 @@ _GO_TEST = re.compile(r"^\s*func (Test\w+)\(")
 _JS_TEST = re.compile(r"""^\s*(?:test|it)\(\s*(['"`])(.+?)\1""")
 _PY_TEST = re.compile(r"^\s*def (test_\w+)\(")
 _GO_KIND = re.compile(r"^(require|replace|tool|use)\b\s*(\(|.*)$")
+_GO_REQUIREMENT = re.compile(r"^\s*(?:require\s+)?[\w.\-~]+\.[\w.\-]+/\S+\s+v\d")
 _ACTION_USE = re.compile(r"""\buses:\s*["']?([\w.\-]+/[\w.\-]+)(?:/[^\s@"']*)?@""")
 
 
@@ -165,24 +171,12 @@ def check_json_ceiling(path: str, base_text: str | None, head_text: str | None) 
     return compare_ceilings(path, base, head)
 
 
-_JS_SCALAR = re.compile(r"^const ([A-Z][A-Z_]*) = (\d+);", re.M)
-_JS_TABLE = re.compile(r"^const ([A-Z][A-Z_]*) = \{(.*?)^\};", re.M | re.S)
-_JS_ENTRY = re.compile(r"""^\s*['"]?([^'":\s]+)['"]?\s*:\s*(\d+)\s*,?\s*$""", re.M)
-
-
-def _js_constants(text: str | None) -> dict[tuple[str, ...], int]:
-    """Numeric constants and tables of numbers (`const NAME = 5;`, `const FROZEN_X = { 'f': 3 };`)."""
-    found: dict[tuple[str, ...], int] = {(m.group(1),): int(m.group(2)) for m in _JS_SCALAR.finditer(text or "")}
-    for table in _JS_TABLE.finditer(text or ""):
-        for entry in _JS_ENTRY.finditer(table.group(2)):
-            found[(table.group(1), entry.group(1))] = int(entry.group(2))
-    return found
-
-
 def check_js_constants(path: str, base_text: str | None, head_text: str | None) -> list[str]:
+    """Frozen constants of the architecture test: same rule as the JSON ceilings, read strictly."""
     if head_text is None:
         return []
-    return compare_ceilings(path, _js_constants(base_text), _js_constants(head_text))
+    base, head, problems = no_bypass_constants.compare(base_text, head_text)
+    return [f"{path}: {problem}" for problem in problems] + compare_ceilings(path, base, head)
 
 
 def _line_ceiling(text: str | None) -> int:
@@ -213,8 +207,9 @@ def check_exception_list(path: str, added: list[str]) -> list[str]:
 
 
 def check_deleted_ceilings(statuses: dict[str, str], renamed: dict[str, str]) -> list[str]:
+    """A ceiling or exception file deleted or moved away loses its history."""
     gone = {p for p, st in statuses.items() if st == "D"} | set(renamed.values())
-    return [f"{p}: ceiling file deleted" for p in CEILING_JSONS if p in gone]
+    return [f"{p}: ceiling or exception file deleted or moved" for p in CEILING_FILES + EXCEPTION_LIST_FILES if p in gone]
 
 
 # --- silencers, protected files, migrations ------------------------------------------------
@@ -246,6 +241,21 @@ def check_silencers(change: Change, body: str) -> list[str]:
             f"(describe them in a '## {TEST_SECTION}' section): {', '.join(added[:3])}"]
 
 
+_WORKFLOW_WEAKENING = re.compile(r"continue-on-error:\s*true|\bif:\s*(?:false|\$\{\{\s*false\s*\}\})\s*$")
+
+
+def check_workflows(change: Change) -> list[str]:
+    """A workflow may not reuse the check's name, nor gain `continue-on-error: true` or `if: false`."""
+    errors = []
+    for path, lines in sorted(change.added.items()):
+        if not (path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml"))):
+            continue
+        if path != ".github/workflows/no-bypass.yml" and any(CHECK_NAME in line for line in lines):
+            errors.append(f"{path}: reuses the name of the '{CHECK_NAME}' check")
+        errors += [f"{path}: adds {line.strip()!r}" for line in lines if _WORKFLOW_WEAKENING.search(line)]
+    return errors
+
+
 def check_protected(change: Change) -> list[str]:
     touched = set(change.statuses) | set(change.renamed.values())
     return [f"{p}: changes the check itself or its configuration" for p in sorted(touched) if is_protected(p)]
@@ -270,6 +280,8 @@ def _covered_by_deletion(test_path: str, base_text: str, deleted: list[str]) -> 
     """True when a source file this test covers is deleted in the same change."""
     directory = test_path.rpartition("/")[0]
     for source in deleted:
+        if not source.endswith(CODE_EXT):
+            continue
         src_dir, _, src_name = source.rpartition("/")
         stem = src_name.rsplit(".", 1)[0]
         if test_path.endswith("_test.go"):
@@ -284,16 +296,22 @@ def _covered_by_deletion(test_path: str, base_text: str, deleted: list[str]) -> 
 
 def check_removed_tests(change: Change, body: str) -> list[str]:
     """Tests are counted, not named: a renamed or moved test is neither removed nor added."""
+    # (path counted, its removed lines, its base text, covering code deleted?) per vanished test file
+    gone: dict[str, tuple[list[str], str]] = {}
+    for path, status in change.statuses.items():
+        if is_test_path(path) and (status == "D" or path in change.removed):
+            gone[path] = (change.removed.get(path, []), change.base.get(path, ""))
+    # A test file renamed to a name that is no longer a test file is a deleted test file.
+    for new, old in change.renamed.items():
+        if is_test_path(old) and not is_test_path(new):
+            text = change.base.get(new, "")
+            gone[old] = (text.splitlines(), text)
     deleted = [p for p, st in change.statuses.items() if st == "D" and not is_test_path(p)]
     added = sum(_test_count(ls) for p, ls in change.added.items() if is_test_path(p))
     removed, lost = 0, []
-    for path, status in sorted(change.statuses.items()):
-        if not is_test_path(path):
-            continue
-        count = _test_count(change.removed.get(path, []))
-        if status == "D" and count == 0:
-            count = 1
-        if count and not _covered_by_deletion(path, change.base.get(path, ""), deleted):
+    for path, (lines, text) in sorted(gone.items()):
+        count = _test_count(lines)
+        if count and not _covered_by_deletion(path, text, deleted):
             removed += count
             lost.append(path)
     if removed <= added or pr_title.extract_section(body, TEST_SECTION):
@@ -337,8 +355,13 @@ def added_dependencies(change: Change) -> list[str]:
         if _basename(path) in DEP_FILES:
             old = _go_entries(change.base.get(path))
             new = _go_entries(change.head[path])
-            found += [f"{path}: {kind} {name}" for (kind, name), indirect in sorted(new.items())
-                      if (kind, name) not in old and not indirect]
+            fresh = {k: indirect for k, indirect in new.items() if k not in old}
+            # `go mod tidy` adds indirect lines next to a direct change; indirect lines alone are a new dependency.
+            direct_edit = any("// indirect" not in line and _GO_REQUIREMENT.match(line)
+                              for line in change.added.get(path, []))
+            count_indirect = not direct_edit
+            found += [f"{path}: {kind} {name}" for (kind, name), indirect in sorted(fresh.items())
+                      if count_indirect or not indirect]
         elif path.startswith(ACTION_DIRS) and path.endswith((".yml", ".yaml")):
             old_actions = set(_ACTION_USE.findall(change.base.get(path, ""))) | change.known_actions
             found += [f"{path}: action {a}" for a in sorted(set(_ACTION_USE.findall(change.head[path])) - old_actions)]
@@ -358,6 +381,7 @@ def check_dependencies(change: Change, body: str) -> list[str]:
 def run_checks(change: Change, body: str) -> list[str]:
     errors = check_migrations(change.statuses, change.renamed) + check_protected(change)
     errors += check_deleted_ceilings(change.statuses, change.renamed) + check_typecheck_ceiling(change)
+    errors += check_workflows(change)
     for path, status in sorted(change.statuses.items()):
         if status == "D":
             continue
@@ -390,6 +414,31 @@ def decide(errors: list[str], labels: list[str]) -> int:
     return 0
 
 
+_ESCAPES = {"t": "\t", "n": "\n", "r": "\r", '"': '"', "\\": "\\", "a": "\a", "b": "\b", "f": "\f", "v": "\v"}
+
+
+def _unquote(raw: str) -> str:
+    """Decode a C-style quoted path as git prints it (`"a/x\\ty"`, octal bytes included)."""
+    if not (len(raw) >= 2 and raw.startswith('"') and raw.endswith('"')):
+        return raw
+    body, out, i = raw[1:-1], bytearray(), 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            if nxt in "01234567":
+                digits = re.match(r"[0-7]{1,3}", body[i + 1:]).group(0)  # type: ignore[union-attr]
+                out.append(int(digits, 8) & 0xFF)
+                i += 1 + len(digits)
+                continue
+            out += _ESCAPES.get(nxt, nxt).encode()
+            i += 2
+            continue
+        out += ch.encode()
+        i += 1
+    return out.decode("utf-8", "replace")
+
+
 def parse_diff(diff_text: str) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
     """Added and removed lines per file; paths come from the ---/+++ headers (spaces are safe)."""
     added: dict[str, list[str]] = {}
@@ -400,7 +449,9 @@ def parse_diff(diff_text: str) -> tuple[dict[str, list[str]], dict[str, list[str
 
     def name(raw: str) -> str | None:
         raw = raw.rstrip("\t")
-        return None if raw.startswith('"') or raw == "/dev/null" else raw[2:]
+        if raw == "/dev/null":
+            return None
+        return _unquote(raw)[2:]
 
     for line in diff_text.splitlines():
         if line.startswith("diff --git "):
@@ -458,17 +509,18 @@ def collect(base_rev: str, cwd: str | None = None, head: str = "HEAD") -> Change
     change = Change()
     change.statuses, change.renamed = parse_name_status(
         _git(cwd, "diff", "--name-status", "-z", "-M", mb, head))
-    change.added, change.removed = parse_diff(_git(cwd, "diff", "-U0", "-M", "--no-color", mb, head))
+    change.added, change.removed = parse_diff(_git(cwd, "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--no-textconv",
+              "--src-prefix=a/", "--dst-prefix=b/", mb, head))
     grep = subprocess.run(["git", "grep", "-h", "uses:", mb, "--", ".github"], capture_output=True, text=True, cwd=cwd)
     change.known_actions = set(_ACTION_USE.findall(grep.stdout))
     for path, status in change.statuses.items():
-        if not _wants_text(path):
+        if not (_wants_text(path) or _wants_text(change.renamed.get(path, path))):
             continue
         if status != "A":
             text = _show(cwd, mb, change.renamed.get(path, path))
             if text is not None:
                 change.base[path] = text
-        if status != "D":
+        if status != "D" and _wants_text(path):
             text = _show(cwd, head, path)
             if text is not None:
                 change.head[path] = text
@@ -479,10 +531,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Refuse a pull request that weakens a check.")
     sub = parser.add_subparsers(dest="cmd", required=True)
     check = sub.add_parser("check", help="Compare HEAD with the base revision")
-    check.add_argument("--base", required=True, help="Base revision (e.g. github/main, or HEAD^1 in CI)")
+    check.add_argument("--base", required=True, help="Base revision (e.g. github/main, or HEAD in CI)")
+    check.add_argument("--head", default="HEAD", help="Revision to check (the fetched pull request head in CI)")
     args = parser.parse_args(argv)
     labels = json.loads(os.environ.get("PR_LABELS") or "[]")
-    return decide(run_checks(collect(args.base), os.environ.get("PR_BODY", "")), labels)
+    return decide(run_checks(collect(args.base, head=args.head), os.environ.get("PR_BODY", "")), labels)
 
 
 if __name__ == "__main__":
