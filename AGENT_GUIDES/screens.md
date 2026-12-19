@@ -45,6 +45,11 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
   its own line 1 (`// typecheck-ceiling: N`, absent = 0). A file over its ceiling fails; a file under it
   fails too until its ceiling is lowered in the same change. Never raise a ceiling, never use `@ts-nocheck`.
   Fix with JSDoc annotations or casts only; a real defect goes in a separate PR.
+- Strict check (`noImplicitAny` + `strictNullChecks`): `python3 tools/screens_typecheck.py check` also runs
+  both `tsconfig.check.json` and `tsconfig.screens.json` with `--noImplicitAny --strictNullChecks` against
+  `tests/front/screens-strict-ceilings.json` (absent = 0). Any new `web/js/*.js` module must have 0 strict
+  errors, and existing ceilings can only go down (`python3 tools/screens_typecheck.py write-strict` after
+  fixing errors).
 
 ## SSOT Shared Helpers
 
