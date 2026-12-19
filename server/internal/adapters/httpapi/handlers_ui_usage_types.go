@@ -24,7 +24,7 @@ type uiUsageTotals struct {
 	CacheWrite int64            `json:"cache_write"`
 }
 
-// uiUsageSessionItem is one row of the "sessions" list (39 keys, key order preserved).
+// uiUsageSessionItem is one row of the "sessions" list (40 keys, key order preserved).
 type uiUsageSessionItem struct {
 	ID              int64                          `json:"id"`
 	Code            *string                        `json:"code"`
@@ -60,6 +60,7 @@ type uiUsageSessionItem struct {
 	ContextMax      *int                           `json:"context_max"`
 	ContextNature   *string                        `json:"context_nature"`
 	Requests        int64                          `json:"requests"`
+	RequestsMeasure domain.RequestsMeasure         `json:"requests_measure"`
 	Open            bool                           `json:"open"`
 	StartedAt       string                         `json:"started_at"`
 	EndedAt         *string                        `json:"ended_at"`

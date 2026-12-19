@@ -166,6 +166,7 @@
     "../../web/js/tool-sheet-pure.js",
     "../../web/js/usage-billing-pure.js",
     "../../web/js/usage-cache-pure.js",
+    "../../web/js/usage-calls-pure.js",
     "../../web/js/usage-investigation-pure.js",
     "../../web/js/usage-metric-pure.js",
     "../../web/js/usage-pure.js",

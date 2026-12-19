@@ -34,6 +34,8 @@ type UsageSessionRow struct {
 	CRTok           int64
 	CWTok           int64
 	Requests        int64
+	// RequestsReported: the session's tool sent a request counter (session_metrics).
+	RequestsReported bool
 }
 
 // SessionSpawnActionRow holds raw spawn action metadata used to attribute

@@ -78,7 +78,7 @@ test('the billing band wires the calls figure, the call-share bar, and visible f
   const panels = read('web/js/usage-panels.js');
   assert.match(panels, /co-bill-calls/);
   assert.match(panels, /r\.callShare/);
-  assert.match(panels, /breakdown\.totalCalls > 0 \? r\.callShare/);
+  assert.match(panels, /breakdown\.callsLead \? r\.callShare/);
   // Each figure stack names what it measures via a tooltip reusing the metric catalog keys.
   assert.match(panels, /co-bill-calls', title: tr\('usage\.metric_requests'\)/);
   assert.match(panels, /co-bill-tok', title: tr\('usage\.metric_active'\)/);

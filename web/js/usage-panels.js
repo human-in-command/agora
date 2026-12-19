@@ -210,11 +210,13 @@ export function renderInvestigationKpis({ kpis, hasAnomalyFilter, onFilterAnomal
             text: tp('usage.kpi_req_active_badge', { pct: fmtPart(rc.price.activeShare) }) })
           : null),
       h('div', { class: 'co-kpi-main' },
-        h('b', { class: 'co-kpi-num', text: formatInteger(rc.requests) }),
+        h('b', { class: rc.callSessions ? 'co-kpi-num' : 'co-kpi-num is-muted', text: rc.callSessions ? formatInteger(rc.requests) : tr('usage.calls_not_measured') }),
         h('span', { class: 'co-kpi-aside' },
           rc.price.jetonsPrices ? `≈ ${fmtUsd(rc.price.usd)} API ` : tr('usage.unpriced'),
           partialBadge(rc.price))),
-      h('div', { class: 'co-kpi-sub', text: tp('usage.kpi_req_sub', { sessions: tn('ss.n_sessions', rc.sessions), avg: avgReq }) })),
+      h('div', { class: 'co-kpi-sub', text: rc.callSessions
+        ? tp('usage.kpi_req_sub', { sessions: tn('ss.n_sessions', rc.callSessions), avg: avgReq })
+        : tr('usage.calls_not_measured_sub') })),
 
     // 3. Active tokens (input + output)
     h('div', { class: 'co-kpi' },
@@ -280,7 +282,7 @@ export function renderTierComparison({ tiers, insight, metric, totalSessions, qu
         h('span', { class: 'ta-r', text: '%' })),
       h('div', { class: 'co-tiers-list' }, tiers.map((t) => {
         const on = (activeLevels || []).includes(t.key);
-        const avgPrimary = formatMetricValue(t.avgPerSession, metric);
+        const avgPrimary = t.callsUnmeasured ? tr('usage.calls_not_measured') : formatMetricValue(t.avgPerSession, metric);
         const avgExtra = metric === 'quota' && t.activeAvgPerSession > 0
           ? ` · ${fmtUsage(Math.round(t.activeAvgPerSession))} act.`
           : '';
@@ -290,7 +292,7 @@ export function renderTierComparison({ tiers, insight, metric, totalSessions, qu
           h('span', { class: 'co-tier-sess', text: formatInteger(t.sessions) }),
           h('span', { class: 'co-tier-avg' }, h('b', { text: avgPrimary }), avgExtra ? h('small', { text: avgExtra }) : null),
           h('span', { class: 'co-tier-bar' }, h('i', { class: `cs-${t.slot}`, style: `width:${t.barPct}%` })),
-          h('span', { class: 'co-tier-pct', text: fmtPart(t.share) }),
+          h('span', { class: 'co-tier-pct', text: t.callsUnmeasured ? '—' : fmtPart(t.share) }),
         ];
         if (!clickable) return h('div', { class: 'co-tier-row' }, rowChildren);
         return h('button', {
@@ -324,9 +326,9 @@ export function renderBillingTierBreakdown({ breakdown, activeTiers, onToggleTie
       h('span', { class: 'co-bill-figs' },
         h('span', { class: 'co-bill-calls', title: tr('usage.metric_requests') },
           h('span', { class: 'co-bill-numrow' },
-            h('b', { text: formatInteger(r.calls) }),
+            h('b', { text: r.callsMeasured ? formatInteger(r.calls) : tr('usage.calls_not_measured') }),
             h('small', { class: 'co-bill-lbl', text: tr('usage.bill_lbl_calls') })),
-          h('small', { text: pctTxt(r.callShare) })),
+          r.callsMeasured ? h('small', { text: pctTxt(r.callShare) }) : null),
         h('span', { class: 'co-bill-tok', title: tr('usage.metric_active') },
           h('span', { class: 'co-bill-numrow' },
             h('b', { text: fmtUsage(r.activeTokens) }),
@@ -356,7 +358,7 @@ export function renderBillingTierBreakdown({ breakdown, activeTiers, onToggleTie
         h('span', { class: 'co-bill-sub', text: tr('usage.billing_sub') })),
       h('span', { class: 'co-bill-bar' },
         breakdown.rows.map((r) => {
-          const share = breakdown.totalCalls > 0 ? r.callShare
+          const share = breakdown.callsLead ? r.callShare
             : (breakdown.totalActiveTokens > 0 ? r.activeShare : r.sessionShare);
           if (!(share > 0)) return null;
           return h('i', {
