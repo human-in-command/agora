@@ -173,15 +173,15 @@ func TestFrontContractForYouAbandonedHandoffsExcludesDone(t *testing.T) {
 		},
 	})
 
-	items, ok := out["abandoned_handoffs"].([]map[string]any)
+	items, ok := out["abandoned_handoffs"].([]forYouHandoffJSON)
 	if !ok {
 		t.Fatalf("abandoned_handoffs has unexpected type %T", out["abandoned_handoffs"])
 	}
 	if len(items) != 1 {
 		t.Fatalf("abandoned_handoffs count = %d, want 1 (items=%#v)", len(items), items)
 	}
-	if items[0]["id"] != int64(102) {
-		t.Fatalf("abandoned_handoffs[0].id = %v, want 102", items[0]["id"])
+	if items[0].ID != 102 {
+		t.Fatalf("abandoned_handoffs[0].id = %v, want 102", items[0].ID)
 	}
 	if out["badge"] != 1 {
 		t.Fatalf("badge = %v, want 1", out["badge"])

@@ -23,7 +23,7 @@ func (rt *Router) handleUIRecent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	payload := rt.buildUIRecentJSON(r.Context(), actor, r)
-	rt.filterRecentByContext(r.Context(), actor.UserID, payload, contextMode)
+	rt.filterRecentByContext(r.Context(), actor.UserID, &payload, contextMode)
 	WriteJSON(w, http.StatusOK, payload)
 }
 

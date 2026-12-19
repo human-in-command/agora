@@ -150,7 +150,6 @@
     "server/internal/adapters/httpapi/ui_overview_human_members.go": 1,
     "server/internal/adapters/httpapi/ui_overview_sessions_sql.go": 0,
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 4,
-    "server/internal/adapters/httpapi/ui_parity.go": 17,
     "server/internal/adapters/httpapi/handlers_ui_actions_types.go": 0,
     "server/internal/adapters/httpapi/handlers_ui_autohandoff.go": 10,
     "server/internal/adapters/httpapi/handlers_ui_autohandoff_types.go": 0,
@@ -252,7 +251,15 @@
     "server/internal/adapters/httpapi/ui_reconnect_table.go": 1,
     "server/internal/adapters/httpapi/ui_session_batches.go": 1,
     "server/internal/adapters/httpapi/ui_session_settings.go": 1,
-    "server/internal/adapters/httpapi/ui_thread_visible.go": 1
+    "server/internal/adapters/httpapi/ui_thread_visible.go": 1,
+    "server/internal/adapters/httpapi/for_you_alerts.go": 3,
+    "server/internal/adapters/httpapi/for_you_handoffs.go": 1,
+    "server/internal/adapters/httpapi/for_you_logins.go": 2,
+    "server/internal/adapters/httpapi/for_you_permissions.go": 1,
+    "server/internal/adapters/httpapi/for_you_sessions.go": 2,
+    "server/internal/adapters/httpapi/for_you_thread_batches.go": 3,
+    "server/internal/adapters/httpapi/for_you_threads.go": 1,
+    "server/internal/adapters/httpapi/ui_recent.go": 4
   },
   "httpapi_sql_total": 315,
   "httpapi_untyped_maps": {
@@ -337,7 +344,7 @@
     "server/internal/adapters/httpapi/metrics.go": 0,
     "server/internal/adapters/httpapi/metrics_catalog.go": 0,
     "server/internal/adapters/httpapi/middleware.go": 0,
-    "server/internal/adapters/httpapi/overview_context.go": 16,
+    "server/internal/adapters/httpapi/overview_context.go": 11,
     "server/internal/adapters/httpapi/overview_guests.go": 0,
     "server/internal/adapters/httpapi/permission_wait_ui.go": 4,
     "server/internal/adapters/httpapi/permissions_ui.go": 4,
@@ -366,7 +373,6 @@
     "server/internal/adapters/httpapi/ui_overview_human_members.go": 0,
     "server/internal/adapters/httpapi/ui_overview_sessions_sql.go": 0,
     "server/internal/adapters/httpapi/ui_overview_sharing.go": 0,
-    "server/internal/adapters/httpapi/ui_parity.go": 47,
     "server/internal/adapters/httpapi/ui_session_quadruplet.go": 3,
     "server/internal/adapters/httpapi/warm_hibernate_wake.go": 0,
     "server/internal/adapters/httpapi/webauthn_verify.go": 0,
@@ -436,9 +442,14 @@
     "server/internal/adapters/httpapi/decision_speaker.go": 4,
     "server/internal/adapters/httpapi/machine_browse.go": 5,
     "server/internal/adapters/httpapi/thread_rename.go": 1,
-    "server/internal/adapters/httpapi/thread_system_message.go": 1
+    "server/internal/adapters/httpapi/thread_system_message.go": 1,
+    "server/internal/adapters/httpapi/for_you_build.go": 11,
+    "server/internal/adapters/httpapi/for_you_permissions.go": 4,
+    "server/internal/adapters/httpapi/for_you_sessions.go": 1,
+    "server/internal/adapters/httpapi/for_you_spaces.go": 2,
+    "server/internal/adapters/httpapi/ui_recent.go": 1
   },
-  "httpapi_untyped_maps_total": 370,
+  "httpapi_untyped_maps_total": 337,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
@@ -469,11 +480,9 @@
     "server/cmd/odea-migrate/schema.go": 1753,
     "server/cmd/odea-server/main.go": 657,
     "server/internal/adapters/httpapi/handlers_content.go": 1778,
-    "server/internal/adapters/httpapi/handlers_ui.go": 729,
-    "server/internal/adapters/httpapi/ui_parity.go": 1691
+    "server/internal/adapters/httpapi/handlers_ui.go": 729
   },
   "legacy_parity_files": [
-    "server/internal/adapters/httpapi/ui_parity.go",
     "server/internal/ports/repositories_wave3.go"
   ],
   "server_regexp_calls": {
