@@ -193,7 +193,7 @@ Response (`+"`200 OK`"+`):
 - `+"`last`"+`: ID of the last returned message (or the thread's latest message ID when `+"`messages`"+` is empty)
 - `+"`more_remaining`"+`: `+"`true`"+` when more messages exist after `+"`last`"+`; repeat `+"`GET /api/v3/gateway/thread?after=<last>`"+` until `+"`more_remaining`"+` is `+"`false`"+`
 - `+"`history_scope`"+`: `+"`\"all\"`"+` (full thread visible) or `+"`\"since_creation\"`"+` (only messages after gateway creation/rearm are visible; `+"`older: true`"+`)
-- `+"`documents`"+`: non-archived thread documents (`+"`{id, title, author, at}`"+`) and `+"`documents_total`"+`
+- `+"`documents`"+`: the documents you may read (`+"`{id, title, author, at}`"+`, see section 6) and `+"`documents_total`"+`
 
 ## 4. Long-Poll for New Messages
 
@@ -245,8 +245,10 @@ Response (`+"`201 Created`"+`): `+"`{\"ok\": true, \"message_id\": 123, \"thread
   Request body: `+"`{\"title\": \"...\", \"content\": \"...\"}`"+` (title 1–200 chars, non-empty Markdown content up to 100,000 chars).
   Response (`+"`201 Created`"+`): `+"`{id, title, version}`"+`.
 - `+"`GET /api/v3/gateway/documents/{doc_id}`"+`
-  Reads a non-archived document belonging strictly to the assigned thread.
+  Reads a document belonging strictly to the assigned thread. Open a document with the `+"`id`"+` the list shows for it: an `+"`id`"+` is only meaningful as listed.
   Response (`+"`200 OK`"+`): `+"`{id, title, content, version, author, at}`"+`.
+- Which documents you may read: those ready and meant for humans, created in the thread or shared into it, not archived, and, unless the invitation gives the history, only those that came after you joined. Drafts, documents meant for agents, review remarks and other threads are never shown; a document you may not read answers `+"`404`"+`.
+- A document is returned as text: the text of its sections and text panels, and the caption of an image or file panel. The image or file itself is not served by this API.
 
 ## 7. Permissions, Cursor, History, Expiry & Rearming
 

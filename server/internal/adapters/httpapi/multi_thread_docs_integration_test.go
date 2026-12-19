@@ -605,10 +605,14 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		strings.Contains(gwThreadRaw, "origin_thread_id") || strings.Contains(gwThreadRaw, "attached_threads") {
 		t.Fatalf("gateway thread view leaked internal info: %s", gwThreadRaw)
 	}
+	// A deck without a documents row and a row of the guest thread are numbered by
+	// two sequences: when they share a number, the guest reads the deck under the
+	// shifted one.
+	deckANumber := domain.GuestDeckNumber(deckAID, deckAID == guestLegacyDocID)
 	foundDeckAInGW := false
 	for _, rawDoc := range gwThreadView["documents"].([]any) {
 		dm := rawDoc.(map[string]any)
-		if int64(dm["id"].(float64)) == deckAID {
+		if int64(dm["id"].(float64)) == deckANumber {
 			foundDeckAInGW = true
 		}
 	}
@@ -617,7 +621,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	}
 
 	// Guest reads both documents directly via /api/v3/gateway/documents/{id}.
-	for _, id := range []int64{guestLegacyDocID, deckAID} {
+	for _, id := range []int64{guestLegacyDocID, deckANumber} {
 		code, _, docRaw := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/gateway/documents/%d", id), nil, gwHdr)
 		if code != http.StatusOK {
 			t.Fatalf("GET /gateway/documents/%d: status=%d body=%s", id, code, docRaw)

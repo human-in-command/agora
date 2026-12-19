@@ -24,7 +24,7 @@ type GuestView struct {
 }
 
 // GetGatewayDocument reads a single document belonging strictly to the gateway's thread.
-func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Actor, docID int64) (domain.Document, error) {
+func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Actor, number int64) (domain.Document, error) {
 	gw, err := s.requireGatewayActor(ctx, actor)
 	if err != nil {
 		return domain.Document{}, err
@@ -32,63 +32,91 @@ func (s *ContentService) GetGatewayDocument(ctx context.Context, actor domain.Ac
 	if err := requireGatewayPermission(gw, gw.CanRead(), "reading documents"); err != nil {
 		return domain.Document{}, err
 	}
-	doc, err := s.repo.GetDocument(ctx, gw.ThreadID, docID)
-	if err != nil {
-		if errors.Is(err, domain.ErrNotFound) {
-			return s.gatewayDeckAsDocument(ctx, gw, docID)
-		}
-		return domain.Document{}, err
-	}
-	deckState, err := s.gatewayDocumentDeckState(ctx, gw, doc)
-	if err != nil {
-		return domain.Document{}, err
-	}
-	if !isGatewayDocumentVisible(gw, doc, deckState) {
-		return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
-	}
-	doc.Author.Name = domain.GuestAuthorName(doc.Author, gw)
-	return doc, nil
+	return s.guestDocumentByNumber(ctx, gw, number)
 }
 
-// gatewayDeckAsDocument projects a deck attached directly to the gateway thread
-// (without a backing legacy documents row) as a guest-visible document. Internal
-// remarks and thread topology are never included in the projection.
-func (s *ContentService) gatewayDeckAsDocument(ctx context.Context, gw domain.GatewayRecord, docID int64) (domain.Document, error) {
-	deck, derr := s.repo.GetDeck(ctx, gw.ThreadID, docID, false)
+var errGuestDocumentNotFound = domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+
+// guestDocumentByNumber opens what the guest's list shows under a number, with
+// the same filters as the list. A number names a row of the documents table when
+// a visible one carries it; otherwise a deck-only document of that number; a
+// shifted number names the deck-only document whose number a visible row also
+// carries. The two sequences are never mixed up.
+func (s *ContentService) guestDocumentByNumber(ctx context.Context, gw domain.GatewayRecord, number int64) (domain.Document, error) {
+	id, shifted := domain.SplitGuestNumber(number)
+	doc, rowVisible, err := s.visibleGatewayRow(ctx, gw, id)
+	if err != nil {
+		return domain.Document{}, err
+	}
+	if !shifted && rowVisible {
+		return doc, nil
+	}
+	if shifted && !rowVisible {
+		return domain.Document{}, errGuestDocumentNotFound
+	}
+	return s.gatewayDeckAsDocument(ctx, gw, id, number)
+}
+
+// visibleGatewayRow reads a row of the documents table of the gateway's thread
+// as the guest sees it; false when there is none or the guest must not see it.
+func (s *ContentService) visibleGatewayRow(ctx context.Context, gw domain.GatewayRecord, id int64) (domain.Document, bool, error) {
+	doc, err := s.repo.GetDocument(ctx, gw.ThreadID, id)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return domain.Document{}, false, nil
+		}
+		return domain.Document{}, false, err
+	}
+	deckState, ok, err := s.gatewayDocumentDeckState(ctx, gw, doc)
+	if err != nil || !ok || !domain.GuestSeesDocument(gw, doc, deckState) {
+		return domain.Document{}, false, err
+	}
+	doc.Author.Name = domain.GuestAuthorName(doc.Author, gw)
+	return doc, true, nil
+}
+
+// gatewayDeckAsDocument projects a deck of the gateway thread without a backing
+// documents row, created there or attached into it, as a guest-visible document
+// under the given number. Internal remarks and thread topology are never included
+// in the projection.
+func (s *ContentService) gatewayDeckAsDocument(ctx context.Context, gw domain.GatewayRecord, deckID, number int64) (domain.Document, error) {
+	deck, derr := s.repo.GetDeck(ctx, gw.ThreadID, deckID, false)
 	if derr != nil {
 		if errors.Is(derr, domain.ErrNotFound) {
-			return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+			return domain.Document{}, errGuestDocumentNotFound
 		}
 		return domain.Document{}, derr
 	}
-	if deck.IsOrigin || deck.ArchivedAt != nil {
-		return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+	if deck.ArchivedAt != nil || domain.DeckBackedByRow(deck) {
+		return domain.Document{}, errGuestDocumentNotFound
 	}
 	projected := projectAttachedDeckForGateway(deck, gw.ThreadID)
-	if !isGatewayDocumentVisible(gw, projected, deck.State) {
-		return domain.Document{}, domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+	if !domain.GuestSeesDocument(gw, projected, deck.State) {
+		return domain.Document{}, errGuestDocumentNotFound
 	}
+	projected.ID = number
 	projected.Author.Name = domain.GuestAuthorName(projected.Author, gw)
 	return projected, nil
 }
 
 // gatewayDocumentDeckState returns the state of a document's backing deck, or
-// "" when the document has none; archived decks hide the document.
-func (s *ContentService) gatewayDocumentDeckState(ctx context.Context, gw domain.GatewayRecord, doc domain.Document) (string, error) {
+// "" when the document has none; false when the deck is gone or archived, which
+// hides the document.
+func (s *ContentService) gatewayDocumentDeckState(ctx context.Context, gw domain.GatewayRecord, doc domain.Document) (string, bool, error) {
 	if doc.DeckID == nil {
-		return "", nil
+		return "", true, nil
 	}
 	deck, err := s.repo.GetDeck(ctx, gw.ThreadID, *doc.DeckID, false)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			return "", domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+			return "", false, nil
 		}
-		return "", err
+		return "", false, err
 	}
 	if deck.ArchivedAt != nil {
-		return "", domain.NotFound(apiv3.CodeNotFound, "Document not found in this thread.", "Verify the document ID.")
+		return "", false, nil
 	}
-	return deck.State, nil
+	return deck.State, true, nil
 }
 
 // DepositGatewayDocument allows a guest to deposit a Markdown document in their assigned thread.
@@ -144,26 +172,6 @@ func (s *ContentService) DepositGatewayDocument(ctx context.Context, actor domai
 	return doc, nil
 }
 
-func isGatewayDocumentVisible(gw domain.GatewayRecord, doc domain.Document, deckState string) bool {
-	if doc.ArchivedAt != nil {
-		return false
-	}
-	if doc.Audience == "agents" {
-		return false
-	}
-	if deckState == "draft" {
-		return false
-	}
-	effectiveAt := doc.CreatedAt
-	if doc.AttachedAt != nil && doc.AttachedAt.After(effectiveAt) {
-		effectiveAt = *doc.AttachedAt
-	}
-	if !gw.IncludeHistory && effectiveAt.Before(gw.CreatedAt) {
-		return false
-	}
-	return true
-}
-
 func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRecord, afterID int64) (GuestView, error) {
 	thread, err := s.repo.GetThreadSummary(ctx, gw.ThreadID)
 	if err != nil {
@@ -205,9 +213,9 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 	}, nil
 }
 
-// guestVisibleDocuments filters the thread's documents for the guest and
-// appends attached block-decks (without a legacy documents row) once explicitly
-// shared into the gateway thread by the human owner.
+// guestVisibleDocuments filters the thread's documents for the guest and appends
+// the decks without a documents row: those created in the thread and those
+// attached into it by the human owner.
 func (s *ContentService) guestVisibleDocuments(ctx context.Context, gw domain.GatewayRecord, docs []domain.Document, decks []domain.Deck) ([]domain.Document, error) {
 	deckStateByID := make(map[int64]string, len(decks))
 	for _, dk := range decks {
@@ -228,20 +236,26 @@ func (s *ContentService) guestVisibleDocuments(ctx context.Context, gw domain.Ga
 			}
 			deckState = *st
 		}
-		if isGatewayDocumentVisible(gw, doc, deckState) {
+		if domain.GuestSeesDocument(gw, doc, deckState) {
 			doc.Author.Name = domain.GuestAuthorName(doc.Author, gw)
 			visibleDocs = append(visibleDocs, doc)
 		}
 	}
+	rowNumbers := make(map[int64]struct{}, len(visibleDocs))
+	for _, doc := range visibleDocs {
+		rowNumbers[doc.ID] = struct{}{}
+	}
 	for _, dk := range decks {
-		if dk.IsOrigin || dk.ArchivedAt != nil {
+		if dk.ArchivedAt != nil || domain.DeckBackedByRow(dk) {
 			continue
 		}
 		if _, exists := seenDeckIDs[dk.ID]; exists {
 			continue
 		}
 		projected := projectAttachedDeckForGateway(dk, gw.ThreadID)
-		if isGatewayDocumentVisible(gw, projected, dk.State) {
+		if domain.GuestSeesDocument(gw, projected, dk.State) {
+			_, sameNumber := rowNumbers[dk.ID]
+			projected.ID = domain.GuestDeckNumber(dk.ID, sameNumber)
 			projected.Author.Name = domain.GuestAuthorName(projected.Author, gw)
 			visibleDocs = append(visibleDocs, projected)
 		}
