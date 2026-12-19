@@ -84,6 +84,37 @@ func TestHasUserMessage(t *testing.T) {
 	}
 }
 
+// launchPromptLanded: true only on a readable listing that holds a user message; an empty
+// session, a refusal or a cut is "not yet".
+func TestLaunchPromptLanded(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		fail   bool
+		want   bool
+	}{
+		{name: "user message", status: 200, body: `[{"info":{"id":"m1","role":"user"},"parts":[]}]`, want: true},
+		{name: "assistant only", status: 200, body: `[{"info":{"id":"m1","role":"assistant"},"parts":[]}]`},
+		{name: "empty", status: 200, body: `[]`},
+		{name: "5xx", status: 503, body: `[{"info":{"id":"m1","role":"user"}}]`},
+		{name: "cut", fail: true},
+	}
+	for _, c := range cases {
+		p := &serverPort{url: "http://127.0.0.1:5000", sid: "ses_x", hc: &http.Client{Transport: fakeTransport(
+			func(*http.Request) (*http.Response, error) {
+				if c.fail {
+					return nil, io.ErrUnexpectedEOF
+				}
+				return &http.Response{StatusCode: c.status, Body: io.NopCloser(strings.NewReader(c.body))}, nil
+			})}}
+		if got := launchPromptLanded(p); got != c.want {
+			t.Fatalf("%s: got %v", c.name, got)
+		}
+	}
+}
+
 // recorded: only a 200 and a 404 are definite answers; anything else is unknown.
 func TestRecordedKnownOnlyForADefiniteAnswer(t *testing.T) {
 	t.Parallel()
