@@ -181,7 +181,7 @@ test('all aligned UI surfaces import formatAgentAddress or formatLaunchAddress f
     'js/participants.js',
     'js/messages-card.js',
     'js/usage.js',
-    'js/participant-picker-launch.js',
+    'js/participant-picker-launch-ui.js',
     'js/participant-picker-models.js',
     'js/participant-picker-catalog.js',
     'js/session-actions-strips.js',

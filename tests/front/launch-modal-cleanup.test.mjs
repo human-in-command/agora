@@ -66,18 +66,19 @@ test('launchAccountChip renders a saturated account without a reading', () => {
   assert.equal(chip.valeur.length > 0, true);
 });
 
-test('participant-picker.js folds the manual tool/model picker behind a closed details', () => {
-  const js = readFileSync(`${ROOT}web/js/participant-picker.js`, 'utf8');
+test('participant-picker-dom.js folds the manual tool/model picker behind a closed details', () => {
+  const js = readFileSync(`${ROOT}web/js/participant-picker-dom.js`, 'utf8');
   assert.ok(js.includes("'fp-manual-override'"), 'the manual override is a <details class="fp-manual-override">');
   assert.ok(js.includes("tp('cp.manual_override')"), 'its summary uses the i18n key cp.manual_override');
 });
 
-test('participant-picker-launch.js keeps the arbitration level as the source of truth', () => {
+test('participant-picker-launch.js and -ui.js keep the arbitration level as the source of truth', () => {
   const js = readFileSync(`${ROOT}web/js/participant-picker-launch.js`, 'utf8');
-  assert.ok(js.includes('compactLaunchAccountSummary'), 'the banner uses the compact, deduplicated chips');
+  const ui = readFileSync(`${ROOT}web/js/participant-picker-launch-ui.js`, 'utf8');
+  assert.ok(ui.includes('compactLaunchAccountSummary'), 'the banner uses the compact, deduplicated chips');
   assert.ok(/function ensureToolValid\(\) \{\s*\/\/ A chosen arbitration level/.test(js),
     'ensureToolValid preserves a chosen level across project or machine changes');
-  assert.ok(/applyLevelCard\(c\);\s*\n\s*ctx\.paintAll\(\);/.test(js),
+  assert.ok(/applyLevelCard\(c\);\s*\n\s*ctx\.paintAll\(\);/.test(ui),
     'a level card click repaints the whole modal (footer and note included)');
 });
 
