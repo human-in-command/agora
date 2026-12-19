@@ -109,7 +109,7 @@ func (rt *Router) readSessionDeckThread(ctx context.Context, actor domain.Actor,
 	return ts, nil
 }
 
-func (rt *Router) insertDeckSystemMessage(ctx context.Context, tx pgx.Tx, th domain.ThreadSummary, causedByAgent int64, content string, eventData map[string]any, now time.Time) (int64, error) {
+func (rt *Router) insertDeckSystemMessage(ctx context.Context, tx pgx.Tx, th domain.ThreadSummary, causedByAgent int64, content string, eventData any, now time.Time) (int64, error) {
 	rawEventData, err := json.Marshal(eventData)
 	if err != nil {
 		return 0, fmt.Errorf("marshal event_data: %w", err)
