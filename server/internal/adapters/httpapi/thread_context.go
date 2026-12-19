@@ -214,21 +214,6 @@ func (rt *Router) contextModeParam(r *http.Request) (string, error) {
 	return mode, nil
 }
 
-// threadContextJSON is the context part of a thread's list item and detail.
-func threadContextJSON(c threadContext) map[string]any {
-	projects := c.projects
-	if projects == nil {
-		projects = []string{}
-	}
-	return map[string]any{
-		"spaces":           nonNilStrings(c.spaces.Keys),
-		"all_spaces":       c.spaces.AllSpaces,
-		"context_projects": projects,
-		"awaits_me":        c.awaitsMe,
-		"my_wakeup":        c.myWakeup,
-	}
-}
-
 // nonNilContextTags returns a non-nil slice so JSON always serializes `[]` rather than `null`.
 func nonNilContextTags(tags []string) []string {
 	if tags == nil {
