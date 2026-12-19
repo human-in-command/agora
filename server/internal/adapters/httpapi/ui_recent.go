@@ -313,12 +313,10 @@ func (rt *Router) activityRevision(ctx context.Context, userID int64, now time.T
 func sessionActivityParts(now time.Time, p ports.SessionPresence) (state, detail, turn string) {
 	state, turn = "unknown", "0"
 	actObj, inTurn := buildSessionActivityView(now, nil, &p, nil)
-	if am, ok := actObj.(map[string]any); ok {
-		if st, ok := am["state"].(string); ok && st != "" && am["stale"] != true {
-			state = st
-			if dt, ok := am["detail"].(string); ok {
-				detail = dt
-			}
+	if actObj != nil && actObj.State != "" && !actObj.Stale {
+		state = actObj.State
+		if actObj.Detail != nil {
+			detail = *actObj.Detail
 		}
 	}
 	if inTurn {

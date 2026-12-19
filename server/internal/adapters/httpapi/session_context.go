@@ -13,7 +13,7 @@ import (
 // project of the user's stays unclassified, so the space filter never hides it.
 func (rt *Router) loadSessionSpaces(ctx context.Context, userID int64, sessionIDs []int64) map[int64]domain.SpaceSet {
 	out := make(map[int64]domain.SpaceSet, len(sessionIDs))
-	if rt.deps.DB == nil || userID <= 0 || len(sessionIDs) == 0 {
+	if userID <= 0 || len(sessionIDs) == 0 {
 		return out
 	}
 	idx := rt.loadProjectIndex(ctx, userID)
@@ -41,10 +41,4 @@ func (rt *Router) loadSessionSpaces(ctx context.Context, userID int64, sessionID
 		}
 	}
 	return out
-}
-
-// setItemSpaces attaches `spaces` and `all_spaces` fields to a JSON object.
-func setItemSpaces(item map[string]any, set domain.SpaceSet) {
-	item["spaces"] = nonNilStrings(set.Keys)
-	item["all_spaces"] = set.AllSpaces
 }

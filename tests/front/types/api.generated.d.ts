@@ -3288,6 +3288,15 @@ export interface LaunchMachineBlockerJSON {
   reason_code: string;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.launchOfferAccountJSON */
+export interface LaunchOfferAccountJSON {
+  is_default: boolean;
+  label: string;
+  models: string[] | null;
+  provider: string;
+  tool_account_id: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.launchOfferJSON */
 export interface LaunchOfferJSON {
   installation_id: number;
@@ -3301,7 +3310,7 @@ export interface LaunchOfferJSON {
   repository_details: LaunchRepoJSON[] | null;
   provider?: string;
   account_label?: string;
-  accounts?: Untyped;
+  accounts?: LaunchOfferAccountJSON[];
 }
 
 /** Go: odea/server/internal/adapters/httpapi.launchOffersResponseJSON */
@@ -5149,7 +5158,7 @@ export interface ServicesPayload {
 /** Go: odea/server/internal/adapters/httpapi.sessionAnswerView */
 export interface SessionAnswerView {
   reason: string;
-  until: Untyped;
+  until: string | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.sessionCapabilitiesResponse */

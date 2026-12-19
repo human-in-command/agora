@@ -7,6 +7,11 @@ import (
 	"odea/server/internal/domain"
 )
 
+func setItemSpaces(item map[string]any, set domain.SpaceSet) {
+	item["spaces"] = nonNilStrings(set.Keys)
+	item["all_spaces"] = set.AllSpaces
+}
+
 // The tests of this file prove that the typed responses of the For You and
 // data-marks routes write the exact same JSON bytes as the maps they replaced.
 // Each "before" value is the map literal the handler built; both go through

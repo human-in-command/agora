@@ -181,7 +181,7 @@ func buildUISessionItem(bCtx uiSessionBuildContext, sr ports.UISessionListRow) u
 		BillingTier:     sessionBillingTierPtr(sr.BillingTier),
 		Model:           sr.Model,
 		Effort:          effort,
-		Level:           resolvedSessionLevelVal(sr.AgentType, sr.Model, effortLevel, bCtx.levelChoices, bCtx.levelOverrides),
+		Level:           resolvedSessionLevelPtr(sr.AgentType, sr.Model, effortLevel, bCtx.levelChoices, bCtx.levelOverrides),
 		RequestedLevel:  usageStrPtr(bCtx.requestedLevels[sr.ID]),
 		HotEffort:       supportsHotEffort(sr.InstCaps, sr.Caps),
 		RequestedEffort: reqEffortVal,

@@ -24,9 +24,9 @@ type launchOfferJSON struct {
 	RequiresModel     bool             `json:"requires_model,omitempty"`
 	Repositories      []launchRepoJSON `json:"repositories"`
 	RepositoryDetails []launchRepoJSON `json:"repository_details"`
-	Provider          string           `json:"provider,omitempty"`
-	AccountLabel      string           `json:"account_label,omitempty"`
-	Accounts          any              `json:"accounts,omitempty"`
+	Provider          string                   `json:"provider,omitempty"`
+	AccountLabel      string                   `json:"account_label,omitempty"`
+	Accounts          []launchOfferAccountJSON `json:"accounts,omitempty"`
 }
 
 type launchRepoJSON struct {

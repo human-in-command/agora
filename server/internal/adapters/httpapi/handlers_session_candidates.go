@@ -18,7 +18,7 @@ type guestMessageMeta struct {
 	kind    string
 	replyTo *int64
 	event   *string
-	evtData map[string]any
+	evtData map[string]json.RawMessage
 }
 
 func (rt *Router) enrichGuestViewJSON(ctx context.Context, v app.GuestView) guestViewResponse {
@@ -91,26 +91,32 @@ func parseGuestMessageMeta(rows []ports.GuestMessageMetaRow) map[int64]guestMess
 
 // guestGatewayAccess reads the access step off a gateway event, or returns nil
 // when the event was not raised by a gateway.
-func guestGatewayAccess(evtData map[string]any) *guestAccessResponse {
-	if evtData == nil || (evtData["par"] != "passerelle" && evtData["by"] != "gateway") {
+func guestGatewayAccess(evtData map[string]json.RawMessage) *guestAccessResponse {
+	if evtData == nil || (rawMapString(evtData, "par") != "passerelle" && rawMapString(evtData, "by") != "gateway") {
 		return nil
 	}
-	step, _ := evtData["etape"].(string)
+	step := rawMapString(evtData, "etape")
 	if step == "" {
-		step, _ = evtData["stage"].(string)
+		step = rawMapString(evtData, "stage")
 	}
 	if step == "entree" {
 		step = "entry"
 	}
-	by, _ := evtData["par_qui"].(string)
+	by := rawMapString(evtData, "par_qui")
 	if by == "" {
-		by, _ = evtData["who"].(string)
+		by = rawMapString(evtData, "who")
 	}
-	expiresOn := evtData["expire_le"]
-	if expiresOn == nil {
-		expiresOn = evtData["deadline"]
+	var expiresOn json.RawMessage
+	if raw, ok := evtData["expire_le"]; ok && len(raw) > 0 && string(raw) != "null" {
+		expiresOn = raw
+	} else if raw, ok := evtData["deadline"]; ok && len(raw) > 0 && string(raw) != "null" {
+		expiresOn = raw
 	}
-	return &guestAccessResponse{Step: step, By: by, ExpiresOn: expiresOn}
+	var expiresVal any
+	if len(expiresOn) > 0 {
+		expiresVal = expiresOn
+	}
+	return &guestAccessResponse{Step: step, By: by, ExpiresOn: expiresVal}
 }
 
 type toolOutageKey struct {

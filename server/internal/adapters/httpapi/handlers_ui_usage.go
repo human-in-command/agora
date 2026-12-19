@@ -228,8 +228,8 @@ func resolveUsageSessionLevelOnly(
 		}
 	}
 	rawReasoning := effortStringFromVal(r.Reasoning)
-	if v, ok := resolvedSessionLevelVal(r.Adapter, r.Model, rawReasoning, levelChoices, levelOverrides).(string); ok {
-		return v
+	if v := resolvedSessionLevelPtr(r.Adapter, r.Model, rawReasoning, levelChoices, levelOverrides); v != nil {
+		return *v
 	}
 	return ""
 }
@@ -432,9 +432,7 @@ func resolveUsageSessionLaunch(
 	}
 	if levelVal == nil {
 		rawReasoning := effortStringFromVal(r.Reasoning)
-		if v, ok := resolvedSessionLevelVal(r.Adapter, r.Model, rawReasoning, levelChoices, levelOverrides).(string); ok {
-			levelVal = &v
-		}
+		levelVal = resolvedSessionLevelPtr(r.Adapter, r.Model, rawReasoning, levelChoices, levelOverrides)
 	}
 	return launcherVal, threadIDVal, threadSubjVal, levelVal
 }

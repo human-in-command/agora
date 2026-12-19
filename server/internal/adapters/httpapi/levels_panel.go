@@ -309,7 +309,7 @@ func levelsPanelSessionsJSON(view app.LevelsPanelView, visible func(sessionID *i
 			Name:           s.Name,
 			Model:          s.Model,
 			Effort:         s.Effort,
-			Level:          resolvedSessionLevelVal(s.Tool, &s.Model, s.Effort, view.Choices, view.Overrides),
+			Level:          resolvedSessionLevelPtr(s.Tool, &s.Model, s.Effort, view.Choices, view.Overrides),
 			RequestedLevel: nullableString(s.RequestedLevel),
 		})
 	}
