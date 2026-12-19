@@ -313,6 +313,13 @@ test('noticeText writes every server notice code in French and in English, and f
   }
 });
 
+test('the notice codes are exactly the closed list of the server domain', () => {
+  const go = readFileSync(fileURLToPath(new URL('../../server/internal/domain/notice_codes.go', import.meta.url)), 'utf8');
+  const declared = [...go.matchAll(/NoticeCode = "([a-z_]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...I.NOTICE_CODES].sort(), declared.sort());
+  assert.deepEqual([...I.NOTICE_CODES].sort(), Object.keys(NOTICE_SENTENCES).sort());
+});
+
 test('the tables recognizing server sentences are gone', () => {
   assert.equal(I.localizeServerText, undefined);
   const source = readFileSync(fileURLToPath(new URL('../../web/js/i18n-pure.js', import.meta.url)), 'utf8');

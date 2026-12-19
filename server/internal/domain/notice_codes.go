@@ -14,6 +14,8 @@ const (
 	NoticeNoActiveConnector NoticeCode = "no_active_connector"
 	// NoticeNoConnectorHost: a machine capability of a host without a connector.
 	NoticeNoConnectorHost NoticeCode = "no_connector_host"
+	// NoticeNoMachineReadsAccount: no enrolled machine reads the account's quotas.
+	NoticeNoMachineReadsAccount NoticeCode = "no_machine_reads_account"
 	// NoticeSessionEnded: a capability of a session that has ended.
 	NoticeSessionEnded NoticeCode = "session_ended"
 	// NoticeNotDeclared: a capability the connector did not declare.
@@ -36,5 +38,15 @@ func NoticeCodeFromConnectorReason(reason string) NoticeCode {
 		return NoticeToolExcluded
 	default:
 		return ""
+	}
+}
+
+// AllNoticeCodes is the closed list of notice codes, in declaration order. The screens
+// write one sentence for each (`NOTICE_CODES` in `web/js/i18n-pure.js`, pinned by a front test).
+func AllNoticeCodes() []NoticeCode {
+	return []NoticeCode{
+		NoticeNoPushDeliverer, NoticeNoOpenOrSpawn, NoticeNoActiveConnector, NoticeNoConnectorHost,
+		NoticeNoMachineReadsAccount, NoticeSessionEnded, NoticeNotDeclared, NoticeNoAccountAttached,
+		NoticeToolToConfirm, NoticeToolExcluded,
 	}
 }

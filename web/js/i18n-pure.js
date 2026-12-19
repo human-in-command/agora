@@ -9882,7 +9882,7 @@ export const DICT = {
  * The notices the server decides, by code (`warning_code`, `unavailable_code`,
  * `reason_code`): the screen writes the sentence, in the language of the person.
  */
-const NOTICE_CODES = new Set([
+export const NOTICE_CODES = Object.freeze([
   'no_push_deliverer', 'no_open_or_spawn', 'no_active_connector', 'no_connector_host',
   'no_machine_reads_account', 'session_ended', 'not_declared', 'no_account_attached',
   'tool_to_confirm', 'tool_excluded',
@@ -9896,7 +9896,7 @@ const NOTICE_CODES = new Set([
  * @returns {string}
  */
 export function noticeText(code, fallback) {
-  if (typeof code === 'string' && NOTICE_CODES.has(code)) return tp(`srv.${code}`);
+  if (typeof code === 'string' && NOTICE_CODES.includes(code)) return tp(`srv.${code}`);
   return fallback || '';
 }
 

@@ -904,6 +904,7 @@ export interface CapabilityEntryJSON {
   state: string;
   kind: string;
   reason: Untyped;
+  reason_code: string | null;
   level: string;
   via?: string;
   reliability?: string;
@@ -5098,7 +5099,7 @@ export interface ThreadDetailParticipantResponse {
   takeover_of: string | null;
   tool_account_id?: number;
   user_id?: number;
-  warning: string | null;
+  warning_code: string | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.threadDetailResponse */
@@ -5955,7 +5956,7 @@ export interface UiOverviewSession {
   level: string | null;
   requested_level: string | null;
   in_turn: boolean | null;
-  warning: string | null;
+  warning_code: string | null;
   agent_handle: string;
   agent_name: string;
   owner_display_name: string;
