@@ -35,19 +35,19 @@ test('splitInvitations handles both explicit pending state and omitted server st
 
 test('defaultInviteTeamId prefers default General team and falls back to first team', () => {
   assert.equal(P.defaultInviteTeamId([
-    { id: 2, name: 'Studio', is_default: 0 },
-    { id: 1, name: 'Général', is_default: 1 },
+    { id: 2, name: 'Studio', is_default: false },
+    { id: 1, name: 'Général', is_default: true },
   ]), '1');
   assert.equal(P.defaultInviteTeamId([
-    { id: 5, name: 'Ops', is_default: 0 },
+    { id: 5, name: 'Ops', is_default: false },
   ]), '5');
   assert.equal(P.defaultInviteTeamId([]), '');
 });
 
 test('resolveInvitationTeamName resolves team string or team_id with localized General', () => {
   const teams = [
-    { id: 1, name: 'Général', is_default: 1 },
-    { id: 2, name: 'Studio', is_default: 0 },
+    { id: 1, name: 'Général', is_default: true },
+    { id: 2, name: 'Studio', is_default: false },
   ];
   assert.equal(P.resolveInvitationTeamName({ team_id: 1 }, teams, 'General'), 'General');
   assert.equal(P.resolveInvitationTeamName({ team_id: 2 }, teams, 'General'), 'Studio');

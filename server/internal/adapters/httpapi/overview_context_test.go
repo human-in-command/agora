@@ -3,6 +3,7 @@ package httpapi
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"odea/server/internal/domain"
 )
@@ -206,8 +207,12 @@ func TestFilterPeopleByContext(t *testing.T) {
 		},
 	}}
 	org := orgs[0].(uiPeopleOrg)
-	org.Teams = append(org.Teams,
-		uiPeopleTeam{ID: 4, Name: "Général", IsDefault: true, Members: []string{"me"}})
+	defaultTeam := newUIPeopleTeam(4, "Général", true, time.Unix(0, 0).UTC(), 0)
+	if !defaultTeam.IsDefault {
+		t.Fatalf("newUIPeopleTeam(isDef=true).IsDefault = %v, want true", defaultTeam.IsDefault)
+	}
+	defaultTeam.Members = []string{"me"}
+	org.Teams = append(org.Teams, defaultTeam)
 	orgs[0] = org
 	filterPeopleByContext(orgs, map[int64]bool{1: true, 2: false, 4: false})
 	o := orgs[0].(uiPeopleOrg)

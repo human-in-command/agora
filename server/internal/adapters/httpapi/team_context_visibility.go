@@ -91,10 +91,8 @@ func filterPeopleByContext(orgs []any, teamVisible map[int64]bool) {
 		}
 		kept := make([]uiPeopleTeam, 0, len(org.Teams))
 		for _, t := range org.Teams {
-			// The default team holds everyone: it always stays. (is_default
-			// is an int on the wire, so the bool assertion below never
-			// matches a production payload — kept as-is on purpose.)
-			if def, _ := t.IsDefault.(bool); def {
+			// The default team holds everyone: it always stays.
+			if t.IsDefault {
 				kept = append(kept, t)
 				continue
 			}

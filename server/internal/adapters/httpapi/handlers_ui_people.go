@@ -177,21 +177,9 @@ func (rt *Router) loadOrgTeams(ctx context.Context, orgID int64) ([]uiPeopleTeam
 			tRows.Close()
 			return nil, err
 		}
-		isDefInt := 0
-		if isDef {
-			isDefInt = 1
-		}
 		teamIdx[tid] = len(teams)
 		teamIDs = append(teamIDs, tid)
-		teams = append(teams, uiPeopleTeam{
-			ID:          tid,
-			Name:        tname,
-			IsDefault:   isDefInt,
-			ThreadCount: threadCount,
-			ContextTags: []string{},
-			Members:     make([]string, 0),
-			CreatedAt:   createdAt.UTC().Format(time.RFC3339Nano),
-		})
+		teams = append(teams, newUIPeopleTeam(tid, tname, isDef, createdAt, threadCount))
 	}
 	tRows.Close()
 	if err := tRows.Err(); err != nil {
@@ -208,6 +196,19 @@ func (rt *Router) loadOrgTeams(ctx context.Context, orgID int64) ([]uiPeopleTeam
 		return nil, err
 	}
 	return teams, nil
+}
+
+// newUIPeopleTeam builds one uiPeopleTeam row from the columns scanned out of teams.
+func newUIPeopleTeam(tid int64, tname string, isDef bool, createdAt time.Time, threadCount int64) uiPeopleTeam {
+	return uiPeopleTeam{
+		ID:          tid,
+		Name:        tname,
+		IsDefault:   isDef,
+		ThreadCount: threadCount,
+		ContextTags: []string{},
+		Members:     make([]string, 0),
+		CreatedAt:   createdAt.UTC().Format(time.RFC3339Nano),
+	}
 }
 
 // fillTeamMembers appends each team's member logins to its "members" list.
