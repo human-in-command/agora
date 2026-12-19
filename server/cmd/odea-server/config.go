@@ -65,6 +65,38 @@ func envDuration(getenv func(string) string, key string, def time.Duration) (tim
 	return parsed, nil
 }
 
+// validateServerOptions checks the execution mode, the deployment profile and
+// the duration options, reporting the first problem found.
+func validateServerOptions(modeRaw, profileRaw string, shutdown, workerFast, sessionExpiry, stuckThreshold time.Duration) (runMode, deployProfile, error) {
+	mode := runMode(modeRaw)
+	switch mode {
+	case modeAPI, modeWorker, modeAll:
+	default:
+		return "", "", fmt.Errorf("unsupported mode %q: expected api, worker, or all", modeRaw)
+	}
+
+	profile := deployProfile(profileRaw)
+	switch profile {
+	case profileSolo, profileCluster:
+	default:
+		return "", "", fmt.Errorf("unsupported profile %q: expected solo or cluster", profileRaw)
+	}
+
+	if shutdown <= 0 {
+		return "", "", fmt.Errorf("shutdown-timeout must be positive, got %s", shutdown)
+	}
+	if workerFast < 0 {
+		return "", "", fmt.Errorf("worker-fast-interval must not be negative, got %s", workerFast)
+	}
+	if sessionExpiry < 0 {
+		return "", "", fmt.Errorf("session-expiry must not be negative, got %s", sessionExpiry)
+	}
+	if stuckThreshold < 0 {
+		return "", "", fmt.Errorf("stuck-session-threshold must not be negative, got %s", stuckThreshold)
+	}
+	return mode, profile, nil
+}
+
 func parseConfig(args []string, getenv func(string) string) (config, error) {
 	defaultMode := getenv("ODEA_MODE")
 	if defaultMode == "" {
@@ -148,31 +180,9 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 		return config{}, err
 	}
 
-	mode := runMode(*modeFlag)
-	switch mode {
-	case modeAPI, modeWorker, modeAll:
-	default:
-		return config{}, fmt.Errorf("unsupported mode %q: expected api, worker, or all", *modeFlag)
-	}
-
-	profile := deployProfile(*profileFlag)
-	switch profile {
-	case profileSolo, profileCluster:
-	default:
-		return config{}, fmt.Errorf("unsupported profile %q: expected solo or cluster", *profileFlag)
-	}
-
-	if *shutdownFlag <= 0 {
-		return config{}, fmt.Errorf("shutdown-timeout must be positive, got %s", *shutdownFlag)
-	}
-	if *workerFastFlag < 0 {
-		return config{}, fmt.Errorf("worker-fast-interval must not be negative, got %s", *workerFastFlag)
-	}
-	if *sessionExpiryFlag < 0 {
-		return config{}, fmt.Errorf("session-expiry must not be negative, got %s", *sessionExpiryFlag)
-	}
-	if *stuckThresholdFlag < 0 {
-		return config{}, fmt.Errorf("stuck-session-threshold must not be negative, got %s", *stuckThresholdFlag)
+	mode, profile, err := validateServerOptions(*modeFlag, *profileFlag, *shutdownFlag, *workerFastFlag, *sessionExpiryFlag, *stuckThresholdFlag)
+	if err != nil {
+		return config{}, err
 	}
 
 	location, err := loadLocation(*timezoneFlag)
