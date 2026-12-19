@@ -185,7 +185,7 @@ func (rt *Router) registerRoutes() {
 	rt.registerUIActionRoutes()
 	rt.registerPasskeyRoutes()
 	rt.registerOnboardingRoutes()
-	rt.registerParityGapRoutes()
+	rt.registerObjectActionRoutes()
 	rt.registerThreadEntryMandateRoutes()
 	rt.registerUIOrgAndAvailabilityRoutes(rt.mux)
 	rt.registerGatewayDocRoutes()

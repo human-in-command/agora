@@ -134,7 +134,7 @@ func TestDecksBlocksAndRearmGatewayContractsPostgres(t *testing.T) {
 		mux: http.NewServeMux(),
 	}
 	rt.registerContentRoutes()
-	rt.registerParityGapRoutes()
+	rt.registerObjectActionRoutes()
 
 	call := func(method, path string, actor domain.Actor, body any) *httptest.ResponseRecorder {
 		var rdr io.Reader
