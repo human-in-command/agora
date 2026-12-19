@@ -22,9 +22,9 @@ export function presetsPanel() {
   const gstat = h('div', { role: 'status' });
   const titleG = h('input', { class: 'pt-field', type: 'text', maxlength: '100',
     placeholder: tp('presets.title_ph'), 'aria-label': tp('presets.title_aria') });
-  // The content of a preset follows the cap of a message (MSG_MAX): no more maxlength
-  // cutting a paste without warning; the warning follows typing and the server refuses the
-  // excess.
+  // The content of a preset follows the cap of a message (MESSAGE_MAX of
+  // message-length-pure.js): no more maxlength cutting a paste without warning; the warning
+  // follows typing and the server refuses the excess.
   const contentG = h('textarea', { class: 'pt-field', rows: '3',
     placeholder: tp('presets.body_ph'), 'aria-label': tp('presets.body_aria') });
   const warningG = lengthWarning(contentG);
