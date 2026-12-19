@@ -1,3 +1,4 @@
+import { deckScreenSource } from './decks-screen-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..', '..');
-const screenSrc = fs.readFileSync(path.join(root, 'web/js/decks-screen.js'), 'utf8');
+const screenSrc = deckScreenSource()   // the screen and the factories cut out of it;
 const marginSrc = fs.readFileSync(path.join(root, 'web/js/decks-margin.js'), 'utf8');
 
 function memoryStorage() {
