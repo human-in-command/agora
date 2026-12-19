@@ -1,4 +1,3 @@
-// typecheck-ceiling: 6
 /*
  * Odea v2 — messages-actions.js:
  * Per-message menus (`menuPoints`), permanent erasure dialog (`eraseWindow`), message
@@ -43,12 +42,15 @@ export function messageText(m) {
 
 function closeMenus() {
   for (const p of document.querySelectorAll('.msg-menu-pop:not([hidden])')) {
-    p.hidden = true;
+    /** @type {HTMLElement} */ (p).hidden = true;
     const b = p.parentElement && p.parentElement.querySelector('.msg-menu-b');
     if (b) b.setAttribute('aria-expanded', 'false');
   }
 }
-document.addEventListener('click', (ev) => { if (!ev.target.closest || !ev.target.closest('.msg-menu')) closeMenus(); });
+document.addEventListener('click', (ev) => {
+  const target = /** @type {Element} */ (ev.target);
+  if (!target.closest || !target.closest('.msg-menu')) closeMenus();
+});
 document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') closeMenus(); });
 
 /**
@@ -82,7 +84,7 @@ export function menuPoints(items, tagLabel) {
  * `apres(response)` once erased.
  */
 export function eraseWindow({ genre: kind, nom: name, chemin: filePath, apres: after, rangeable: fileable }) {
-  const beforeValue = document.activeElement;
+  const beforeValue = /** @type {HTMLElement | null} */ (document.activeElement);
   const tx = eraseText(kind, name, fileable);
   const cause = h('textarea', { rows: '3', maxlength: String(CAUSE_MAX), required: true,
     placeholder: tp('msg.erase_ph') });
@@ -280,7 +282,7 @@ export function createMessageActions({
     msgsById.set(m.id, m);
     for (const old of document.querySelectorAll(`[data-mid="${m.id}"]`)) {
       if (!old.isConnected || !old.closest('.messages')) continue;
-      const line = old.closest('[data-groupe]');
+      const line = /** @type {HTMLElement | null} */ (old.closest('[data-groupe]'));
       if (line) {
         const next = line.dataset.groupe.split(',').map((id) => msgsById.get(Number(id))).filter(Boolean);
         line.replaceWith(...renderElementsOf(next, msgsById));

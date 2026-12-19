@@ -1,4 +1,3 @@
-// typecheck-ceiling: 3
 /*
  * Odea v2 — the user's interface, attachments-media.js:
  * line icons, pushpin icon, authenticated byte/thumbnail caches, download helper, inline
@@ -121,6 +120,9 @@ export function enlargeImage(tid, p, opts) {
  * The image of an attachment as a preview (a click opens it full screen); used by the
  * carrier message (the "Documents" panel opens the viewer from its line). `visio()`: the
  * viewer options, read at click (a review deck puts its images there).
+ * @param {number | string} tid
+ * @param {Record<string, any>} p
+ * @param {{ visio?: () => Record<string, any>, taille?: string }} [opts]
  */
 export function imageFrame(tid, p, { visio: video, taille: size } = {}) {
   const img = h('img', { class: 'piece-img', alt: p.name, title: tp('pieces.enlarge') });
@@ -167,6 +169,11 @@ export function thumbnail(tid, id, size, page = 1) {
 /**
  * The pages of a PDF in the viewer, as `l` thumbnails; `telecharger()`: its "Download"
  * button, which saves the PDF.
+ * @param {number | string} tid
+ * @param {Record<string, any>} p
+ * @param {number} [pages]
+ * @param {number} [since]
+ * @param {{ telecharger?: () => void }} [opts]
  */
 export function readPdf(tid, p, pages, since = 1, { telecharger: dl } = {}) {
   void pages; void since;

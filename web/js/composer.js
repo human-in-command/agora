@@ -1,4 +1,3 @@
-// typecheck-ceiling: 4
 /*
  * Odea v2 — the user's interface, composer.js:
  * writing a message: maximum length, "To" selector, ready-made messages (presets).
@@ -175,12 +174,12 @@ function smileIcon() {
   svg.setAttribute('width', '16');
   svg.setAttribute('height', '16');
   svg.setAttribute('aria-hidden', 'true');
-  for (const [tag, attrs] of [
+  for (const [tag, attrs] of /** @type {Array<[string, Record<string, string>]>} */ ([
     ['circle', { cx: '12', cy: '12', r: '9', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7' }],
     ['path', { d: 'M8.5 14.5c1 1.5 2.2 2.2 3.5 2.2s2.5-.7 3.5-2.2', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.7', 'stroke-linecap': 'round' }],
     ['circle', { cx: '9', cy: '10', r: '1.1', fill: 'currentColor' }],
     ['circle', { cx: '15', cy: '10', r: '1.1', fill: 'currentColor' }],
-  ]) {
+  ])) {
     const el = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
     svg.appendChild(el);
@@ -199,7 +198,8 @@ function closePopEmoji() {
 }
 
 document.addEventListener('click', (ev) => {
-  if (openEmojiPop && !(ev.target.closest && ev.target.closest('.cmp-emoji-wrap'))) {
+  const target = /** @type {Element} */ (ev.target);
+  if (openEmojiPop && !(target.closest && target.closest('.cmp-emoji-wrap'))) {
     closePopEmoji();
   }
 });

@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — messages-stream.js:
  * Paginated message loading (`loadMessages`), incremental slice mounting (`mountLeRest`),
@@ -151,7 +150,7 @@ export function createMessageStream({
     const take = (setting) => {
       const r = slice(remainder, (i) => renders[i](), () => performance.now(), setting);
       remainder = r.debut;
-      return r.elements;
+      return /** @type {Node[]} */ (r.elements);
     };
     const firstOnes = take(integer || anchor ? EVERYTHING : SLICE);
     const mark = remainder ? document.createComment('montage') : null;
