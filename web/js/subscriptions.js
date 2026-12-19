@@ -1,4 +1,3 @@
-// typecheck-ceiling: 7
 /*
  * Odea v2 — the user's interface, subscriptions.js:
  * the "Subscriptions" screen: collapsible level matrix, grouped sections (Local / Free /
@@ -143,6 +142,12 @@ function restingGaugeBlock(c, primaryInfo, live) {
   return h('div', { class: 'cp-unmeasured sp-card-unm', text: tp('abonnements.badge_read_err') });
 }
 
+/**
+ * @param {any} c
+ * @param {any[]} all
+ * @param {any} view
+ * @param {{ isLocalRow?: boolean, onSelect?: (id: any) => void }} [opts]
+ */
 function restingCard(c, all, view, { isLocalRow = false, onSelect } = {}) {
   const nowMs = Date.now();
   const selected = selectedAccountId === c.id;
@@ -287,6 +292,13 @@ function recent(view, open) {
     h('div', { class: 'lv-two' }, list(tp('levels.launches'), launchLines(view)), list(tp('levels.handoffs'), handoffLines(view))));
 }
 
+/**
+ * @param {string} titleKey
+ * @param {any[]} items
+ * @param {any[]} all
+ * @param {any} view
+ * @param {{ isLocal?: boolean, onSelect?: (id: any) => void }} [opts]
+ */
 function sectionBlock(titleKey, items, all, view, { isLocal = false, onSelect } = {}) {
   if (!items.length) return null;
   return h('section', { class: 'sp-section' },
