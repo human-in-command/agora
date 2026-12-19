@@ -10,7 +10,7 @@ import { tp } from './i18n-pure.js';
 
 export const POLL_MS = 20000;
 
-export const appEl = typeof document !== 'undefined' ? document.querySelector('#app') : null;
+export const appEl = /** @type {HTMLElement} */ (typeof document !== 'undefined' ? document.querySelector('#app') : null);
 
 export let current = null;       // displayed view
 export let threadId = null;      // open thread (/threads/<id>)

@@ -1,4 +1,3 @@
-// typecheck-ceiling: 6
 /*
  * Odea v2 — app-auth.js:
  * Lock screen, code and passkey sign-in, rate-limit countdown, first-run setup wizard,
@@ -20,7 +19,7 @@ const LOGIN_KEY = 'odea.login';
  * Wires the lock screen, passkey flow, first-run setup wizard, and logout button.
  */
 export function initAuth({ showApp, stopPolling, stopSse, closeMenu }) {
-  const lock = $('#lock');
+  const lock = /** @type {HTMLElement} */ ($('#lock'));
   const lockForm = $('#lock-form');
   const setupForm = $('#setup-form');
   const setupMsg = $('#setup-msg');
@@ -153,9 +152,9 @@ export function initAuth({ showApp, stopPolling, stopSse, closeMenu }) {
     try {
       const o = await call('POST', '/api/v3/ui/login/passkey/options', {});
       const PKC = window.PublicKeyCredential;
-      const publicKey = typeof PKC.parseRequestOptionsFromJSON === 'function'
-        ? PKC.parseRequestOptionsFromJSON(o.options) : requestOptions(o.options);
-      const cred = await navigator.credentials.get({ publicKey });
+      const publicKey = /** @type {PublicKeyCredentialRequestOptions} */ (typeof PKC.parseRequestOptionsFromJSON === 'function'
+        ? PKC.parseRequestOptionsFromJSON(o.options) : requestOptions(o.options));
+      const cred = /** @type {PublicKeyCredential} */ (await navigator.credentials.get({ publicKey }));
       const json = typeof cred.toJSON === 'function' ? cred.toJSON() : credentialJson(cred);
       await call('POST', '/api/v3/ui/login/passkey/verify', { ceremony: o.ceremony, credential: json });
       sending = false;
