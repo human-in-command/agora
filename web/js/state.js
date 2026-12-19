@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, state.js:
  * shared UI state and lightweight shell helpers extracted from app.js so views and core.js
@@ -40,7 +39,7 @@ export function setCurrentUser(user) {
 }
 
 export function lockVisible() {
-  const el = typeof document !== 'undefined' ? document.querySelector('#lock') : null;
+  const el = /** @type {HTMLElement|null} */ (typeof document !== 'undefined' ? document.querySelector('#lock') : null);
   return !!(el && !el.hidden);
 }
 
@@ -57,7 +56,7 @@ export function showLock(message) {
 /** Updates all enrollment badge counters in the shell. */
 export function setBadge(n) {
   if (typeof document === 'undefined') return;
-  document.querySelectorAll('[data-badge]').forEach((b) => {
+  /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('[data-badge]')).forEach((b) => {
     b.textContent = String(n);
     b.hidden = !n;
   });

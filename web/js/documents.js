@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, documents.js:
  * The documents rail card of an open thread, visit/filing/pin state tracking, full-screen
@@ -426,7 +425,7 @@ export async function loadViewDocsThread(tid, refresh = null) {
 // -- system-line openers leading to the document layer ------------------------------------
 
 addEventListener('odea:document', async (ev) => {
-  const { tid, message } = ev.detail || {};
+  const { tid, message } = /** @type {CustomEvent} */ (ev).detail || {};
   if (!tid || !message) return;
   const ed = message.event_data || {};
   if (ed.travail_id) {
@@ -448,7 +447,7 @@ addEventListener('odea:document', async (ev) => {
 });
 
 addEventListener('odea:travail', async (ev) => {
-  const { tid, message } = ev.detail || {};
+  const { tid, message } = /** @type {CustomEvent} */ (ev).detail || {};
   if (!tid || !message) return;
   const ed = message.event_data || {};
   let id = ed.travail_id || ed.document;

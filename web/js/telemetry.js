@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, telemetry.js:
  * silent background sensor (no screen in the user interface). Detects main thread freezes
@@ -140,7 +139,8 @@ export function startTelemetrie() {
   started = true;
 
   document.addEventListener('click', (ev) => {
-    const t = ev.target && ev.target.closest && ev.target.closest('button, a, [role="button"]');
+    const target = /** @type {Element|null} */ (ev.target);
+    const t = target && target.closest && target.closest('button, a, [role="button"]');
     if (!t) return;
     const txt = (t.getAttribute('aria-label') || t.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 48);
     if (txt) actionLast = `clic « ${txt} »`;

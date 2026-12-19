@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — app-chrome.js:
  * Header secondary `...` menu (appearance, language, attachments display, logins, lock),
@@ -116,7 +115,7 @@ export function initChrome({ lock, onGuestArrival }) {
     }
     menuPop.addEventListener('click', (ev) => { if (ev.target.closest('button')) closeMenu(); });
     document.addEventListener('click', (ev) => {
-      if (!menuPop.hidden && !ev.target.closest('.menu-wrap')) closeMenu();
+      if (!menuPop.hidden && !/** @type {Element} */ (ev.target).closest('.menu-wrap')) closeMenu();
     });
     document.addEventListener('keydown', (ev) => {
       if (menuPop.hidden) return;
@@ -199,7 +198,7 @@ export function initChrome({ lock, onGuestArrival }) {
     });
     popMore.addEventListener('click', (ev) => { if (ev.target.closest('button')) closeMore(); });
     document.addEventListener('click', (ev) => {
-      if (!popMore.hidden && !ev.target.closest('#plus-pop')) closeMore();
+      if (!popMore.hidden && !/** @type {Element} */ (ev.target).closest('#plus-pop')) closeMore();
     });
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape' && !popMore.hidden) { closeMore(); moreBtn.focus(); }

@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, viewer.js:
  * Full-screen image viewer: zoom, pan, pinch, swipe, thumbnail strip, keyboard navigation,
@@ -96,7 +95,7 @@ export function openImage(tid, attachment, load, opts = {}) {
   const list = own || register.get(tid);
   let i = own ? Math.min(Math.max(0, opts.index || 0), list.length - 1) : Math.max(0, indexById(list, attachment.id));
   const answerValue = opts.repondre !== false && !own;
-  const before = document.activeElement;
+  const before = /** @type {HTMLElement|null} */ (document.activeElement);
 
   let view = { w: 1, h: 1 };
   let size = { w: 1, h: 1 };

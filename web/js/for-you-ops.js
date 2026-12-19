@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — the user's interface, for-you-ops.js:
  * operational session/tool cards on "For You" and Sessions: silent-session follow-up panel
@@ -239,7 +238,7 @@ function stateReco(d) {
 }
 
 function paintReco(s) {
-  const z = document.querySelector(`.pt-deconnexion[data-aid="${s.d.id}"] .pt-reco`);
+  const z = /** @type {HTMLElement|null} */ (document.querySelector(`.pt-deconnexion[data-aid="${s.d.id}"] .pt-reco`));
   if (!z) return;
   const key = reconnectPaintKey(s.flux, s.enVol, s.erreur);
   if (z.dataset.paint === key) return;
