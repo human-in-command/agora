@@ -208,9 +208,8 @@ export function ribbonOverflowState({ scrollLeft, scrollWidth, clientWidth } = {
 }
 
 // The effective billing tier of one account: the owner's override wins, then the server's
-// effective tier, then its declared tier, then the detected one; a free-sounding plan name
-// counts as free, as in the header ribbon (`plan-metering.js`).
-const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
+// effective tier, then its declared tier, then the detected one. The server always sends one
+// of them (`NormalizeBillingTier`); the plan label is free text and never decides the tier.
 /** @param {SubscriptionAccount|null|undefined} account @returns {string} */
 function subscriptionTier(account) {
   if (!account) return 'paid';
@@ -219,7 +218,7 @@ function subscriptionTier(account) {
     account.billing_tier, account.detected_billing_tier]
     .map((v) => String(v || '').trim().toLowerCase()).find((v) => v === 'free' || v === 'paid');
   if (declared) return declared;
-  return FREE_PLAN_RE.test(String(account.plan || '').trim()) ? 'free' : 'paid';
+  return 'paid';
 }
 
 /**

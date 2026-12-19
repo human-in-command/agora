@@ -143,8 +143,9 @@ test('bareUnmeasuredEntry: carries billing tier and backup flag for a provider n
     { provider: 'xai', name: 'Grok', unmeasured: true, billingTier: 'paid', backup: false, manualOnly: false, tokens7d: 0, cs });
   const freeCs = [onMachine('opencode', { billing_tier: 'free' })];
   assert.equal(bareUnmeasuredEntry(freeCs, 'OpenCode Zen').billingTier, 'free');
+  // The plan label is free text: only the tier the server sends decides.
   const planFreeCs = [onMachine('openai', { plan: 'free' })];
-  assert.equal(bareUnmeasuredEntry(planFreeCs, 'OpenAI').billingTier, 'free');
+  assert.equal(bareUnmeasuredEntry(planFreeCs, 'OpenAI').billingTier, 'paid');
 });
 
 test('bareUnmeasuredEntry: null when the measured entry or the suspended one says it instead', () => {

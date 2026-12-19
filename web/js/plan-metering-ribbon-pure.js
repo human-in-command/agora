@@ -25,7 +25,6 @@ import {
 
 export const PLANS_FOLDED_KEY = 'odea.plans.folded';
 export const PLANS_GROUP_FOLDED_KEY = 'odea.plans.groups.folded';
-const FREE_PLAN_RE = /^(?:free|trial|gratuit|essai)$/i;
 export const BILLING_TIER_ORDER = Object.freeze(['local', 'free', 'paid']);
 const BILLING_TIER_GROUP = { local: 0, free: 1, paid: 2 };
 const BILLING_TIER_KEY = {
@@ -293,7 +292,6 @@ function accountBillingTier(c) {
   if (isLocalAccount(c)) return 'local';
   if (tier === 'free') return 'free';
   if (tier === 'paid') return 'paid';
-  if (FREE_PLAN_RE.test(String(c.plan || '').trim())) return 'free';
   return 'paid';
 }
 
