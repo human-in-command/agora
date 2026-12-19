@@ -480,3 +480,28 @@ func TestWelcomeSheetTaskContractReplacesPersistentListening(t *testing.T) {
 		t.Errorf("expected /api/v3/sessions/me/deliver in API-mode task worker welcome sheet:\n%s", apiOut)
 	}
 }
+
+func TestWelcomeSheetDoesNotAdvertiseOpenAPIJSON(t *testing.T) {
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	d := baseTestWelcomeData(now)
+	d.Access = "api"
+	d.Commands = ""
+
+	out := RenderWelcomeSheet(d, now)
+	if strings.Contains(out, "/api/v3/openapi.json") {
+		t.Errorf("welcome sheet must not advertise unserved /api/v3/openapi.json:\n%s", out)
+	}
+	if !strings.Contains(out, "GET /api/v3/capabilities.md") {
+		t.Errorf("welcome sheet must still advertise GET /api/v3/capabilities.md:\n%s", out)
+	}
+}
+
+func TestWelcomeSheetRulesAdviseForAgentsNotNote(t *testing.T) {
+	rules := strings.Join(WelcomeSheetRules(), "\n")
+	if strings.Contains(rules, "`--note`") {
+		t.Errorf("welcome sheet rules must not advise unsupported --note for odea doc new:\n%s", rules)
+	}
+	if !strings.Contains(rules, "`--for agents`") {
+		t.Errorf("welcome sheet rules must advise --for agents for agent-only documents:\n%s", rules)
+	}
+}
