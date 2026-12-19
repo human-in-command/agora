@@ -12,16 +12,8 @@
 // @ts-check
 
 /**
- * The auto-handoff setting of GET /api/v3/ui/settings/auto-handoff.
- * @typedef {object} AutoHandoffSettings
- * @property {boolean} active
- * @property {number|null} threshold
- * @property {number|null} default
- * @property {number|null} min
- * @property {number|null} max
- * @property {number[]} proposed
- * @property {number} [today]
- * @property {boolean} [wakeups_paused]
+ * The auto-handoff setting of GET /api/v3/ui/settings/auto-handoff, generated from the Go types.
+ * @typedef {import('../../tests/front/types/api.generated.js').Reply<'GET /api/v3/ui/settings/auto-handoff'>} AutoHandoffSettings
  */
 
 /**

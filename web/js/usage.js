@@ -9,6 +9,7 @@
  * Native ES module, no build tool; lazy-loaded by `app.js`.
  */
 
+/** @template {keyof import('../../tests/front/types/api.generated.js').Routes} R @typedef {import('../../tests/front/types/api.generated.js').Reply<R>} Reply */
 import { tn, tp } from './i18n-pure.js';
 import { formatInteger, formatShortDayTime } from './formats-pure.js';
 import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, modelLabel, doSessionName } from './core.js';
@@ -88,6 +89,7 @@ export async function loadUsage(full, opts) {
       accounts: quotas ? quotas.accounts : [],
       chosenProvider: chosenProvider(),
     });
+    /** @type {Reply<'GET /api/v3/ui/usage'>} */
     const u = await api('GET', url, undefined, opts);
     if (seq !== reqSeq) return;
     usage = u;

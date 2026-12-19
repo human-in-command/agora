@@ -15,6 +15,7 @@
  * module load.
  */
 
+/** @template {keyof import('../../tests/front/types/api.generated.js').Routes} R @typedef {import('../../tests/front/types/api.generated.js').Reply<R>} Reply */
 import { $, api, appendAll, clear, h } from './core.js';
 import { registerPoll } from './poll.js';
 import { t as tr } from './i18n.js';
@@ -354,7 +355,7 @@ function arm() {
  */
 export async function readSuccessorAuto(opts) {
   try {
-    setting = await api('GET', PATH, undefined, opts);
+    setting = /** @type {Reply<'GET /api/v3/ui/settings/auto-handoff'>} */ (await api('GET', PATH, undefined, opts));
   } catch (e) { /* keeps the display */ }
   render();
   return setting;

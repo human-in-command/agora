@@ -90,7 +90,7 @@ function nullablePositiveInt(v) {
  */
 /** @param {WarmHibernateSettings|null} setting @returns {{enabled: boolean, idleMinutes: number, contextMin: number, fallbackRequests: number|null, fallbackTokens: number|null, effectiveFallbackRequests: number, effectiveFallbackTokens: number}} */
 export function warmHibernateState(setting) {
-  const r = setting || {};
+  const r = setting || /** @type {Partial<WarmHibernateSettings>} */ ({});
   const idleMinutes = positiveIntOr(r.warm_hibernate_idle_minutes, WARM_HIBERNATE_BOUNDS.idleMinutes.default);
   const contextMin = positiveIntOr(r.warm_hibernate_context_min, WARM_HIBERNATE_BOUNDS.contextMin.default);
   const fallbackRequests = nullablePositiveInt(r.warm_hibernate_fallback_requests);

@@ -10,6 +10,7 @@
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
+/** @template {keyof import('../../tests/front/types/api.generated.js').Routes} R @typedef {import('../../tests/front/types/api.generated.js').Reply<R>} Reply */
 import { api, clear, errorBox, h } from './core.js';
 import { unfilteredPath } from './context-filter-pure.js';
 import { tp } from './i18n-pure.js';
@@ -152,6 +153,6 @@ export function machineLentSummaryLine(machineName, availabilities) {
 export async function teamCandidates(teamId, alreadyNames, alreadyAgents) {
   const [r, people] = await Promise.all([
     api('GET', `/api/v3/ui/teams/${teamId}/agents`),
-    api('GET', unfilteredPath('/api/v3/ui/people')).catch(() => null)]);
+    /** @type {Promise<Reply<'GET /api/v3/ui/people'> | null>} */ (api('GET', unfilteredPath('/api/v3/ui/people')).catch(() => null))]);
   return [...teamHumanOptions(people, teamId, alreadyNames), ...teamAgentOptions(r.items, alreadyAgents)];
 }
