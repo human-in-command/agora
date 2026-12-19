@@ -1,14 +1,12 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"agora/server/internal/domain"
 	"agora/shared/apiv3"
@@ -455,133 +453,4 @@ func checkedBlockChoices(raw []json.RawMessage, blockType, audience string) ([]d
 		return nil, ref
 	}
 	return choices, nil
-}
-
-const deckFileGroupingWindow = 5 * time.Minute
-
-func formatDeckFileAdditionContent(whoName string, count int, deckTitle string) string {
-	if count == 1 {
-		return fmt.Sprintf("%s added 1 file to %q", whoName, deckTitle)
-	}
-	return fmt.Sprintf("%s added %d files to %q", whoName, count, deckTitle)
-}
-
-func (rt *Router) upsertDeckFileAdditionMessage(
-	ctx context.Context,
-	tx pgx.Tx,
-	th domain.ThreadSummary,
-	deckID int64,
-	deckTitle string,
-	blockID int64,
-	causedByAgent int64,
-	by string,
-	whoName string,
-	now time.Time,
-) (int64, bool, error) {
-	var (
-		candidateID  int64
-		rawEventData []byte
-		createdAt    time.Time
-	)
-	err := tx.QueryRow(ctx, `
-		SELECT id, event_data, created_at
-		FROM messages
-		WHERE thread_id = $1
-		  AND kind = 'system'
-		  AND event = 'document'
-		  AND deleted_at IS NULL
-		  AND caused_by_agent = $2
-		  AND event_data ? 'fichiers'
-		  AND event_data->>'document' = $3
-		ORDER BY id DESC
-		LIMIT 1
-		FOR UPDATE
-	`, th.ID, causedByAgent, strconv.FormatInt(deckID, 10)).Scan(&candidateID, &rawEventData, &createdAt)
-	if err == nil && candidateID > 0 {
-		var hasIntervening bool
-		if checkErr := tx.QueryRow(ctx, `
-			SELECT EXISTS (
-				SELECT 1 FROM messages
-				WHERE thread_id = $1
-				  AND id > $2
-				  AND kind <> 'system'
-				  AND deleted_at IS NULL
-			)
-		`, th.ID, candidateID).Scan(&hasIntervening); checkErr != nil {
-			return 0, false, fmt.Errorf("check intervening messages for deck file grouping: %w", checkErr)
-		}
-		if !hasIntervening {
-			var prevData map[string]any
-			if len(rawEventData) > 0 && json.Unmarshal(rawEventData, &prevData) == nil && prevData != nil {
-				prevCount := 0
-				if f, ok := prevData["fichiers"].(float64); ok && f >= 1 {
-					prevCount = int(f)
-				}
-				lastAt := createdAt.UTC()
-				if rawLast, ok := prevData["dernier"].(string); ok && rawLast != "" {
-					if parsed, pErr := time.Parse(time.RFC3339Nano, rawLast); pErr == nil {
-						lastAt = parsed.UTC()
-					} else if parsed, pErr := time.Parse(time.RFC3339, rawLast); pErr == nil {
-						lastAt = parsed.UTC()
-					}
-				}
-				gap := now.Sub(lastAt)
-				if prevCount >= 1 && gap >= 0 && gap <= deckFileGroupingWindow {
-					newCount := prevCount + 1
-					var blocs []int64
-					if rawBlocs, ok := prevData["blocs"].([]any); ok {
-						for _, b := range rawBlocs {
-							if bf, ok := b.(float64); ok && bf > 0 {
-								blocs = append(blocs, int64(bf))
-							}
-						}
-					}
-					blocs = append(blocs, blockID)
-					prevData["par"] = by
-					prevData["qui"] = whoName
-					prevData["titre"] = deckTitle
-					prevData["document"] = deckID
-					prevData["fil"] = th.ID
-					prevData["travail"] = true
-					prevData["fichiers"] = newCount
-					prevData["blocs"] = blocs
-					prevData["dernier"] = now.Format(time.RFC3339Nano)
-
-					updatedRaw, mErr := json.Marshal(prevData)
-					if mErr != nil {
-						return 0, false, fmt.Errorf("marshal grouped deck event_data: %w", mErr)
-					}
-					content := formatDeckFileAdditionContent(whoName, newCount, deckTitle)
-					if _, uErr := tx.Exec(ctx, `
-						UPDATE messages
-						SET content = $1, event_data = $2::jsonb
-						WHERE id = $3
-					`, content, updatedRaw, candidateID); uErr != nil {
-						return 0, false, fmt.Errorf("update grouped deck system message: %w", uErr)
-					}
-					return candidateID, true, nil
-				}
-			}
-		}
-	} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return 0, false, fmt.Errorf("query last deck file system message: %w", err)
-	}
-
-	eventData := map[string]any{
-		"par":      by,
-		"qui":      whoName,
-		"titre":    deckTitle,
-		"document": deckID,
-		"fil":      th.ID,
-		"travail":  true,
-		"fichiers": 1,
-		"blocs":    []int64{blockID},
-		"dernier":  now.Format(time.RFC3339Nano),
-	}
-	content := formatDeckFileAdditionContent(whoName, 1, deckTitle)
-	msgID, err := rt.insertDeckSystemMessage(ctx, tx, th, causedByAgent, content, eventData, now)
-	if err != nil {
-		return 0, false, err
-	}
-	return msgID, false, nil
 }
