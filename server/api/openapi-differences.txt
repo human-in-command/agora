@@ -989,6 +989,171 @@ GET /api/v3/ui/documents $.items[].round: field missing from spec
 GET /api/v3/ui/documents $.items[].spaces: field missing from spec
 GET /api/v3/ui/documents $.items[]: spec lists no required keys, the code requires some
 GET /api/v3/ui/documents $: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.abandoned_handoffs: nullable in code, not in spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].action: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].all_spaces: field missing from spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].deposited_at: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].due_at: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].end_mode: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].end_wait_at: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].feedback: type differs (code string, spec object)
+GET /api/v3/ui/for-you $.abandoned_handoffs[].has_note: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].previous.code: field missing from spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].previous: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.abandoned_handoffs[].requested_at: field missing from spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].requested_on: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].seen_at: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].session_code: field missing from spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].session_id: field missing from spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].spaces: field missing from spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].successor.code: field missing from spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].successor: nullable in code, not in spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].successor: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.abandoned_handoffs[].trigger: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].trigger_kind: field missing from spec
+GET /api/v3/ui/for-you $.abandoned_handoffs[].triggered_context: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[].triggered_threshold: field missing from code
+GET /api/v3/ui/for-you $.abandoned_handoffs[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.code_to_set: field missing from code
+GET /api/v3/ui/for-you $.compactions: nullable in code, not in spec
+GET /api/v3/ui/for-you $.compactions[].all_spaces: field missing from spec
+GET /api/v3/ui/for-you $.compactions[].depth: field missing from code
+GET /api/v3/ui/for-you $.compactions[].finished_at: field missing from code
+GET /api/v3/ui/for-you $.compactions[].percent: field missing from code
+GET /api/v3/ui/for-you $.compactions[].requester_kind: field missing from code
+GET /api/v3/ui/for-you $.compactions[].result: field missing from code
+GET /api/v3/ui/for-you $.compactions[].session_id: field missing from code
+GET /api/v3/ui/for-you $.compactions[].spaces: field missing from spec
+GET /api/v3/ui/for-you $.compactions[].via: field missing from code
+GET /api/v3/ui/for-you $.compactions[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.context_sessions: nullable in code, not in spec
+GET /api/v3/ui/for-you $.context_sessions[].all_spaces: field missing from spec
+GET /api/v3/ui/for-you $.context_sessions[].spaces: field missing from spec
+GET /api/v3/ui/for-you $.context_sessions[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.decks: nullable in code, not in spec
+GET /api/v3/ui/for-you $.decks[].access_mode: field missing from spec
+GET /api/v3/ui/for-you $.decks[].all_spaces: field missing from spec
+GET /api/v3/ui/for-you $.decks[].attached_count: field missing from spec
+GET /api/v3/ui/for-you $.decks[].attached_threads: field missing from spec
+GET /api/v3/ui/for-you $.decks[].context_projects: field missing from spec
+GET /api/v3/ui/for-you $.decks[].deck_state: field missing from spec
+GET /api/v3/ui/for-you $.decks[].has_files: field missing from spec
+GET /api/v3/ui/for-you $.decks[].has_images: field missing from spec
+GET /api/v3/ui/for-you $.decks[].has_text: field missing from spec
+GET /api/v3/ui/for-you $.decks[].is_origin: field missing from spec
+GET /api/v3/ui/for-you $.decks[].news: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.decks[].origin_thread_id: field missing from spec
+GET /api/v3/ui/for-you $.decks[].origin_thread_subject: field missing from spec
+GET /api/v3/ui/for-you $.decks[].preview_attachment_ids: field missing from spec
+GET /api/v3/ui/for-you $.decks[].round: field missing from spec
+GET /api/v3/ui/for-you $.decks[].spaces: field missing from spec
+GET /api/v3/ui/for-you $.decks[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.disconnections: nullable in code, not in spec
+GET /api/v3/ui/for-you $.disconnections[].agent_type: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].body: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].command: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].command_truncated: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].description: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].expires_on: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].handle: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].input: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].input_sha256: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].input_truncated: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].instruction: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].machine_id: field missing from spec
+GET /api/v3/ui/for-you $.disconnections[].options: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].pending: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].requested_on: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].seen: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].session_code: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].session_id: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].session_role: field missing from code
+GET /api/v3/ui/for-you $.disconnections[].source: field missing from code
+GET /api/v3/ui/for-you $.disconnections[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.documents: nullable in code, not in spec
+GET /api/v3/ui/for-you $.documents[].access_mode: field missing from spec
+GET /api/v3/ui/for-you $.documents[].all_spaces: field missing from spec
+GET /api/v3/ui/for-you $.documents[].attached_count: field missing from spec
+GET /api/v3/ui/for-you $.documents[].attached_threads: field missing from spec
+GET /api/v3/ui/for-you $.documents[].context_projects: field missing from spec
+GET /api/v3/ui/for-you $.documents[].deck_state: field missing from spec
+GET /api/v3/ui/for-you $.documents[].has_files: field missing from spec
+GET /api/v3/ui/for-you $.documents[].has_images: field missing from spec
+GET /api/v3/ui/for-you $.documents[].has_text: field missing from spec
+GET /api/v3/ui/for-you $.documents[].is_origin: field missing from spec
+GET /api/v3/ui/for-you $.documents[].news: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.documents[].origin_thread_id: field missing from spec
+GET /api/v3/ui/for-you $.documents[].origin_thread_subject: field missing from spec
+GET /api/v3/ui/for-you $.documents[].preview_attachment_ids: field missing from spec
+GET /api/v3/ui/for-you $.documents[].round: field missing from spec
+GET /api/v3/ui/for-you $.documents[].spaces: field missing from spec
+GET /api/v3/ui/for-you $.documents[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.enrollments: nullable in code, not in spec
+GET /api/v3/ui/for-you $.enrollments[].account: field missing from spec
+GET /api/v3/ui/for-you $.enrollments[].age_min: field missing from code
+GET /api/v3/ui/for-you $.enrollments[].decided_at: field missing from spec
+GET /api/v3/ui/for-you $.enrollments[].decided_by: field missing from spec
+GET /api/v3/ui/for-you $.enrollments[].decision_note: field missing from spec
+GET /api/v3/ui/for-you $.enrollments[].polls_count: field missing from spec
+GET /api/v3/ui/for-you $.enrollments[].state: field missing from spec
+GET /api/v3/ui/for-you $.enrollments[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.factor_changes: nullable in code, not in spec
+GET /api/v3/ui/for-you $.factor_changes[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.gateway_proposals: field missing from spec
+GET /api/v3/ui/for-you $.guide: field missing from spec
+GET /api/v3/ui/for-you $.join_requests: nullable in code, not in spec
+GET /api/v3/ui/for-you $.join_requests[].agent_type: field missing from spec
+GET /api/v3/ui/for-you $.join_requests[].all_spaces: field missing from spec
+GET /api/v3/ui/for-you $.join_requests[].external: field missing from spec
+GET /api/v3/ui/for-you $.join_requests[].owner_display_name: field missing from spec
+GET /api/v3/ui/for-you $.join_requests[].public_name_source: field missing from spec
+GET /api/v3/ui/for-you $.join_requests[].spaces: field missing from spec
+GET /api/v3/ui/for-you $.join_requests[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.new_logins: nullable in code, not in spec
+GET /api/v3/ui/for-you $.new_logins[].display_name: field missing from code
+GET /api/v3/ui/for-you $.new_logins[].login: field missing from code
+GET /api/v3/ui/for-you $.new_logins[].seen_at: field missing from code
+GET /api/v3/ui/for-you $.new_logins[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.pending_agent_invites: field missing from spec
+GET /api/v3/ui/for-you $.permissions: nullable in code, not in spec
+GET /api/v3/ui/for-you $.project_alerts: nullable in code, not in spec
+GET /api/v3/ui/for-you $.project_alerts[].all_spaces: field missing from spec
+GET /api/v3/ui/for-you $.project_alerts[].repository_key: field missing from spec
+GET /api/v3/ui/for-you $.project_alerts[].repository_name: field missing from spec
+GET /api/v3/ui/for-you $.project_alerts[].spaces: field missing from spec
+GET /api/v3/ui/for-you $.project_alerts[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.questions: nullable in code, not in spec
+GET /api/v3/ui/for-you $.questions[].all_spaces: field missing from spec
+GET /api/v3/ui/for-you $.questions[].author_agent_type: field missing from spec
+GET /api/v3/ui/for-you $.questions[].author_external: field missing from spec
+GET /api/v3/ui/for-you $.questions[].author_owner_display_name: field missing from spec
+GET /api/v3/ui/for-you $.questions[].author_public_name_source: field missing from spec
+GET /api/v3/ui/for-you $.questions[].author_ref: field missing from spec
+GET /api/v3/ui/for-you $.questions[].message_id: field missing from spec
+GET /api/v3/ui/for-you $.questions[].remind_back: field missing from spec
+GET /api/v3/ui/for-you $.questions[].spaces: field missing from spec
+GET /api/v3/ui/for-you $.questions[].summary: field missing from spec
+GET /api/v3/ui/for-you $.questions[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.refs: field missing from spec
+GET /api/v3/ui/for-you $.threads: nullable in code, not in spec
+GET /api/v3/ui/for-you $.threads[].all_spaces: field missing from spec
+GET /api/v3/ui/for-you $.threads[].awaits_me: field missing from spec
+GET /api/v3/ui/for-you $.threads[].background_job_agents: field missing from spec
+GET /api/v3/ui/for-you $.threads[].context_projects: field missing from spec
+GET /api/v3/ui/for-you $.threads[].excerpts: nullable in code, not in spec
+GET /api/v3/ui/for-you $.threads[].excerpts[].external: field missing from spec
+GET /api/v3/ui/for-you $.threads[].excerpts[].public_name_source: field missing from spec
+GET /api/v3/ui/for-you $.threads[].excerpts[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.threads[].has_background_job: field missing from spec
+GET /api/v3/ui/for-you $.threads[].has_working_agent: field missing from spec
+GET /api/v3/ui/for-you $.threads[].last_message_kind: nullable in code, not in spec
+GET /api/v3/ui/for-you $.threads[].my_wakeup: field missing from spec
+GET /api/v3/ui/for-you $.threads[].spaces: field missing from spec
+GET /api/v3/ui/for-you $.threads[].working_agents: field missing from spec
+GET /api/v3/ui/for-you $.threads[].working_via: field missing from spec
+GET /api/v3/ui/for-you $.threads[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/for-you $.unapproved_repositories: field missing from spec
+GET /api/v3/ui/for-you $: spec lists no required keys, the code requires some
 GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.abandoned_at: field missing from code
 GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.action: field missing from code
 GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.done_at: field missing from code
@@ -1034,6 +1199,9 @@ GET /api/v3/ui/launch $.offers[].via: field missing from code
 GET /api/v3/ui/launch $.offers[]: spec lists no required keys, the code requires some
 GET /api/v3/ui/launch $.unavailable: nullable in code, not in spec
 GET /api/v3/ui/launch $: spec lists no required keys, the code requires some
+GET /api/v3/ui/logins $.items: nullable in code, not in spec
+GET /api/v3/ui/logins $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/logins $: spec lists no required keys, the code requires some
 GET /api/v3/ui/model-selection $.choices: nullable in code, not in spec
 GET /api/v3/ui/model-selection $.choices[]: spec lists no required keys, the code requires some
 GET /api/v3/ui/model-selection $.levels: nullable in code, not in spec
@@ -3407,6 +3575,8 @@ POST /api/v3/ui/login/passkey/verify $.user.id: field missing from spec
 POST /api/v3/ui/login/passkey/verify $.user.short_code: field missing from code
 POST /api/v3/ui/login/passkey/verify $.user: spec lists no required keys, the code requires some
 POST /api/v3/ui/login/passkey/verify $: spec lists no required keys, the code requires some
+POST /api/v3/ui/logins/{login_id}/seen $.id: field missing from spec
+POST /api/v3/ui/logins/{login_id}/seen $: spec lists no required keys, the code requires some
 POST /api/v3/ui/logout $.authenticated: field missing from code
 POST /api/v3/ui/logout $.ok: field missing from spec
 POST /api/v3/ui/machines/browse $.url: field missing from code
@@ -3591,6 +3761,7 @@ POST /api/v3/ui/setup $.user.short_code: field missing from code
 POST /api/v3/ui/setup $.user: spec lists no required keys, the code requires some
 POST /api/v3/ui/setup $: spec lists no required keys, the code requires some
 POST /api/v3/ui/teams/{team_id}/members $: spec lists no required keys, the code requires some
+POST /api/v3/ui/telemetry $: spec lists no required keys, the code requires some
 POST /api/v3/ui/threads $.access_editable: field missing from code
 POST /api/v3/ui/threads $.access_reason: field missing from code
 POST /api/v3/ui/threads $.changed: field missing from code
@@ -4690,6 +4861,7 @@ POST /api/v3/ui/tool-accounts/{account_id}/detach $: spec lists no required keys
 POST /api/v3/ui/tool-accounts/{account_id}/manual-only $.account_id: field missing from spec
 POST /api/v3/ui/tool-accounts/{account_id}/manual-only $.tool_account_id: field missing from code
 POST /api/v3/ui/tool-accounts/{account_id}/manual-only $: spec lists no required keys, the code requires some
+POST /api/v3/ui/tool-accounts/{account_id}/marks $: spec lists no required keys, the code requires some
 POST /api/v3/ui/tool-accounts/{account_id}/suspended $: spec lists no required keys, the code requires some
 PUT /api/v3/connector/activity $.machine: field missing from code
 PUT /api/v3/connector/activity $.received_on: field missing from code
@@ -5222,3 +5394,4 @@ route missing from spec: POST /api/v3/ui/tool-accounts/{account_id}/preferred-to
 route missing from spec: PUT /api/v3/connector/quotas
 route missing from spec: PUT /api/v3/ui/projects/{repo_id}/spaces
 route missing from spec: PUT /api/v3/ui/threads/{thread_id}/goal
+
