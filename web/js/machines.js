@@ -1,4 +1,3 @@
-// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, machines.js:
  * the "Machines" screen as a compact progressive-disclosure list (#728, Lot 1):
@@ -47,7 +46,9 @@ export { action, repoLine, sectionIgnores, tagConnector };
 // ---------------------------------------------------------------------------------
 
 const VIEW_KEY = 'odea.machines.list.view';
-const PHONE = globalThis.matchMedia ? globalThis.matchMedia('(max-width: 760px)') : { matches: false };
+const PHONE = /** @type {{ matches: boolean, addEventListener?: MediaQueryList['addEventListener'] }} */ (
+  globalThis.matchMedia ? globalThis.matchMedia('(max-width: 760px)') : { matches: false }
+);
 
 let view = readView();
 let focusedKey = null;
@@ -75,7 +76,7 @@ let boardScroll = 0;
  * `machines`); the screen is drawn at once from what was read, if it was.
  */
 export function askMachines(segments, shown) {
-  const next = toolsTarget(segments);
+  const next = /** @type {{ tool?: string, compare?: boolean } | null} */ (toolsTarget(segments));
   const from = target;
   if (JSON.stringify(next) === JSON.stringify(from)) return;
   const page = $('main');
@@ -338,7 +339,7 @@ let renderedAt = 0;
 let typingSince = null;
 
 function typingIn(el) {
-  const a = document.activeElement;
+  const a = /** @type {HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | null} */ (document.activeElement);
   return !!a && el.contains(a) && a.hasAttribute('data-poll-free') && a.value !== '';
 }
 
@@ -395,7 +396,9 @@ function renderMachineScreen(el, loaded, rendered) {
   view = mergeListViewState(view, columns.map((c) => c.id));
   const accountsById = new Map((data.tool_accounts || []).map((c) => [c.id, c]));
   pendingDrawn = pendingActions(data.machines, accountsById, enrollments);
-  const grouped = groupPendingByMachine(pendingDrawn);
+  const grouped = groupPendingByMachine(
+    /** @type {import('./machines-pending-pure.js').PendingDecisionItem[]} */ (/** @type {unknown} */ (pendingDrawn)),
+  );
   pendingGroups = grouped.groups;
   pendingState = reconcilePendingView(pendingState, pendingGroups);
   const activeGroupKeys = new Set(pendingGroups.map((g) => g.key));

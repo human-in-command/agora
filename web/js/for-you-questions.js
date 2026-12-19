@@ -1,4 +1,3 @@
-// typecheck-ceiling: 3
 /*
  * Odea v2 — the user's interface, for-you-questions.js:
  * question form (`ptQuestion`, `ptSend`), message posting helper (`ptPost`, `PROGRESS_CHECK`),
@@ -299,7 +298,7 @@ function followPresets() {
   if (trackedPresets) return;
   trackedPresets = true;
   presetsBus.abonner((items) => {
-    for (const el of document.querySelectorAll('.pt-presets')) el.dessiner(items);
+    for (const el of document.querySelectorAll('.pt-presets')) /** @type {HTMLElement & { dessiner: (items: unknown) => void }} */ (el).dessiner(items);
   });
 }
 
@@ -566,11 +565,11 @@ export function ptThreadsReplies(bottom, data) {
   // the same arrangement as the thread column (drawSections): a thread the user does not
   // take part in, followed or between agents, goes under "Between agents"
   for (const s of classifyThreads(data.threads, { maintenantMs: now(), participe: forYouThreadTakesPart,
-    nonLu: (f) => unreadThread(f.thread_id, f) })) {
+    nonLu: (f) => unreadThread(/** @type {{ thread_id?: number }} */ (f).thread_id, f) })) {
     bottom.appendChild(sectionHeader(s, 'pourtoi', () => ptState.callbacks.redrawThreads(true)));
     if (foldedSection(s, 'pourtoi')) continue;
     const grid = h('div', { class: 'pt-threads' });
-    for (const f of s.items) grid.appendChild(cards.get(f.thread_id));
+    for (const f of s.items) grid.appendChild(cards.get(/** @type {{ thread_id?: number }} */ (f).thread_id));
     bottom.appendChild(grid);
   }
 }

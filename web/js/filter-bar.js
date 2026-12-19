@@ -1,4 +1,3 @@
-// typecheck-ceiling: 3
 /*
  * Odea — filter-bar.js: the filter bar shared by the Usage, Documents and Sessions screens.
  * On one line, right above what it filters: a search field if the screen wants one, its own
@@ -26,7 +25,7 @@ const OF_EACH = 5;       // what a gathered list shows of each dimension before 
 let openBar = null;      // one list open at a time, all bars together
 
 document.addEventListener('click', (ev) => {
-  if (openBar && !ev.target.closest('.fb-pop, .fb-pill')) openBar.close(false);
+  if (openBar && !/** @type {Element} */ (ev.target).closest('.fb-pop, .fb-pill')) openBar.close(false);
 });
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && openBar) openBar.close(true);
@@ -188,9 +187,9 @@ export function createFilterBar({ onChange, onFind = null, onClear = null, gathe
 
   function draw() {
     // What the reader holds survives the redraw: the focus, the caret and the scroll.
-    const focused = rest.contains(document.activeElement) ? document.activeElement : null;
+    const focused = rest.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement) : null;
     const mark = focused && focused.dataset.fb;
-    const caret = focused && focused.tagName === 'INPUT' ? focused.selectionStart : null;
+    const caret = focused && focused.tagName === 'INPUT' ? /** @type {HTMLInputElement} */ (focused).selectionStart : null;
     const scroll = el.querySelector('.fb-list')?.scrollTop || 0;
     const scrollX = [rest.scrollLeft, el.querySelector('.fb-dims')?.scrollLeft || 0];
     const on = hasFilters(view.state) || view.narrowed;

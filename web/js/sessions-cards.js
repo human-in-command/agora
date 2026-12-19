@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — sessions-cards.js:
  * the three-column overview ("At work", "On standby", "To clean up") and individual session
@@ -177,7 +176,7 @@ export function createSessionCards(ctx) {
         type: 'button', class: 'ss-action-link',
         text: tp('ss.quick_new_thread'),
         title: tp('ss.quick_new_tip', { nom: doSessionName(s) }),
-        onclick: () => openThreadWith(s, ctx.openStrip, { fermer: ctx.closeStrip }),
+        onclick: () => /** @type {(s: Parameters<typeof openThreadWith>[0], open?: unknown, opts?: unknown) => Promise<void>} */ (openThreadWith)(s, ctx.openStrip, { fermer: ctx.closeStrip }),
       }),
       h('button', {
         type: 'button', class: 'ss-action-link',
