@@ -1,0 +1,6 @@
+# Frozen differences between server/api/openapi.v3.yaml and the invitations routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/invitations/accept $.organization: spec lists no required keys, the code requires some
+POST /api/v3/ui/invitations/accept $.user: spec lists no required keys, the code requires some
+POST /api/v3/ui/invitations/accept $: spec lists no required keys, the code requires some
+POST /api/v3/ui/invitations/preview $: spec lists no required keys, the code requires some

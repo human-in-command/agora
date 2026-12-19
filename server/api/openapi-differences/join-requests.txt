@@ -1,0 +1,16 @@
+# Frozen differences between server/api/openapi.v3.yaml and the join-requests routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/join-requests/{request_id}/dismiss $.dismissed: field missing from spec
+POST /api/v3/ui/join-requests/{request_id}/dismiss $.notified: field missing from code
+POST /api/v3/ui/join-requests/{request_id}/dismiss $.ok: field missing from spec
+POST /api/v3/ui/join-requests/{request_id}/dismiss $.reason: field missing from code
+POST /api/v3/ui/join-requests/{request_id}/dismiss $.removed: field missing from code
+POST /api/v3/ui/join-requests/{request_id}/dismiss $.thread_id: field missing from code
+POST /api/v3/ui/join-requests/{request_id}/dismiss $: spec lists no required keys, the code requires some
+POST /api/v3/ui/join-requests/{request_id}/reject $.notified: field missing from code
+POST /api/v3/ui/join-requests/{request_id}/reject $.ok: field missing from spec
+POST /api/v3/ui/join-requests/{request_id}/reject $.reason: field missing from code
+POST /api/v3/ui/join-requests/{request_id}/reject $.rejected: field missing from spec
+POST /api/v3/ui/join-requests/{request_id}/reject $.removed: field missing from code
+POST /api/v3/ui/join-requests/{request_id}/reject $.thread_id: field missing from code
+POST /api/v3/ui/join-requests/{request_id}/reject $: spec lists no required keys, the code requires some

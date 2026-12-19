@@ -1,0 +1,46 @@
+# Frozen differences between server/api/openapi.v3.yaml and the handoffs routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.abandoned_at: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.action: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.done_at: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.due_at: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.end_mode: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.end_wait_at: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.feedback: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.handoff_note: field missing from spec
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.has_note: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.previous: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.reason: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.requested_on: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.requester: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.seen_at: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.session_id: field missing from spec
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.successor: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.threads: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.trigger: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.triggered_context: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $.triggered_threshold: field missing from code
+GET /api/v3/ui/handoffs/{handoff_id}/handoff-note $: spec lists no required keys, the code requires some
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.abandoned_at: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.action: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.deposited_at: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.done_at: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.due_at: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.end_mode: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.end_wait_at: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.feedback: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.handoff: field missing from spec
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.has_note: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.id: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.previous: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.reason: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.requested_on: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.requester: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.seen: field missing from spec
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.seen_at: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.state: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.successor: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.trigger: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.triggered_context: field missing from code
+POST /api/v3/ui/handoffs/{handoff_id}/seen $.triggered_threshold: field missing from code
+route missing from spec: GET /api/v3/ui/handoffs

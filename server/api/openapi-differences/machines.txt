@@ -1,0 +1,42 @@
+# Frozen differences between server/api/openapi.v3.yaml and the machines routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/machines $.machines: nullable in code, not in spec
+GET /api/v3/machines $.machines[].access_cut: field missing from spec
+GET /api/v3/machines $.machines[].connector: nullable in code, not in spec
+GET /api/v3/machines $.machines[].connector: spec lists no required keys, the code requires some
+GET /api/v3/machines $.machines[].id: field missing from spec
+GET /api/v3/machines $.machines[].installations: nullable in code, not in spec
+GET /api/v3/machines $.machines[].launches_elsewhere: field missing from spec
+GET /api/v3/machines $.machines[].mine: field missing from spec
+GET /api/v3/machines $.machines[].owner: field missing from spec
+GET /api/v3/machines $.machines[].repositories: nullable in code, not in spec
+GET /api/v3/machines $.machines[].sessions: nullable in code, not in spec
+GET /api/v3/machines $.machines[]: spec lists no required keys, the code requires some
+GET /api/v3/machines $.tool_accounts: nullable in code, not in spec
+GET /api/v3/machines $.tool_accounts[].attached: nullable in code, not in spec
+GET /api/v3/machines $.tool_accounts[].auto_pick: field missing from spec
+GET /api/v3/machines $.tool_accounts[].billing_tier: field missing from spec
+GET /api/v3/machines $.tool_accounts[].billing_tier_override: field missing from spec
+GET /api/v3/machines $.tool_accounts[].billing_tier_override_at: field missing from spec
+GET /api/v3/machines $.tool_accounts[].detected_billing_tier: field missing from spec
+GET /api/v3/machines $.tool_accounts[].effective_billing_tier: field missing from spec
+GET /api/v3/machines $.tool_accounts[].machines: nullable in code, not in spec
+GET /api/v3/machines $.tool_accounts[].machines[].tools: nullable in code, not in spec
+GET /api/v3/machines $.tool_accounts[].machines[]: spec lists no required keys, the code requires some
+GET /api/v3/machines $.tool_accounts[].preferred_tool: field missing from spec
+GET /api/v3/machines $.tool_accounts[].quota_readable: spec lists no required keys, the code requires some
+GET /api/v3/machines $.tool_accounts[].quotas: nullable in code, not in spec
+GET /api/v3/machines $.tool_accounts[].supervised: field missing from spec
+GET /api/v3/machines $.tool_accounts[].suspended: field missing from spec
+GET /api/v3/machines $.tool_accounts[].zdr: field missing from spec
+GET /api/v3/machines $.tool_accounts[]: spec lists no required keys, the code requires some
+GET /api/v3/machines $: spec lists no required keys, the code requires some
+POST /api/v3/ui/machines/browse $.url: field missing from code
+POST /api/v3/ui/machines/browse $: spec lists no required keys, the code requires some
+POST /api/v3/ui/machines/choices $.decided_by: field missing from code
+POST /api/v3/ui/machines/choices $.tool_account_id: field missing from code
+POST /api/v3/ui/machines/choices $: spec lists no required keys, the code requires some
+POST /api/v3/ui/machines/projects/dismiss $: spec lists no required keys, the code requires some
+route missing from code: POST /api/v3/ui/machines/repositories/dismiss
+route missing from spec: GET /api/v3/ui/machines
+route missing from spec: GET /api/v3/ui/machines/choices

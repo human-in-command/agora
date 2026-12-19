@@ -22,7 +22,7 @@ Do not run test suites locally; CI runs them on the pull request ([development-w
 | `connector/` OS-specific code | `cd connector && GOOS=darwin GOARCH=arm64 go vet ./... && GOOS=windows GOARCH=amd64 go vet ./...` |
 | `web/`, `tests/front/` | `node --test tests/front/*.test.mjs` (Node 22, no install) |
 | a Go response type of `/api/v3` | `cd server && go run ./cmd/odea-webcontract`, then commit `tests/front/types/api.generated.d.ts` (CI checks it; see [web-engineering](api-contract.md#generated-screen-types)) |
-| a route or a response field of `/api/v3` | `cd server && go run ./cmd/odea-webcontract -openapi api/openapi.v3.yaml`: fix the spec, or delete the fixed lines of `server/api/openapi-differences.txt` and `untypable-routes.txt`; never add a line (see [api-contract](api-contract.md)) |
+| a route or a response field of `/api/v3` | `cd server && go run ./cmd/odea-webcontract -openapi api/openapi.v3.yaml`: fix the spec, or delete the fixed lines of `server/api/openapi-differences/<domain>.txt` and `untypable-routes.txt`; never add a line (see [api-contract](api-contract.md)) |
 | anything, before a push | `python3 tools/leak_gate.py check` |
 
 ## Server Test Pyramid

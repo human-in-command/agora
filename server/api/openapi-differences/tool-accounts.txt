@@ -1,0 +1,19 @@
+# Frozen differences between server/api/openapi.v3.yaml and the tool-accounts routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/tool-accounts/{account_id}/attach $.account_id: field missing from spec
+POST /api/v3/ui/tool-accounts/{account_id}/attach $.attached_to: field missing from spec
+POST /api/v3/ui/tool-accounts/{account_id}/attach $.ok: field missing from spec
+POST /api/v3/ui/tool-accounts/{account_id}/attach $: spec lists no required keys, the code requires some
+POST /api/v3/ui/tool-accounts/{account_id}/billing-tier $: spec lists no required keys, the code requires some
+POST /api/v3/ui/tool-accounts/{account_id}/detach $.account_id: field missing from spec
+POST /api/v3/ui/tool-accounts/{account_id}/detach $.ok: field missing from spec
+POST /api/v3/ui/tool-accounts/{account_id}/detach $.tool_account_id: field missing from code
+POST /api/v3/ui/tool-accounts/{account_id}/detach $: spec lists no required keys, the code requires some
+POST /api/v3/ui/tool-accounts/{account_id}/manual-only $.account_id: field missing from spec
+POST /api/v3/ui/tool-accounts/{account_id}/manual-only $.tool_account_id: field missing from code
+POST /api/v3/ui/tool-accounts/{account_id}/manual-only $: spec lists no required keys, the code requires some
+POST /api/v3/ui/tool-accounts/{account_id}/marks $: spec lists no required keys, the code requires some
+POST /api/v3/ui/tool-accounts/{account_id}/suspended $: spec lists no required keys, the code requires some
+route missing from spec: GET /api/v3/ui/tool-accounts
+route missing from spec: POST /api/v3/ui/tool-accounts/{account_id}/auto-pick
+route missing from spec: POST /api/v3/ui/tool-accounts/{account_id}/preferred-tool

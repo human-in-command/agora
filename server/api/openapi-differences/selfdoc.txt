@@ -1,0 +1,4 @@
+# Frozen differences between server/api/openapi.v3.yaml and the selfdoc routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+route missing from spec: GET /api/v3/selfdoc
+route missing from spec: GET /api/v3/ui/selfdoc

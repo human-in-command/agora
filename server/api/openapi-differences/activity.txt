@@ -1,0 +1,16 @@
+# Frozen differences between server/api/openapi.v3.yaml and the activity routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/activity $.machines: nullable in code, not in spec
+GET /api/v3/activity $.machines[].sessions: nullable in code, not in spec
+GET /api/v3/activity $.machines[].sessions[].all_spaces: field missing from spec
+GET /api/v3/activity $.machines[].sessions[].spaces: field missing from spec
+GET /api/v3/activity $.machines[].sessions[]: spec lists no required keys, the code requires some
+GET /api/v3/activity $.machines[]: spec lists no required keys, the code requires some
+GET /api/v3/activity $.working_threads: field missing from spec
+GET /api/v3/activity $: spec lists no required keys, the code requires some
+GET /api/v3/activity/history $.sessions: nullable in code, not in spec
+GET /api/v3/activity/history $.sessions[].slices: nullable in code, not in spec
+GET /api/v3/activity/history $.sessions[].slices[]: spec lists no required keys, the code requires some
+GET /api/v3/activity/history $.sessions[]: spec lists no required keys, the code requires some
+GET /api/v3/activity/history $: spec lists no required keys, the code requires some
+route missing from spec: GET /api/v3/ui/activity

@@ -1,0 +1,16 @@
+# Frozen differences between server/api/openapi.v3.yaml and the login routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/login $.authenticated: field missing from code
+POST /api/v3/ui/login $.expires_in_s: field missing from code
+POST /api/v3/ui/login $.organization: field missing from code
+POST /api/v3/ui/login $.user.id: field missing from spec
+POST /api/v3/ui/login $.user.short_code: field missing from code
+POST /api/v3/ui/login $.user: spec lists no required keys, the code requires some
+POST /api/v3/ui/login $: spec lists no required keys, the code requires some
+POST /api/v3/ui/login/passkey/options $: spec lists no required keys, the code requires some
+POST /api/v3/ui/login/passkey/verify $.organization: field missing from code
+POST /api/v3/ui/login/passkey/verify $.user.code_court: field missing from spec
+POST /api/v3/ui/login/passkey/verify $.user.id: field missing from spec
+POST /api/v3/ui/login/passkey/verify $.user.short_code: field missing from code
+POST /api/v3/ui/login/passkey/verify $.user: spec lists no required keys, the code requires some
+POST /api/v3/ui/login/passkey/verify $: spec lists no required keys, the code requires some

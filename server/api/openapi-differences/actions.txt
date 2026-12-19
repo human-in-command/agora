@@ -1,0 +1,25 @@
+# Frozen differences between server/api/openapi.v3.yaml and the actions routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/actions/{action_id}/terminate $.action: field missing from spec
+POST /api/v3/actions/{action_id}/terminate $.action_id: field missing from spec
+POST /api/v3/actions/{action_id}/terminate $.brief_message_id: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.depth: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.detail: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.finished_at: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.folder: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.id: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.launch: field missing from spec
+POST /api/v3/actions/{action_id}/terminate $.launch_id: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.machine: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.mode: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.repository: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.requested_on: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.requester: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.requester_kind: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.role: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.state: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.thread_id: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.tool: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.type: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.url: field missing from code
+POST /api/v3/actions/{action_id}/terminate $.via: field missing from code

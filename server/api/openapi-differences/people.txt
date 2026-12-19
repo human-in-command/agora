@@ -1,0 +1,6 @@
+# Frozen differences between server/api/openapi.v3.yaml and the people routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/people $.me: nullable in code, not in spec
+GET /api/v3/ui/people $.me: spec lists no required keys, the code requires some
+GET /api/v3/ui/people $.organizations: nullable in code, not in spec
+GET /api/v3/ui/people $: spec lists no required keys, the code requires some

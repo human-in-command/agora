@@ -1,0 +1,11 @@
+# Frozen differences between server/api/openapi.v3.yaml and the candidates routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/candidates $.agents: nullable in code, not in spec
+GET /api/v3/ui/candidates $.agents[].all_spaces: field missing from spec
+GET /api/v3/ui/candidates $.agents[].spaces: field missing from spec
+GET /api/v3/ui/candidates $.agents[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/candidates $.sessions: nullable in code, not in spec
+GET /api/v3/ui/candidates $.sessions[].all_spaces: field missing from spec
+GET /api/v3/ui/candidates $.sessions[].spaces: field missing from spec
+GET /api/v3/ui/candidates $.sessions[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/candidates $: spec lists no required keys, the code requires some

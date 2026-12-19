@@ -1,0 +1,21 @@
+# Frozen differences between server/api/openapi.v3.yaml and the breadcrumbs routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/breadcrumbs $.items: nullable in code, not in spec
+GET /api/v3/breadcrumbs $.items[].cursor: field missing from code
+GET /api/v3/breadcrumbs $.items[].from: nullable in code, not in spec
+GET /api/v3/breadcrumbs $.items[].from: type differs (code string, spec object)
+GET /api/v3/breadcrumbs $.items[].received_at: field missing from code
+GET /api/v3/breadcrumbs $.items[].received_mode: field missing from code
+GET /api/v3/breadcrumbs $.items[].thread: field missing from code
+GET /api/v3/breadcrumbs $.items[].thread_id: field missing from spec
+GET /api/v3/breadcrumbs $.items[].to: field missing from code
+GET /api/v3/breadcrumbs $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/breadcrumbs $.total: field missing from code
+GET /api/v3/breadcrumbs $: spec lists no required keys, the code requires some
+POST /api/v3/breadcrumbs $.cursor: field missing from code
+POST /api/v3/breadcrumbs $.from: field missing from code
+POST /api/v3/breadcrumbs $.received_at: field missing from code
+POST /api/v3/breadcrumbs $.received_mode: field missing from code
+POST /api/v3/breadcrumbs $.thread: field missing from code
+POST /api/v3/breadcrumbs $.thread_id: field missing from spec
+POST /api/v3/breadcrumbs $: spec lists no required keys, the code requires some

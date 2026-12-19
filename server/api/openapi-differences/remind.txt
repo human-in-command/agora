@@ -1,0 +1,3 @@
+# Frozen differences between server/api/openapi.v3.yaml and the remind routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/remind $: spec lists no required keys, the code requires some

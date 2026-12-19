@@ -1,0 +1,12 @@
+# Frozen differences between server/api/openapi.v3.yaml and the organizations routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+DELETE /api/v3/ui/organizations/{org_id}/members/{login} $: spec lists no required keys, the code requires some
+PATCH /api/v3/ui/organizations/{org_id} $: spec lists no required keys, the code requires some
+POST /api/v3/ui/organizations $: spec lists no required keys, the code requires some
+POST /api/v3/ui/organizations/{org_id}/accounts/{login}/disable $: spec lists no required keys, the code requires some
+POST /api/v3/ui/organizations/{org_id}/accounts/{login}/enable $: spec lists no required keys, the code requires some
+POST /api/v3/ui/organizations/{org_id}/invitations $: spec lists no required keys, the code requires some
+POST /api/v3/ui/organizations/{org_id}/invitations/{invitation_id}/revoke $: spec lists no required keys, the code requires some
+POST /api/v3/ui/organizations/{org_id}/leave $: spec lists no required keys, the code requires some
+POST /api/v3/ui/organizations/{org_id}/teams $.context_tags: field missing from spec
+POST /api/v3/ui/organizations/{org_id}/teams $: spec lists no required keys, the code requires some

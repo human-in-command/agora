@@ -1,0 +1,26 @@
+# Frozen differences between server/api/openapi.v3.yaml and the launch routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/launch $.machines_without_offer[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/launch $.offers: nullable in code, not in spec
+GET /api/v3/ui/launch $.offers[].account_label: field missing from spec
+GET /api/v3/ui/launch $.offers[].accounts: field missing from spec
+GET /api/v3/ui/launch $.offers[].agora_model: field missing from code
+GET /api/v3/ui/launch $.offers[].browse: field missing from code
+GET /api/v3/ui/launch $.offers[].capabilities: field missing from spec
+GET /api/v3/ui/launch $.offers[].default_effort: field missing from code
+GET /api/v3/ui/launch $.offers[].deprecated: field missing from code
+GET /api/v3/ui/launch $.offers[].efforts: field missing from code
+GET /api/v3/ui/launch $.offers[].family: field missing from code
+GET /api/v3/ui/launch $.offers[].level: field missing from code
+GET /api/v3/ui/launch $.offers[].model_descriptions: field missing from code
+GET /api/v3/ui/launch $.offers[].models: nullable in code, not in spec
+GET /api/v3/ui/launch $.offers[].permission: field missing from code
+GET /api/v3/ui/launch $.offers[].provider: field missing from spec
+GET /api/v3/ui/launch $.offers[].repository_details: nullable in code, not in spec
+GET /api/v3/ui/launch $.offers[].roots: field missing from code
+GET /api/v3/ui/launch $.offers[].terminate: field missing from code
+GET /api/v3/ui/launch $.offers[].version: field missing from spec
+GET /api/v3/ui/launch $.offers[].via: field missing from code
+GET /api/v3/ui/launch $.offers[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/launch $.unavailable: nullable in code, not in spec
+GET /api/v3/ui/launch $: spec lists no required keys, the code requires some

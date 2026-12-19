@@ -1,0 +1,8 @@
+# Frozen differences between server/api/openapi.v3.yaml and the passkeys routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+PATCH /api/v3/ui/passkeys/{factor_id} $: spec lists no required keys, the code requires some
+POST /api/v3/ui/passkeys/options $: spec lists no required keys, the code requires some
+POST /api/v3/ui/passkeys/register $: spec lists no required keys, the code requires some
+POST /api/v3/ui/passkeys/{factor_id}/withdraw $.removed: field missing from code
+POST /api/v3/ui/passkeys/{factor_id}/withdraw $.withdrawn: field missing from spec
+POST /api/v3/ui/passkeys/{factor_id}/withdraw $: spec lists no required keys, the code requires some

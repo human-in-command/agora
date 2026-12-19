@@ -1,0 +1,6 @@
+# Frozen differences between server/api/openapi.v3.yaml and the auth-factors routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/auth-factors $.items: nullable in code, not in spec
+GET /api/v3/ui/auth-factors $: spec lists no required keys, the code requires some
+POST /api/v3/ui/auth-factors/alerts/{alert_id}/seen $.id: field missing from spec
+POST /api/v3/ui/auth-factors/alerts/{alert_id}/seen $: spec lists no required keys, the code requires some
