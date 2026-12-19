@@ -8,7 +8,7 @@
  * Native ES module, no build tool; served as a closed list by `web/pwa/sw.js`.
  */
 
-import { $, $$, api, call, clear, h, inResumption, navigate, reopenApi } from './core.js';
+import { $, $$, api, call, h, inResumption, navigate, reopenApi } from './core.js';
 import { appEl, busy, current, docRef, isPlatformAdmin, POLL_MS, setBadge,
   setCurrent, setCurrentUser, setDocRef, setPlatformAdmin, setThreadId, threadId } from './state.js';
 import { registerPoll, unregisterPoll } from './poll.js';
@@ -20,37 +20,28 @@ import { canonicalPath, innerPath, pathFromHash, pathParts } from './paths-pure.
 import { isSameThreadPath } from './anchor-pure.js';
 import { parseGoPath, resolvedPath, resolvePath } from './refs-pure.js';
 import { armNotification, refreshForYou } from './for-you.js';
-import { loadThreads, openThread, refreshThreads } from './thread-list.js';
+import { openThread } from './thread-list.js';
 import { followThread, setHuman } from './thread.js';
-import { BADGE_PATH as DOCUMENTS_BADGE_PATH, badge as badgeDocuments } from './all-documents-pure.js';
 import { refFromPath } from './documents-screen-pure.js';
 import { startPlans } from './plans.js';
 import { followRevisionActivity, startActivity } from './activity.js';
 import { startSuccessorAuto } from './auto-handoff.js';
 import { startContextFilter, syncContextFilterView } from './context-filter.js';
-import { measureRenderedView, startTelemetrie } from './telemetry.js';
-import { askMachines, loadMachineScreen } from './machines.js';
-import { loadSubscriptions } from './subscriptions.js';
+import { startTelemetrie } from './telemetry.js';
+import { askMachines } from './machines.js';
 import { projectsTarget } from './repositories-pure.js';
 import { noMachine } from './first-day-pure.js';
 import { setLanguageServer } from './i18n.js';
-import { tn, tp } from './i18n-pure.js';
+import { tp } from './i18n-pure.js';
 import { forbidOpeningFile } from './attachments.js';
 import { initAuth } from './app-auth.js';
 import { initChrome } from './app-chrome.js';
+import { routeOfScreen, viewForPathHead } from './screens-pure.js';
+import { followNetworkActivity, hasNetworkGraph, loadScreen, refreshBadgeDocuments,
+  setProjectsTarget, syncAdminRole, syncNetworkScene, syncThreadsDocsLayer } from './screens.js';
 import './composer.js';
 import './participants.js';
 import './messages.js';
-
-// Lazy screens: heavy secondary views load on first use only, never at boot.
-let sceneMod = null, netPureMod = null, sceneP = null, docsMod = null, docsP = null, adminMod = null, adminP = null, reposAsk = undefined;
-const loadSceneMod = () => sceneP || (sceneP = Promise.all([import('./network-scene.js'), import('./network-pure.js')]).then(
-  ([s, p]) => { netPureMod = p; networkReading = networkReading || p.createReading(); return (sceneMod = s); },
-  (e) => { sceneP = null; throw e; }));
-const loadDocsMod = () => docsP || (docsP = import('./documents-screen.js').then((m) => (docsMod = m), (e) => { docsP = null; throw e; }));
-const loadAdminMod = () => adminP || (adminP = import('./admin-console.js').then((m) => (adminMod = m), (e) => { adminP = null; throw e; }));
-const loadDepots = (opts) => import('./repositories.js').then((m) => { const a = reposAsk; reposAsk = undefined; if (a !== undefined) m.askProject(a); return m.loadRepositories(opts); });
-const syncDocsLayer = (arg) => { if (arg?.ref || docsMod || docsP) void loadDocsMod().then((m) => { if (current === 'threads') m.updateLayerDocument(arg); }).catch(() => {}); };
 
 // -- auth & header chrome bootstrap -------------------------------------------------------
 
@@ -68,11 +59,8 @@ chromeApi = initChrome({
 
 // -- navigation & routing -----------------------------------------------------------------
 
-const VIEWS = { '': 'pourtoi', network: 'reseau', usage: 'consommation', threads: 'threads', documents: 'documents', document: 'document', machines: 'postes', sessions: 'sessions', projects: 'depots', subscriptions: 'abonnements', admin: 'admin', people: 'personnes', logins: 'connexions' };
-const PATH_OF = { pourtoi: '', reseau: 'network', consommation: 'usage', threads: 'threads', documents: 'documents', postes: 'machines', sessions: 'sessions', depots: 'projects', abonnements: 'subscriptions', admin: 'admin', personnes: 'people', connexions: 'logins' };
-
 $$('.tab[data-view], .menu-item[data-view]').forEach((t) => t.addEventListener('click', () => {
-  navigate('/' + PATH_OF[t.dataset.view]);
+  navigate('/' + routeOfScreen(t.dataset.view));
 }));
 
 addEventListener('odea:navigation', () => { if (!appEl.hidden) route(); });
@@ -118,85 +106,31 @@ function route(ready) {
   const shares = pathParts(location.pathname);
   const [head, sub] = shares;
   if (head === 'go') { followRef(parseGoPath(location.pathname)); return; }
-  lastScreen = location.pathname + location.search + location.hash;
-  const view = VIEWS[head] || 'pourtoi';
-  if (view === 'depots') reposAsk = projectsTarget(shares.slice(1));
-  if (view === 'postes') askMachines(shares.slice(1), current === 'postes');
-  const wasThreads = current === 'threads';
-  setThreadId(view === 'threads' && /^\d+$/.test(sub || '') ? Number(sub) : null);
-  setDocRef(view === 'document' && /^\d+$/.test(shares[1] || '') && /^\d+$/.test(shares[2] || '')
-    ? { fil: Number(shares[1]), doc: Number(shares[2]) } : null);
-  if (view === 'document') {
+  if (head === 'document') {
+    const validDoc = /^\d+$/.test(shares[1] || '') && /^\d+$/.test(shares[2] || '');
+    setDocRef(validDoc ? { fil: Number(shares[1]), doc: Number(shares[2]) } : null);
     navigate(docRef ? `/threads/${docRef.fil}/doc/d${docRef.doc}` : '/threads', true);
     return;
   }
+  lastScreen = location.pathname + location.search + location.hash;
+  const view = viewForPathHead(head);
+  if (view === 'depots') setProjectsTarget(projectsTarget(shares.slice(1)));
+  if (view === 'postes') askMachines(shares.slice(1), current === 'postes');
+  const wasThreads = current === 'threads';
+  setThreadId(view === 'threads' && /^\d+$/.test(sub || '') ? Number(sub) : null);
   setCurrent(view);
   syncContextFilterView();
-  if (view !== 'reseau' && sceneMod) sceneMod.closeDialogOneForOne();
   $$('.tab, .menu-item[data-view]').forEach((t) => t.classList.toggle('on', t.dataset.view === view));
   chromeApi.markMore(view);
   chromeApi.closeMore();
   $$('.view').forEach((v) => v.classList.toggle('on', v.id === 'view-' + view));
   const layerRef = view === 'threads' && threadId !== null ? refFromPath(shares) : null;
   setDocRef(layerRef && /^d\d+$/.test(layerRef) ? { fil: threadId, doc: Number(layerRef.slice(1)) } : null);
-  if (view === 'threads') syncDocsLayer(threadId !== null ? { tid: threadId, ref: layerRef } : null);
+  if (view === 'threads') syncThreadsDocsLayer(threadId !== null ? { tid: threadId, ref: layerRef } : null);
+  syncNetworkScene(view);
   if (view === 'threads' && wasThreads) return openThread(true);
-  if (view === 'reseau') void loadSceneMod().then((m) => { if (current === 'reseau') { m.resumeScene(); m.loadBundle3d(); } }).catch(() => {});
-  else if (sceneMod) sceneMod.pauseScene();
-  load(view, true, undefined, ready);
+  loadScreen(view, true, undefined, ready);
   if (ready && view !== 'pourtoi') refreshForYou(undefined, undefined, ready);
-}
-
-let documentsView = null, documentsP = null;
-
-function loadDocuments(full, opts) {
-  const el = $('#view-documents');
-  if (!el) return;
-  if (!documentsView) {
-    if (!documentsP) documentsP = import('./all-documents.js').then((m) => { clear(el); documentsView = m.mount(el, {
-      lire: (filePath, options) => api('GET', filePath, undefined, options),
-      envoyer: (filePath, body) => api('POST', filePath, body),
-      surComptes: (accounts) => setBadgeDocuments(badgeDocuments({ counts: accounts })),
-    }); }, (e) => { documentsP = null; throw e; });
-    return documentsP;
-  }
-  return documentsView.relire(full ? undefined : opts);
-}
-
-function setBadgeDocuments(n) {
-  const tab = $('.nav .tab[data-view="documents"]');
-  if (!tab) return;
-  let b = $('[data-docs-badge]', tab);
-  if (!b) tab.append(b = h('span', { class: 'badge docs-badge', 'data-docs-badge': '' }));
-  b.textContent = String(n);
-  b.hidden = !n;
-  b.title = n ? tn('app.badge_new_for_you', n) : '';
-}
-
-async function refreshBadgeDocuments() {
-  try {
-    setBadgeDocuments(badgeDocuments(await api('GET', DOCUMENTS_BADGE_PATH, undefined, POLL_DELAY)));
-  } catch (e) { /* the badge will wait */ }
-}
-
-function loadInternal(view, full, opts, ready) {
-  if (view === 'pourtoi') return refreshForYou(full, opts, ready);
-  if (view === 'documents') return loadDocuments(full, opts);
-  if (view === 'reseau') return import('./network.js').then((m) => m.loadNetwork(opts));
-  if (view === 'threads') return full ? loadThreads() : refreshThreads(opts);
-  if (view === 'admin') return loadAdminMod().then((m) => m.loadAdminConsole(opts));
-  if (view === 'postes') return loadMachineScreen(opts);
-  if (view === 'abonnements') return loadSubscriptions(opts);
-  if (view === 'depots') return loadDepots(opts);
-  if (view === 'sessions') return import('./sessions.js').then((m) => m.loadSessions(full, opts));
-  if (view === 'consommation') return import('./usage.js').then((m) => m.loadUsage(full, opts));
-  if (view === 'personnes') return import('./people.js').then((m) => m.loadPeople(opts));
-  if (view === 'connexions') return import('./admin.js').then((m) => m.loadLogins(opts));
-}
-
-function load(view, full, opts, ready) {
-  if (!full) return loadInternal(view, full, opts, ready);
-  return measureRenderedView(view, () => loadInternal(view, full, opts, ready));
 }
 
 // -- refresh & polling --------------------------------------------------------------------
@@ -215,7 +149,7 @@ function startPolling() {
     const el = $('#view-' + current);
     const zone = pollZone(current);
     if (busy(zone ? $(zone, el) || el : el)) return;
-    viewsGuard.passer(() => load(current, false, POLL_DELAY));
+    viewsGuard.passer(() => loadScreen(current, false, POLL_DELAY));
   };
   registerPoll('views', () => {
     refreshBadge();
@@ -293,24 +227,16 @@ registerPoll('version', () => { versionGuard.passer(verifyVersion); }, {
   respectResuming: true,
 });
 
-let networkReading = null;
 async function followMessages() {
-  if (current !== 'reseau' || !(sceneMod && sceneMod.graph.G) || !netPureMod || document.hidden || appEl.hidden || inResumption()) return;
-  const reading = netPureMod.prepareReading(networkReading, Date.now());
-  let r;
-  try {
-    r = await api('GET', '/api/v3/ui/recent?' + reading.params.join('&'), undefined, POLL_DELAY);
-  } catch (e) { return; }
-  netPureMod.recordReading(networkReading, r, Date.now());
-  if (r && r.activity_rev !== undefined) followRevisionActivity(r.activity_rev);
-  sceneMod.networkActivity(r, reading.reprise);
+  if (current !== 'reseau' || !hasNetworkGraph() || document.hidden || appEl.hidden || inResumption()) return;
+  await followNetworkActivity(followRevisionActivity);
 }
 registerPoll('network-recent', () => { recentsGuard.passer(followMessages); }, {
   intervalMs: 2000,
   sse: 'keep',
   respectHidden: true,
   respectResuming: true,
-  when: () => current === 'reseau' && !!(sceneMod && sceneMod.graph.G) && !appEl.hidden,
+  when: () => current === 'reseau' && hasNetworkGraph() && !appEl.hidden,
 });
 
 function stopPolling() {
@@ -325,7 +251,7 @@ window.addEventListener('odea:reprise', () => {
   refreshForYou();
   if (current && current !== 'pourtoi' && !busy($('#view-' + current))) {
     refreshBadge();
-    load(current, false);
+    loadScreen(current, false);
   }
 });
 
@@ -334,7 +260,7 @@ document.addEventListener('visibilitychange', () => {
   refreshForYou();
   if (current && current !== 'pourtoi' && !busy($('#view-' + current))) {
     refreshBadge();
-    load(current, false);
+    loadScreen(current, false);
   }
 });
 
@@ -342,9 +268,7 @@ function applyRole(user) {
   setPlatformAdmin(!user || user.platform_admin !== false);
   setCurrentUser(user || null);
   setHuman(user && user.login);
-  if ((user && user.platform_admin !== false) || adminMod || adminP) {
-    void loadAdminMod().then((m) => m.syncAdminChrome(user || null)).catch(() => {});
-  }
+  syncAdminRole(user);
 }
 
 async function refreshBadge() {
@@ -356,7 +280,7 @@ async function refreshBadge() {
 }
 
 addEventListener('odea:lang', () => {
-  if (!appEl.hidden && current) load(current, true);
+  if (!appEl.hidden && current) loadScreen(current, true);
 });
 
 // -- startup ------------------------------------------------------------------------------

@@ -103,14 +103,18 @@ func (s *ContentService) proposeGateway(ctx context.Context, actor domain.Actor,
 			return err
 		}
 		content := fmt.Sprintf("%s proposed a guest gateway %q (%dh), waiting for operator approval", actor.Handle(), name, durH)
-		_, err = s.repo.AppendThreadSystemMessage(txCtx, thread, &agentID, &sessionID, content, "gateway_proposal", map[string]any{
+		rawEventData, err := marshalEventDataMap(map[string]any{
 			"proposal_id": out.ID,
 			"action":      "create",
 			"name":        name,
 			"duration_h":  durH,
 			"permissions": perms,
 			"requester":   actor.Handle(),
-		}, now)
+		})
+		if err != nil {
+			return err
+		}
+		_, err = s.repo.AppendThreadSystemMessage(txCtx, thread, &agentID, &sessionID, content, "gateway_proposal", rawEventData, now)
 		return err
 	})
 	if err != nil {
@@ -199,7 +203,7 @@ func (s *ContentService) announceGatewayProposalApproved(ctx context.Context, pr
 	default:
 		content = fmt.Sprintf("Guest gateway %q proposed by %s was approved by %s", prop.Name, prop.RequesterHandle, actor.Handle())
 	}
-	_, err = s.repo.AppendThreadSystemMessage(ctx, thread, prop.RequesterAgentID, prop.RequesterSession, content, "gateway_proposal_decided", map[string]any{
+	rawEventData, err := marshalEventDataMap(map[string]any{
 		"proposal_id": prop.ID,
 		"action":      action,
 		"state":       "approved",
@@ -207,7 +211,11 @@ func (s *ContentService) announceGatewayProposalApproved(ctx context.Context, pr
 		"name":        prop.Name,
 		"requester":   prop.RequesterHandle,
 		"decided_by":  actor.Handle(),
-	}, now)
+	})
+	if err != nil {
+		return err
+	}
+	_, err = s.repo.AppendThreadSystemMessage(ctx, thread, prop.RequesterAgentID, prop.RequesterSession, content, "gateway_proposal_decided", rawEventData, now)
 	return err
 }
 
@@ -252,7 +260,7 @@ func (s *ContentService) RejectGatewayProposal(ctx context.Context, actor domain
 		if reason != "" {
 			content += ": " + reason
 		}
-		if _, err := s.repo.AppendThreadSystemMessage(txCtx, thread, prop.RequesterAgentID, prop.RequesterSession, content, "gateway_proposal_decided", map[string]any{
+		rawEventData, err := marshalEventDataMap(map[string]any{
 			"proposal_id": prop.ID,
 			"action":      action,
 			"state":       "rejected",
@@ -260,7 +268,11 @@ func (s *ContentService) RejectGatewayProposal(ctx context.Context, actor domain
 			"requester":   prop.RequesterHandle,
 			"decided_by":  actor.Handle(),
 			"reason":      reason,
-		}, now); err != nil {
+		})
+		if err != nil {
+			return err
+		}
+		if _, err := s.repo.AppendThreadSystemMessage(txCtx, thread, prop.RequesterAgentID, prop.RequesterSession, content, "gateway_proposal_decided", rawEventData, now); err != nil {
 			return err
 		}
 		prop.State = "rejected"

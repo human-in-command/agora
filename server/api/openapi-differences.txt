@@ -367,6 +367,28 @@ GET /api/v3/requests/{message_id} $.viewed_doc: field missing from code
 GET /api/v3/requests/{message_id} $.viewed_doc_title: field missing from code
 GET /api/v3/requests/{message_id} $.wakeup: field missing from code
 GET /api/v3/requests/{message_id} $: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/capabilities $.capabilities: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/capabilities $.capabilities{}.kind: field missing from spec
+GET /api/v3/sessions/{session_id}/capabilities $.capabilities{}.reason_code: field missing from spec
+GET /api/v3/sessions/{session_id}/capabilities $.capabilities{}: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/capabilities $.declaration: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/capabilities $.declaration: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/capabilities $.launched: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/capabilities $.launched[].thread: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/capabilities $.launched[].thread: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/capabilities $.launched[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/capabilities $.quota.windows: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/capabilities $.quota.windows[]: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/capabilities $.quota: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/capabilities $.quota: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/capabilities $.source: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/capabilities $.usage: nullable in code, not in spec
+GET /api/v3/sessions/{session_id}/capabilities $.usage: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/capabilities $.wakeup.precision: field missing from code
+GET /api/v3/sessions/{session_id}/capabilities $.wakeup.reliability: field missing from code
+GET /api/v3/sessions/{session_id}/capabilities $.wakeup.via: field missing from code
+GET /api/v3/sessions/{session_id}/capabilities $.wakeup: spec lists no required keys, the code requires some
+GET /api/v3/sessions/{session_id}/capabilities $: spec lists no required keys, the code requires some
 GET /api/v3/sessions/{session_id}/served-welcome $: spec lists no required keys, the code requires some
 GET /api/v3/sessions/{session_id}/welcome $.birth.level_fallback: field missing from spec
 GET /api/v3/sessions/{session_id}/welcome $.birth.thread: spec lists no required keys, the code requires some
@@ -974,6 +996,7 @@ GET /api/v3/ui/documents $.items[].access_mode: field missing from spec
 GET /api/v3/ui/documents $.items[].all_spaces: field missing from spec
 GET /api/v3/ui/documents $.items[].attached_count: field missing from spec
 GET /api/v3/ui/documents $.items[].attached_threads: field missing from spec
+GET /api/v3/ui/documents $.items[].comment: nullable in code, not in spec
 GET /api/v3/ui/documents $.items[].context_projects: field missing from spec
 GET /api/v3/ui/documents $.items[].deck_state: field missing from spec
 GET /api/v3/ui/documents $.items[].excerpt: field missing from spec
@@ -1035,6 +1058,7 @@ GET /api/v3/ui/for-you $.decks[].access_mode: field missing from spec
 GET /api/v3/ui/for-you $.decks[].all_spaces: field missing from spec
 GET /api/v3/ui/for-you $.decks[].attached_count: field missing from spec
 GET /api/v3/ui/for-you $.decks[].attached_threads: field missing from spec
+GET /api/v3/ui/for-you $.decks[].comment: nullable in code, not in spec
 GET /api/v3/ui/for-you $.decks[].context_projects: field missing from spec
 GET /api/v3/ui/for-you $.decks[].deck_state: field missing from spec
 GET /api/v3/ui/for-you $.decks[].has_files: field missing from spec
@@ -1075,6 +1099,7 @@ GET /api/v3/ui/for-you $.documents[].access_mode: field missing from spec
 GET /api/v3/ui/for-you $.documents[].all_spaces: field missing from spec
 GET /api/v3/ui/for-you $.documents[].attached_count: field missing from spec
 GET /api/v3/ui/for-you $.documents[].attached_threads: field missing from spec
+GET /api/v3/ui/for-you $.documents[].comment: nullable in code, not in spec
 GET /api/v3/ui/for-you $.documents[].context_projects: field missing from spec
 GET /api/v3/ui/for-you $.documents[].deck_state: field missing from spec
 GET /api/v3/ui/for-you $.documents[].has_files: field missing from spec

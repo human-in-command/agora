@@ -65,3 +65,4 @@ Anything that leaves the machine — a push, a pull request, an issue, a comment
 - **Docs move with behavior**: an endpoint, CLI flag, migration or boundary change updates [architecture.md](../docs/reference/architecture.md) and any affected guide in the same change.
 - **Fix gates at the root**: never silence a failing test, `go vet` warning, contrast check or leak-gate finding.
 - **Comments explain why**, not what the code already says.
+- **The main chain is watched**: Odea is built with Odea. A change to message delivery, session launch, handoffs or sign-in follows [the main chain](deployment.md#the-main-chain).

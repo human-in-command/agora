@@ -114,7 +114,10 @@ jobs:
           python-version: "3.12"
 
       - name: Run PR title & release notes unit tests
-        run: python3 -m unittest tools/pr_title_test.py tools/no_bypass_test.py tools/release_notes_test.py tools/odea_publier_test.py tools/screens_typecheck_test.py
+        run: python3 -m unittest tools/pr_title_test.py tools/no_bypass_test.py tools/release_notes_test.py tools/odea_publier_test.py tools/screens_typecheck_test.py tools/tool_name_guard_test.py
+
+      - name: Check tool/provider/model name guard
+        run: python3 tools/tool_name_guard.py check
 
       - name: Validate PR title and breaking section
         if: github.event_name == 'pull_request'

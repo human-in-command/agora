@@ -262,10 +262,12 @@ type deckReadyResponse struct {
 	Files  int          `json:"files"`
 }
 
+// deckVisitResponse is the outcome of recording a deck visit. News is always
+// null on this route.
 type deckVisitResponse struct {
-	OK     bool   `json:"ok"`
-	SeenAt string `json:"seen_at"`
-	News   any    `json:"news"`
+	OK     bool          `json:"ok"`
+	SeenAt string        `json:"seen_at"`
+	News   *deckNewsJSON `json:"news"`
 }
 
 // applyDeckListPreview copies the deck preview onto a list row, keeping an empty
