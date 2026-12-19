@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -23,20 +24,12 @@ func frozenFile(path string) ([]string, error) {
 	return out, nil
 }
 
-// checkFrozen compares a list computed from the code with its frozen file: an
-// entry that is not frozen is a new difference, a frozen entry that no longer
-// exists must be removed, so the file only ever shrinks.
-func checkFrozen(name, path string, now []string) error {
-	frozen, err := frozenFile(path)
-	if err != nil {
-		return err
-	}
-	have := map[string]bool{}
+// diffLists is what changed between a frozen list and the list the code gives now.
+func diffLists(frozen, now []string) (added, gone []string) {
+	have, known := map[string]bool{}, map[string]bool{}
 	for _, line := range now {
 		have[line] = true
 	}
-	known := map[string]bool{}
-	var added, gone []string
 	for _, line := range frozen {
 		known[line] = true
 		if !have[line] {
@@ -48,22 +41,39 @@ func checkFrozen(name, path string, now []string) error {
 			added = append(added, line)
 		}
 	}
+	return added, gone
+}
+
+// frozenMessages words the result of diffLists: an entry that is not frozen is
+// a new difference, a frozen entry that no longer exists must be removed, so a
+// frozen file only ever shrinks.
+func frozenMessages(name, path string, added, gone []string) []string {
 	var msg []string
 	if len(added) > 0 {
-		msg = append(msg, fmt.Sprintf("%s: %d new, fix the code or %s:\n  %s", name, len(added), "openapi.v3.yaml", strings.Join(added, "\n  ")))
+		msg = append(msg, fmt.Sprintf("%s: %d new, fix the code or openapi.v3.yaml:\n  %s", name, len(added), strings.Join(added, "\n  ")))
 	}
 	if len(gone) > 0 {
 		msg = append(msg, fmt.Sprintf("%s: %d fixed, delete these lines from %s:\n  %s", name, len(gone), path, strings.Join(gone, "\n  ")))
 	}
-	if len(msg) > 0 {
-		return fmt.Errorf("%s", strings.Join(msg, "\n"))
+	return msg
+}
+
+// checkFrozen compares a list computed from the code with its frozen file.
+func checkFrozen(name, path string, now []string) error {
+	frozen, err := frozenFile(path)
+	if err != nil {
+		return err
+	}
+	added, gone := diffLists(frozen, now)
+	if msg := frozenMessages(name, path, added, gone); len(msg) > 0 {
+		return errors.New(strings.Join(msg, "\n"))
 	}
 	return nil
 }
 
 // runOpenAPI compares the hand-written OpenAPI file with the Go routes and
 // response types. With report it prints the two lists instead of checking them.
-func runOpenAPI(pkgDir, specPath, differencesPath, untypablePath string, report bool) error {
+func runOpenAPI(pkgDir, specPath, differencesDir, untypablePath string, report bool) error {
 	pkg, err := webcontract.Load(pkgDir)
 	if err != nil {
 		return err
@@ -81,11 +91,14 @@ func runOpenAPI(pkgDir, specPath, differencesPath, untypablePath string, report 
 		return err
 	}
 	if report {
-		fmt.Printf("# %s\n%s\n\n# %s\n%s\n", differencesPath, strings.Join(got.Differences, "\n"), untypablePath, strings.Join(got.Untypable, "\n"))
+		for _, name := range sortedKeys(groupByDomain(got.Differences)) {
+			fmt.Printf("# %s\n%s\n\n", domainFile(differencesDir, name), strings.Join(groupByDomain(got.Differences)[name], "\n"))
+		}
+		fmt.Printf("# %s\n%s\n", untypablePath, strings.Join(got.Untypable, "\n"))
 		return nil
 	}
 	return joinErrors(
-		checkFrozen("OpenAPI differences", differencesPath, got.Differences),
+		checkDomains(differencesDir, got.Differences),
 		checkFrozen("routes the program cannot type", untypablePath, got.Untypable),
 	)
 }

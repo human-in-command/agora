@@ -1,0 +1,4 @@
+# Frozen differences between server/api/openapi.v3.yaml and the logout routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/logout $.authenticated: field missing from code
+POST /api/v3/ui/logout $.ok: field missing from spec

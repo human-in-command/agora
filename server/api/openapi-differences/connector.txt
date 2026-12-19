@@ -1,0 +1,245 @@
+# Frozen differences between server/api/openapi.v3.yaml and the connector routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/connector/actions $.actions: nullable in code, not in spec
+GET /api/v3/connector/actions $.actions[].attached_docs: field missing from spec
+GET /api/v3/connector/actions $.actions[].brief_message_id: field missing from spec
+GET /api/v3/connector/actions $.actions[].depth: field missing from spec
+GET /api/v3/connector/actions $.actions[].finished_at: field missing from spec
+GET /api/v3/connector/actions $.actions[].origin_thread_id: field missing from spec
+GET /api/v3/connector/actions $.actions[].requested_at: field missing from spec
+GET /api/v3/connector/actions $.actions[].requester_handle: field missing from spec
+GET /api/v3/connector/actions $.actions[].requester_kind: field missing from spec
+GET /api/v3/connector/actions $.actions[].result: field missing from spec
+GET /api/v3/connector/actions $.actions[].state: field missing from spec
+GET /api/v3/connector/actions $.actions[].target_installation_id: field missing from spec
+GET /api/v3/connector/actions $.actions[].target_session_id: field missing from spec
+GET /api/v3/connector/actions $.actions[].target_tool_account_id: field missing from spec
+GET /api/v3/connector/actions $.actions[].task_contract: field missing from spec
+GET /api/v3/connector/actions $.actions[].thread_id: field missing from spec
+GET /api/v3/connector/actions $.actions[].tool: field missing from spec
+GET /api/v3/connector/actions $.actions[]: spec lists no required keys, the code requires some
+GET /api/v3/connector/actions $.items: field missing from spec
+GET /api/v3/connector/actions $.server_time: field missing from spec
+GET /api/v3/connector/actions $: spec lists no required keys, the code requires some
+GET /api/v3/connector/config $.choices: field missing from spec
+GET /api/v3/connector/config $.confirmed: field missing from spec
+GET /api/v3/connector/config $.folders: field missing from spec
+GET /api/v3/connector/config $.installations: field missing from spec
+GET /api/v3/connector/config $.repositories: nullable in code, not in spec
+GET /api/v3/connector/config $.roots: nullable in code, not in spec
+GET /api/v3/connector/config $.served_version: field missing from spec
+GET /api/v3/connector/config $.tool_accounts: nullable in code, not in spec
+GET /api/v3/connector/config $.tools: nullable in code, not in spec
+GET /api/v3/connector/config $.trusted_roots: nullable in code, not in spec
+GET /api/v3/connector/config $: spec lists no required keys, the code requires some
+GET /api/v3/connector/folders $: spec lists no required keys, the code requires some
+GET /api/v3/connector/permissions/{id}/answer $.decided_at: field missing from spec
+GET /api/v3/connector/permissions/{id}/answer $.expires_on: field missing from code
+GET /api/v3/connector/permissions/{id}/answer $: spec lists no required keys, the code requires some
+GET /api/v3/connector/reconnect $.flow.awaiting_code: field missing from spec
+GET /api/v3/connector/reconnect $.flow.created_at: field missing from spec
+GET /api/v3/connector/reconnect $.flow.finished_at: field missing from spec
+GET /api/v3/connector/reconnect $.flow.machine_id: field missing from spec
+GET /api/v3/connector/reconnect $.flow.message: field missing from spec
+GET /api/v3/connector/reconnect $.flow.updated_at: field missing from spec
+GET /api/v3/connector/reconnect $.flow.url: field missing from spec
+GET /api/v3/connector/reconnect $.flow.user_code: field missing from spec
+GET /api/v3/connector/reconnect $.flow: nullable in code, not in spec
+GET /api/v3/connector/reconnect $.flow: spec lists no required keys, the code requires some
+GET /api/v3/connector/reconnect $: spec lists no required keys, the code requires some
+GET /api/v3/connector/sessions $.sessions: nullable in code, not in spec
+GET /api/v3/connector/sessions $.sessions[].handle: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].id: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].last_seen_at: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].machine: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].name: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].presence: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].presence_at: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].presence_note: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].relaunch_state: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].repo: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].role: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].started_at: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].task_contract: field missing from spec
+GET /api/v3/connector/sessions $.sessions[].wake_mode: field missing from spec
+GET /api/v3/connector/sessions $.sessions[]: spec lists no required keys, the code requires some
+GET /api/v3/connector/sessions $: spec lists no required keys, the code requires some
+POST /api/v3/connector/acks $.acks: nullable in code, not in spec
+POST /api/v3/connector/acks $.acks[]: spec lists no required keys, the code requires some
+POST /api/v3/connector/acks $: spec lists no required keys, the code requires some
+POST /api/v3/connector/actions/{action_id}/result $.action: field missing from spec
+POST /api/v3/connector/actions/{action_id}/result $.brief_message_id: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.depth: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.detail: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.finished_at: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.folder: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.id: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.level_fallback: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.machine: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.repository: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.requested_on: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.requester: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.requester_kind: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.role: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.session_id: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.state: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.thread_id: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.tool: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.type: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.url: field missing from code
+POST /api/v3/connector/actions/{action_id}/result $.warning: field missing from code
+POST /api/v3/connector/out-of-credit $.auto_switch_on_unavailable: field missing from spec
+POST /api/v3/connector/out-of-credit $.failover: field missing from code
+POST /api/v3/connector/out-of-credit $.failover_eligible: field missing from spec
+POST /api/v3/connector/out-of-credit $.ok: field missing from code
+POST /api/v3/connector/out-of-credit $.recorded: field missing from spec
+POST /api/v3/connector/out-of-credit $.resets_at: field missing from code
+POST /api/v3/connector/out-of-credit $.session_id: field missing from spec
+POST /api/v3/connector/out-of-credit $.tool_account_id: field missing from code
+POST /api/v3/connector/out-of-credit $: spec lists no required keys, the code requires some
+POST /api/v3/connector/reconnect/{id} $.flow: field missing from spec
+POST /api/v3/connector/reconnect/{id} $.id: field missing from code
+POST /api/v3/connector/reconnect/{id} $.ok: field missing from spec
+POST /api/v3/connector/reconnect/{id} $.step: field missing from code
+POST /api/v3/connector/revoke $.reason: field missing from spec
+POST /api/v3/connector/revoke $.revoked: field missing from spec
+POST /api/v3/connector/revoke $: spec lists no required keys, the code requires some
+POST /api/v3/connector/rotation $.issued_at: field missing from code
+POST /api/v3/connector/rotation $.machine: field missing from code
+POST /api/v3/connector/rotation $.overlap_s: field missing from code
+POST /api/v3/connector/rotation $: spec lists no required keys, the code requires some
+POST /api/v3/connector/sessions/{session_id}/delivery $.agent_type: field missing from code
+POST /api/v3/connector/sessions/{session_id}/delivery $.claimed_at: field missing from spec
+POST /api/v3/connector/sessions/{session_id}/delivery $.code: field missing from code
+POST /api/v3/connector/sessions/{session_id}/delivery $.deliverer_at: field missing from code
+POST /api/v3/connector/sessions/{session_id}/delivery $.ok: field missing from spec
+POST /api/v3/connector/sessions/{session_id}/delivery $.wake_mode: field missing from code
+POST /api/v3/connector/sessions/{session_id}/delivery $: spec lists no required keys, the code requires some
+POST /api/v3/connector/sessions/{session_id}/pending $: spec lists no required keys, the code requires some
+POST /api/v3/connector/sessions/{session_id}/pending/{line_id}/delivered $.line_id: field missing from code
+POST /api/v3/connector/sessions/{session_id}/pending/{line_id}/delivered $.ok: field missing from spec
+POST /api/v3/connector/sessions/{session_id}/pending/{line_id}/delivered $.placed: field missing from spec
+POST /api/v3/connector/sessions/{session_id}/pending/{line_id}/delivered $.set: field missing from code
+POST /api/v3/connector/wait $.actions: field missing from spec
+POST /api/v3/connector/wait $.machine: field missing from code
+POST /api/v3/connector/wait $.rejected: nullable in code, not in spec
+POST /api/v3/connector/wait $.rejected[].taken: field missing from code
+POST /api/v3/connector/wait $.rejected[]: spec lists no required keys, the code requires some
+POST /api/v3/connector/wait $.reread: field missing from code
+POST /api/v3/connector/wait $.served: field missing from code
+POST /api/v3/connector/wait $.served_version: field missing from spec
+POST /api/v3/connector/wait $.server_time: field missing from spec
+POST /api/v3/connector/wait $.sessions: nullable in code, not in spec
+POST /api/v3/connector/wait $.sessions[].items: nullable in code, not in spec
+POST /api/v3/connector/wait $.sessions[].more: field missing from code
+POST /api/v3/connector/wait $.sessions[].next_cursor: field missing from code
+POST /api/v3/connector/wait $.sessions[].total: field missing from code
+POST /api/v3/connector/wait $.sessions[]: spec lists no required keys, the code requires some
+POST /api/v3/connector/wait $.timed_out: field missing from code
+POST /api/v3/connector/wait $.to_reread: field missing from spec
+POST /api/v3/connector/wait $.woken: field missing from spec
+POST /api/v3/connector/wait $: spec lists no required keys, the code requires some
+PUT /api/v3/connector/activity $.machine: field missing from code
+PUT /api/v3/connector/activity $.received_on: field missing from code
+PUT /api/v3/connector/activity $.sessions: nullable in code, not in spec
+PUT /api/v3/connector/activity $.sessions[].rebased: field missing from code
+PUT /api/v3/connector/activity $.sessions[]: spec lists no required keys, the code requires some
+PUT /api/v3/connector/activity $: spec lists no required keys, the code requires some
+PUT /api/v3/connector/choices $.decided_at: field missing from code
+PUT /api/v3/connector/choices $.decided_by: field missing from code
+PUT /api/v3/connector/choices $.kept: field missing from code
+PUT /api/v3/connector/choices $.machine: field missing from code
+PUT /api/v3/connector/choices $.ok: field missing from spec
+PUT /api/v3/connector/choices $.repositories: field missing from spec
+PUT /api/v3/connector/choices $.roots: field missing from spec
+PUT /api/v3/connector/choices $.tool_accounts: field missing from spec
+PUT /api/v3/connector/choices $.tools: field missing from spec
+PUT /api/v3/connector/choices $.trusted_roots: field missing from spec
+PUT /api/v3/connector/choices $.version: field missing from spec
+PUT /api/v3/connector/installations $.ignored: field missing from code
+PUT /api/v3/connector/installations $.installations: nullable in code, not in spec
+PUT /api/v3/connector/installations $.installations[].accounts: field missing from spec
+PUT /api/v3/connector/installations $.installations[].capabilities: field missing from spec
+PUT /api/v3/connector/installations $.installations[].compat_status: field missing from spec
+PUT /api/v3/connector/installations $.installations[].contract: field missing from code
+PUT /api/v3/connector/installations $.installations[].declared_at: field missing from code
+PUT /api/v3/connector/installations $.installations[].gaps: field missing from code
+PUT /api/v3/connector/installations $.installations[].machine: field missing from spec
+PUT /api/v3/connector/installations $.installations[].machine_id: field missing from spec
+PUT /api/v3/connector/installations $.installations[].main: field missing from code
+PUT /api/v3/connector/installations $.installations[].measured_at: field missing from spec
+PUT /api/v3/connector/installations $.installations[].missing: field missing from code
+PUT /api/v3/connector/installations $.installations[].models: field missing from code
+PUT /api/v3/connector/installations $.installations[].permission: field missing from code
+PUT /api/v3/connector/installations $.installations[].plan: field missing from code
+PUT /api/v3/connector/installations $.installations[].present: field missing from code
+PUT /api/v3/connector/installations $.installations[].provider_label: field missing from code
+PUT /api/v3/connector/installations $.installations[].repositories: field missing from code
+PUT /api/v3/connector/installations $.installations[].repository_details: field missing from code
+PUT /api/v3/connector/installations $.installations[].stale: field missing from code
+PUT /api/v3/connector/installations $.installations[].state: field missing from code
+PUT /api/v3/connector/installations $.installations[].tested_max_version: field missing from spec
+PUT /api/v3/connector/installations $.installations[].tested_min_version: field missing from spec
+PUT /api/v3/connector/installations $.installations[].tool_account_id: field missing from spec
+PUT /api/v3/connector/installations $.installations[]: spec lists no required keys, the code requires some
+PUT /api/v3/connector/installations $.items: field missing from spec
+PUT /api/v3/connector/installations $.machine: field missing from code
+PUT /api/v3/connector/installations $.missing_tools: field missing from code
+PUT /api/v3/connector/installations $: spec lists no required keys, the code requires some
+PUT /api/v3/connector/permissions $.created: field missing from code
+PUT /api/v3/connector/permissions $.expires_on: field missing from code
+PUT /api/v3/connector/permissions $.ok: field missing from spec
+PUT /api/v3/connector/permissions $: spec lists no required keys, the code requires some
+PUT /api/v3/connector/sessions/metrics $.machine: field missing from code
+PUT /api/v3/connector/sessions/metrics $.received_on: field missing from code
+PUT /api/v3/connector/sessions/metrics $.sessions: nullable in code, not in spec
+PUT /api/v3/connector/sessions/metrics $.sessions[].auto_handoff_triggered: field missing from spec
+PUT /api/v3/connector/sessions/metrics $.sessions[]: spec lists no required keys, the code requires some
+PUT /api/v3/connector/sessions/metrics $: spec lists no required keys, the code requires some
+PUT /api/v3/connector/sessions/{session_id}/welcome $.bytes: field missing from spec
+PUT /api/v3/connector/sessions/{session_id}/welcome $.characters: field missing from spec
+PUT /api/v3/connector/sessions/{session_id}/welcome $.max_bytes: field missing from spec
+PUT /api/v3/connector/sessions/{session_id}/welcome $.max_characters: field missing from spec
+PUT /api/v3/connector/sessions/{session_id}/welcome $.short: field missing from spec
+PUT /api/v3/connector/sessions/{session_id}/welcome $.source: field missing from spec
+PUT /api/v3/connector/sessions/{session_id}/welcome $.tool: field missing from spec
+PUT /api/v3/connector/sessions/{session_id}/welcome $: spec lists no required keys, the code requires some
+PUT /api/v3/connector/tool-accounts $.machine: field missing from code
+PUT /api/v3/connector/tool-accounts $.measured_at: field missing from code
+PUT /api/v3/connector/tool-accounts $.tool_accounts: nullable in code, not in spec
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].id: field missing from spec
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].ignored: field missing from code
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].quotas: nullable in code, not in spec
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].quotas[].id: field missing from spec
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].quotas[].machine: field missing from spec
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].quotas[].measured_at: field missing from spec
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].quotas[].source: field missing from spec
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].quotas[].tool_account_id: field missing from spec
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].quotas[].window_name: field missing from spec
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].quotas[]: spec lists no required keys, the code requires some
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].state: field missing from code
+PUT /api/v3/connector/tool-accounts $.tool_accounts[].tool_account_id: field missing from code
+PUT /api/v3/connector/tool-accounts $.tool_accounts[]: spec lists no required keys, the code requires some
+PUT /api/v3/connector/tool-accounts $: spec lists no required keys, the code requires some
+PUT /api/v3/connector/tool-connections $.ok: field missing from spec
+PUT /api/v3/connector/tool-connections $.tool_connections: nullable in code, not in spec
+PUT /api/v3/connector/tool-connections $.tool_connections[].card: field missing from code
+PUT /api/v3/connector/tool-connections $.tool_connections[].expires_on: field missing from spec
+PUT /api/v3/connector/tool-connections $.tool_connections[].operation: field missing from code
+PUT /api/v3/connector/tool-connections $.tool_connections[].pending: field missing from spec
+PUT /api/v3/connector/tool-connections $.tool_connections[].reconnect: field missing from spec
+PUT /api/v3/connector/tool-connections $.tool_connections[].since: field missing from spec
+PUT /api/v3/connector/tool-connections $.tool_connections[].source: field missing from spec
+PUT /api/v3/connector/tool-connections $.tool_connections[].state: field missing from spec
+PUT /api/v3/connector/tool-connections $.tool_connections[].taken: field missing from code
+PUT /api/v3/connector/tool-connections $.tool_connections[].updated_at: field missing from spec
+PUT /api/v3/connector/tool-connections $.tool_connections[]: spec lists no required keys, the code requires some
+PUT /api/v3/connector/tool-connections $: spec lists no required keys, the code requires some
+response in spec, none in code: DELETE /api/v3/connector/permissions/{id}
+route missing from spec: DELETE /api/v3/connector/sessions/{session_id}/delivery
+route missing from spec: GET /api/v3/connector/incidents
+route missing from spec: GET /api/v3/connector/sessions/{session_id}/welcome
+route missing from spec: POST /api/v3/connector/incidents
+route missing from spec: POST /api/v3/connector/turn-success
+route missing from spec: POST /api/v3/connector/usage
+route missing from spec: PUT /api/v3/connector/quotas

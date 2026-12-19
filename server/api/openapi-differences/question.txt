@@ -1,0 +1,5 @@
+# Frozen differences between server/api/openapi.v3.yaml and the question routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/question/{request_id}/close $.removal: field missing from code
+POST /api/v3/ui/question/{request_id}/close $.withdrawal: field missing from spec
+POST /api/v3/ui/question/{request_id}/close $: spec lists no required keys, the code requires some

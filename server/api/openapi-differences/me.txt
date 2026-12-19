@@ -1,0 +1,30 @@
+# Frozen differences between server/api/openapi.v3.yaml and the me routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/me/requests $.items: nullable in code, not in spec
+GET /api/v3/me/requests $.items[].answer: field missing from code
+GET /api/v3/me/requests $.items[].answered_at: field missing from code
+GET /api/v3/me/requests $.items[].attachment: field missing from code
+GET /api/v3/me/requests $.items[].author_agent: field missing from spec
+GET /api/v3/me/requests $.items[].author_session: field missing from spec
+GET /api/v3/me/requests $.items[].carrier: field missing from spec
+GET /api/v3/me/requests $.items[].delivery: field missing from code
+GET /api/v3/me/requests $.items[].display: field missing from code
+GET /api/v3/me/requests $.items[].evidence: field missing from code
+GET /api/v3/me/requests $.items[].files: field missing from spec
+GET /api/v3/me/requests $.items[].for: field missing from code
+GET /api/v3/me/requests $.items[].no_repository: field missing from code
+GET /api/v3/me/requests $.items[].reactions: nullable in code, not in spec
+GET /api/v3/me/requests $.items[].removal: field missing from code
+GET /api/v3/me/requests $.items[].removal_reason: field missing from code
+GET /api/v3/me/requests $.items[].removed_at: field missing from code
+GET /api/v3/me/requests $.items[].secret: field missing from code
+GET /api/v3/me/requests $.items[].secret_like: field missing from code
+GET /api/v3/me/requests $.items[].thread.state: field missing from code
+GET /api/v3/me/requests $.items[].thread: spec lists no required keys, the code requires some
+GET /api/v3/me/requests $.items[].viewed_doc: field missing from code
+GET /api/v3/me/requests $.items[].viewed_doc_title: field missing from code
+GET /api/v3/me/requests $.items[].wakeup: field missing from code
+GET /api/v3/me/requests $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/me/requests $: spec lists no required keys, the code requires some
+route missing from spec: GET /api/v3/me
+route missing from spec: GET /api/v3/ui/me

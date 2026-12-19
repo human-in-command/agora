@@ -18,7 +18,7 @@ func main() {
 	out := flag.String("out", "../tests/front/types/api.generated.d.ts", "generated TypeScript file")
 	check := flag.Bool("check", false, "fail when the file differs from what the Go types produce, without writing")
 	openapi := flag.String("openapi", "", "hand-written OpenAPI file: compare it with the Go routes and response types, against the frozen lists, instead of generating")
-	differences := flag.String("differences", "api/openapi-differences.txt", "frozen list of differences between the OpenAPI file and the code (with -openapi)")
+	differences := flag.String("differences", "api/openapi-differences", "folder of the frozen differences between the OpenAPI file and the code, one file per domain (with -openapi)")
 	untypable := flag.String("untypable", "api/untypable-routes.txt", "frozen list of routes the program cannot type (with -openapi)")
 	report := flag.Bool("report", false, "print the current lists instead of checking them (with -openapi)")
 	flag.Parse()

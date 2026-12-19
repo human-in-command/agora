@@ -1,0 +1,14 @@
+# Frozen differences between server/api/openapi.v3.yaml and the quotas routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/quotas/forecast $.quotas: nullable in code, not in spec
+GET /api/v3/ui/quotas/forecast $.quotas[].forecast.points: nullable in code, not in spec
+GET /api/v3/ui/quotas/forecast $.quotas[].forecast: spec lists no required keys, the code requires some
+GET /api/v3/ui/quotas/forecast $.quotas[].gaps: nullable in code, not in spec
+GET /api/v3/ui/quotas/forecast $.quotas[].readings: nullable in code, not in spec
+GET /api/v3/ui/quotas/forecast $.quotas[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/quotas/forecast $: spec lists no required keys, the code requires some
+GET /api/v3/ui/quotas/history $.measurements: nullable in code, not in spec
+GET /api/v3/ui/quotas/history $.measurements[].account_id: field missing from spec
+GET /api/v3/ui/quotas/history $.measurements[].unit: field missing from code
+GET /api/v3/ui/quotas/history $.measurements[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/quotas/history $: spec lists no required keys, the code requires some

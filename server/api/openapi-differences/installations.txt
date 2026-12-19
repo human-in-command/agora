@@ -1,0 +1,6 @@
+# Frozen differences between server/api/openapi.v3.yaml and the installations routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/installations $.commands: nullable in code, not in spec
+POST /api/v3/ui/installations $.expires_at: field missing from spec
+POST /api/v3/ui/installations $.expires_on: field missing from code
+POST /api/v3/ui/installations $: spec lists no required keys, the code requires some

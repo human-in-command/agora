@@ -1,0 +1,8 @@
+# Frozen differences between server/api/openapi.v3.yaml and the pulse routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/pulse $.items: nullable in code, not in spec
+GET /api/v3/pulse $.items[].sessions: nullable in code, not in spec
+GET /api/v3/pulse $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/pulse $.machines: nullable in code, not in spec
+GET /api/v3/pulse $.machines[]: spec lists no required keys, the code requires some
+GET /api/v3/pulse $: spec lists no required keys, the code requires some

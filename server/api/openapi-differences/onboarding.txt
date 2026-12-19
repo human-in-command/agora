@@ -1,0 +1,8 @@
+# Frozen differences between server/api/openapi.v3.yaml and the onboarding routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/onboarding/agora/versions $.targets: nullable in code, not in spec
+GET /api/v3/onboarding/agora/versions $.targets{}: spec lists no required keys, the code requires some
+GET /api/v3/onboarding/agora/versions $: spec lists no required keys, the code requires some
+response in spec, none in code: GET /api/v3/onboarding
+response in spec, none in code: GET /api/v3/onboarding/odea/{version}/{target}
+route missing from spec: GET /api/v3/onboarding/odea/downloads/{filename}

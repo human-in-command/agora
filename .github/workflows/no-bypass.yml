@@ -15,16 +15,18 @@ on:
   pull_request:
     branches: [main]
     types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+  merge_group:
 
 permissions: {}
 
 concurrency:
-  group: no-bypass-${{ github.event.pull_request.number }}
+  group: no-bypass-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   no-bypass:
     name: Checks Not Bypassed
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -1,0 +1,11 @@
+# Frozen differences between server/api/openapi.v3.yaml and the silent-sessions routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/silent-sessions $.threads: nullable in code, not in spec
+GET /api/v3/ui/silent-sessions $.threads[].all_spaces: field missing from spec
+GET /api/v3/ui/silent-sessions $.threads[].sessions: nullable in code, not in spec
+GET /api/v3/ui/silent-sessions $.threads[].sessions[].all_spaces: field missing from spec
+GET /api/v3/ui/silent-sessions $.threads[].sessions[].spaces: field missing from spec
+GET /api/v3/ui/silent-sessions $.threads[].sessions[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/silent-sessions $.threads[].spaces: field missing from spec
+GET /api/v3/ui/silent-sessions $.threads[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/silent-sessions $: spec lists no required keys, the code requires some

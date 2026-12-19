@@ -12,7 +12,7 @@ The server decides, the screen displays: their contract comes from the Go respon
 - `server/api/openapi.v3.yaml` stays written by hand (descriptions, parameters). CI runs
   `cd server && go run ./cmd/odea-webcontract -openapi api/openapi.v3.yaml`: it compares the routes in both directions, then the
   fields, requiredness and nullability of the single type each route writes. Today's differences are frozen in
-  `server/api/openapi-differences.txt`, and the routes the program cannot type (they answer a file, a stream or a
+  `server/api/openapi-differences/<domain>.txt` (one file per domain: the first path segment after `/api/v3`, `ui/` ignored; the check imposes which file a line sits in, so two lots on different domains never edit the same file), and the routes the program cannot type (they answer a file, a stream or a
   redirect) in `server/api/untypable-routes.txt`. A new difference or a new untypable route fails; so does a listed
   line that no longer exists (delete it). The lists only shrink: fix the spec or the code, never add a line.
 

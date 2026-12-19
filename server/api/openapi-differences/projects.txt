@@ -1,0 +1,69 @@
+# Frozen differences between server/api/openapi.v3.yaml and the projects routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.active_agents: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.activity: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.activity_score: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.all_spaces: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.canonical_key: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.confidentiality_notice: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.created_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.current_version: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.display_name: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.drifts: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.key_aliases: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.mandate: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.mandate_history: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.mark: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.mark_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.mark_by: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.mark_reason: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.merged_into_id: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.merged_repositories: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.modified_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.no_supervised: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.presences: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.sheet: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.showable_outside: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.spaces: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.stale: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.status: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.updated_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.verified_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.verified_by: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $.versions: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/client-zdr $: spec lists no required keys, the code requires some
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.active_agents: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.activity: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.activity_score: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.all_spaces: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.canonical_key: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.client_zdr: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.confidentiality_notice: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.created_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.current_version: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.display_name: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.drifts: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.key_aliases: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.mandate: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.mandate_history: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.mark: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.mark_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.mark_by: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.mark_reason: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.merged_into_id: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.merged_repositories: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.modified_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.presences: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.sheet: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.showable_outside: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.spaces: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.stale: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.status: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.updated_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.verified_at: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.verified_by: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $.versions: field missing from spec
+PUT /api/v3/ui/projects/{repo_id}/no-supervised $: spec lists no required keys, the code requires some
+route missing from code: GET /api/v3/projects/{repo_id}/versions
+route missing from spec: GET /api/v3/projects/{repo_id}/{sub}
+route missing from spec: PUT /api/v3/ui/projects/{repo_id}/spaces

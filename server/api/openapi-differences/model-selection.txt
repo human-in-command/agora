@@ -1,0 +1,156 @@
+# Frozen differences between server/api/openapi.v3.yaml and the model-selection routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/model-selection $.choices: nullable in code, not in spec
+GET /api/v3/ui/model-selection $.choices[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection $.levels: nullable in code, not in spec
+GET /api/v3/ui/model-selection $.levels{}.candidates: field missing from spec
+GET /api/v3/ui/model-selection $.levels{}.choice: field missing from spec
+GET /api/v3/ui/model-selection $.levels{}.effort: field missing from spec
+GET /api/v3/ui/model-selection $.levels{}.fallback.effort: field missing from spec
+GET /api/v3/ui/model-selection $.levels{}.fallback.provider: field missing from spec
+GET /api/v3/ui/model-selection $.levels{}.fallback.slug: field missing from spec
+GET /api/v3/ui/model-selection $.levels{}.fallback: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection $.levels{}.rank: field missing from spec
+GET /api/v3/ui/model-selection $.levels{}.slug: field missing from spec
+GET /api/v3/ui/model-selection $.levels{}: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection $.tiers: nullable in code, not in spec
+GET /api/v3/ui/model-selection $.tiers[].candidates: nullable in code, not in spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].default_rank: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].eligible: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].filling: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].model_id: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].overridden: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].provider: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].rank: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].reason: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].saturated: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].selected: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].serves_ranks: nullable in code, not in spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[].tool: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].candidates[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection $.tiers[].choice: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].effort: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].explanation: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].fallback: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].filling: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].model: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].role: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].saturated: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].slug: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].tool: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[].tool_account: field missing from spec
+GET /api/v3/ui/model-selection $.tiers[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection $.tool_accounts: nullable in code, not in spec
+GET /api/v3/ui/model-selection $.tool_accounts[].auto_pick: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].billing_tier: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].billing_tier_override: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].billing_tier_override_at: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].detected_billing_tier: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].effective_billing_tier: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].id: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].installations: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].key: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].preferred_tool: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].quotas: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].scopes: nullable in code, not in spec
+GET /api/v3/ui/model-selection $.tool_accounts[].state: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].suspended: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].type: field missing from spec
+GET /api/v3/ui/model-selection $.tool_accounts[].windows: nullable in code, not in spec
+GET /api/v3/ui/model-selection $.tool_accounts[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection $: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.accounts: nullable in code, not in spec
+GET /api/v3/ui/model-selection/panel $.accounts[].billing_tier: field missing from spec
+GET /api/v3/ui/model-selection/panel $.accounts[].history: nullable in code, not in spec
+GET /api/v3/ui/model-selection/panel $.accounts[].resets_at: nullable in spec, not in code
+GET /api/v3/ui/model-selection/panel $.accounts[].retry_at: field missing from spec
+GET /api/v3/ui/model-selection/panel $.accounts[].retry_attempt: field missing from spec
+GET /api/v3/ui/model-selection/panel $.accounts[].retry_reason: field missing from spec
+GET /api/v3/ui/model-selection/panel $.accounts[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.choices: field missing from spec
+GET /api/v3/ui/model-selection/panel $.handoffs: nullable in code, not in spec
+GET /api/v3/ui/model-selection/panel $.handoffs[].from: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.handoffs[].to: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.handoffs[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.launches: nullable in code, not in spec
+GET /api/v3/ui/model-selection/panel $.launches[].requested_level: nullable in spec, not in code
+GET /api/v3/ui/model-selection/panel $.launches[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.levels: nullable in code, not in spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates: nullable in code, not in spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates[].billing_tier: field missing from spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates[].eligible: field missing from spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates[].overridden: field missing from spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates[].retry_at: field missing from spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates[].retry_attempt: field missing from spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates[].retry_reason: field missing from spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates[].saturated: field missing from spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates[].selected: field missing from spec
+GET /api/v3/ui/model-selection/panel $.levels[].candidates[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.levels[].chosen: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.levels[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.models: nullable in code, not in spec
+GET /api/v3/ui/model-selection/panel $.models[].serves_ranks: nullable in code, not in spec
+GET /api/v3/ui/model-selection/panel $.models[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.next_launch: spec lists no required keys, the code requires some
+GET /api/v3/ui/model-selection/panel $.sessions: nullable in code, not in spec
+GET /api/v3/ui/model-selection/panel $.sessions[].requested_level: nullable in spec, not in code
+GET /api/v3/ui/model-selection/panel $.sessions[]: spec lists no required keys, the code requires some
+PUT /api/v3/ui/model-selection/levels $.choices: nullable in code, not in spec
+PUT /api/v3/ui/model-selection/levels $.choices[]: spec lists no required keys, the code requires some
+PUT /api/v3/ui/model-selection/levels $.levels: nullable in code, not in spec
+PUT /api/v3/ui/model-selection/levels $.levels{}.candidates: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.levels{}.choice: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.levels{}.effort: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.levels{}.fallback.effort: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.levels{}.fallback.provider: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.levels{}.fallback.slug: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.levels{}.fallback: spec lists no required keys, the code requires some
+PUT /api/v3/ui/model-selection/levels $.levels{}.rank: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.levels{}.slug: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.levels{}: spec lists no required keys, the code requires some
+PUT /api/v3/ui/model-selection/levels $.tiers: nullable in code, not in spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates: nullable in code, not in spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].default_rank: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].eligible: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].filling: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].model_id: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].overridden: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].provider: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].rank: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].reason: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].saturated: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].selected: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].serves_ranks: nullable in code, not in spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[].tool: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].candidates[]: spec lists no required keys, the code requires some
+PUT /api/v3/ui/model-selection/levels $.tiers[].choice: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].effort: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].explanation: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].fallback: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].filling: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].model: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].role: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].saturated: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].slug: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].tool: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[].tool_account: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tiers[]: spec lists no required keys, the code requires some
+PUT /api/v3/ui/model-selection/levels $.tool_accounts: nullable in code, not in spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].auto_pick: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].billing_tier: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].billing_tier_override: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].billing_tier_override_at: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].detected_billing_tier: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].effective_billing_tier: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].id: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].installations: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].key: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].preferred_tool: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].quotas: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].scopes: nullable in code, not in spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].state: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].suspended: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].type: field missing from spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[].windows: nullable in code, not in spec
+PUT /api/v3/ui/model-selection/levels $.tool_accounts[]: spec lists no required keys, the code requires some
+PUT /api/v3/ui/model-selection/levels $: spec lists no required keys, the code requires some

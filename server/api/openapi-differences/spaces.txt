@@ -1,0 +1,6 @@
+# Frozen differences between server/api/openapi.v3.yaml and the spaces routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+route missing from spec: DELETE /api/v3/ui/spaces/{key}
+route missing from spec: GET /api/v3/ui/spaces
+route missing from spec: PATCH /api/v3/ui/spaces/{key}
+route missing from spec: POST /api/v3/ui/spaces
