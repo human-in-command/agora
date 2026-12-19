@@ -16,7 +16,7 @@ import (
 	"os"
 	"strings"
 
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // counted: how far the steps of one turn are in the conversation's total.

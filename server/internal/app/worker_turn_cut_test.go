@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // A turn cut by a usage limit is unfinished work: the session moves to the next

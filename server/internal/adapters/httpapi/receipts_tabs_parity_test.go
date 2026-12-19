@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func TestReceiptsAndTabsParityIntegration(t *testing.T) {
@@ -97,7 +97,7 @@ func TestReceiptsAndTabsParityIntegration(t *testing.T) {
 		}
 		if cookie != nil {
 			req.AddCookie(cookie)
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range headers {
 			req.Header.Set(k, v)
@@ -120,7 +120,7 @@ func TestReceiptsAndTabsParityIntegration(t *testing.T) {
 		"display_name":      "Platform Operator",
 		"organization_name": "Parity Org",
 		"personal_code":     "parity-secret-code-2026",
-	}, nil, map[string]string{"X-Agora-Interface": "1"})
+	}, nil, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%v", setupResp.StatusCode, setupOut)
 	}
@@ -149,7 +149,7 @@ func TestReceiptsAndTabsParityIntegration(t *testing.T) {
 		"contrat": 1,
 		"declare_le": "2026-12-02T12:00:00Z",
 		"connecteur": {"version": "0.10.0", "empreinte": "abc123"},
-		"presentes": {"agora/host.fs.browse": {"via": "connector"}},
+		"presentes": {"odea/host.fs.browse": {"via": "connector"}},
 		"inventaire": {
 			"outils": [{"outil": "claude-code", "etat": "detecte", "installe": true, "version": "2.1.0"}],
 			"racines": [{"chemin": "/srv/work", "etat": "detecte"}],
@@ -165,7 +165,7 @@ func TestReceiptsAndTabsParityIntegration(t *testing.T) {
 	`, machID, hex.EncodeToString(machHash[:])); err != nil {
 		t.Fatalf("insert machine token: %v", err)
 	}
-	machHeaders := map[string]string{"X-Agora-Token": machToken}
+	machHeaders := map[string]string{"X-Odea-Token": machToken}
 
 	// Declare agent session.
 	resp, decl := doReq(http.MethodPost, "/api/v3/sessions", map[string]any{
@@ -181,8 +181,8 @@ func TestReceiptsAndTabsParityIntegration(t *testing.T) {
 	sessID := int64(decl["session_id"].(float64))
 	sessCode := decl["code"].(string)
 	sessHeaders := map[string]string{
-		"X-Agora-Token":   machToken,
-		"X-Agora-Session": sessCode,
+		"X-Odea-Token":   machToken,
+		"X-Odea-Session": sessCode,
 	}
 
 	// Set model and reasoning on the session, plus working presence.
@@ -365,7 +365,7 @@ func TestReceiptsAndTabsParityIntegration(t *testing.T) {
 		"plan": "Max",
 		"provider_libelle": "Anthropic",
 		"principale": "workstation",
-		"presentes": {"agora/account.quota.read": {"via": "oauth", "fiabilite": "observe"}},
+		"presentes": {"odea/account.quota.read": {"via": "oauth", "fiabilite": "observe"}},
 		"postes": {"workstation": {"cle": "anthropic:org1:acc1", "etat": "confirme", "outils": ["claude-code"]}}
 	}`).Scan(&taID); err != nil {
 		t.Fatalf("insert tool_account: %v", err)
@@ -380,7 +380,7 @@ func TestReceiptsAndTabsParityIntegration(t *testing.T) {
 		INSERT INTO installations (machine_id, tool, version, tool_account_id, capabilities, measured_at)
 		VALUES ($1, 'claude-code', '2.1.0', $2, $3::jsonb, now())
 	`, machID, taID, `{
-		"presentes": {"agora/host.session.spawn": {"via": "cli"}, "agora/session.terminate": {"via": "cli"}},
+		"presentes": {"odea/host.session.spawn": {"via": "cli"}, "odea/session.terminate": {"via": "cli"}},
 		"depots_detail": [{"chemin": "/srv/work/demo-repo", "nom": "demo-repo", "source": "root"}]
 	}`); err != nil {
 		t.Fatalf("insert installation: %v", err)

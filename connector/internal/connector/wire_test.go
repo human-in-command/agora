@@ -1,8 +1,8 @@
 package connector
 
 import (
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/v3fake"
 )
 
 // servedConfig: a configuration written in the old dialect, as the server

@@ -4,13 +4,13 @@ package postgres
 // session delivery states, heartbeats and compactions.
 
 import (
-	"agora/server/internal/domain"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"odea/server/internal/domain"
 	"slices"
 	"strings"
 	"time"
@@ -532,7 +532,7 @@ func (r *OrchestrationRepo) CompleteOpenCompactionsForSession(
 		    finished_at = $2,
 		    result = $3::jsonb
 		WHERE target_session_id = $1
-		  AND type IN ('agora/session.compact', 'compact', 'compacter')
+		  AND type IN ('odea/session.compact', 'compact', 'compacter')
 		  AND state IN ('requested', 'in_progress')
 		RETURNING id
 	`, sessionID, now, resJSON)

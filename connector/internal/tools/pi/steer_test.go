@@ -1,7 +1,7 @@
 package pi
 
 import (
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 	"encoding/json"
 	"strings"
 	"testing"

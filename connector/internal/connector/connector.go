@@ -31,16 +31,16 @@ import (
 	"sync/atomic"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/config"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/mcpconf"
-	"agora/connector/internal/providers"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/stale"
-	"agora/connector/internal/tools"
-	"agora/shared/apiv3"
+	"odea/connector/internal/api"
+	"odea/connector/internal/config"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/mcpconf"
+	"odea/connector/internal/providers"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/stale"
+	"odea/connector/internal/tools"
+	"odea/shared/apiv3"
 )
 
 // Settings taken from the Python.
@@ -73,16 +73,16 @@ const (
 	ConfigS              = 300 * time.Second
 	DefaultURL           = ""
 
-	CapLaunch    = "agora/host.session.spawn"
-	CapTerminate = "agora/session.terminate"
-	CapEffort    = "agora/session.effort.set"
-	CapBrowse    = "agora/host.fs.browse"
-	CapContext   = "agora/session.context.read"
-	CapModel     = "agora/session.model.read"
-	CapTurn      = "agora/session.busy.read"
-	CapActivity  = "agora/session.activity.read"
-	CapTokens    = "agora/session.tokens.read"
-	CapQuota     = "agora/account.quota.read"
+	CapLaunch    = "odea/host.session.spawn"
+	CapTerminate = "odea/session.terminate"
+	CapEffort    = "odea/session.effort.set"
+	CapBrowse    = "odea/host.fs.browse"
+	CapContext   = "odea/session.context.read"
+	CapModel     = "odea/session.model.read"
+	CapTurn      = "odea/session.busy.read"
+	CapActivity  = "odea/session.activity.read"
+	CapTokens    = "odea/session.tokens.read"
+	CapQuota     = "odea/account.quota.read"
 
 	// GitRepositoryS: the timeout of each git call of RepositoryAllowed — three at
 	// worst; the ZCode hook shim waits for its answer (depositTimeout, 3 s on
@@ -143,7 +143,7 @@ type Connector struct {
 	Stop func()
 	// AfterTerminate: injected by cmd/odea (delivery.Deliverer.DropByKey),
 	// optional (nil: no delivery in this service). Called right after a tool
-	// has returned `agora/session.terminate`: releases the locally served
+	// has returned `odea/session.terminate`: releases the locally served
 	// session, without detaching it — reporting the action (POST
 	// /api/v3/connector/actions/{id}/result) already does it on the server side
 	// (lancement.rendre), and a separate detachment here races that report
@@ -418,7 +418,7 @@ func (c *Connector) Call(method, path string, body any, timeout time.Duration, s
 	return c.CallWithAlias("", method, path, body, timeout, session)
 }
 
-// CallWithAlias: like Call, setting X-Agora-Alias when alias is non-empty.
+// CallWithAlias: like Call, setting X-Odea-Alias when alias is non-empty.
 func (c *Connector) CallWithAlias(alias, method, path string, body any, timeout time.Duration, session int64) (any, error) {
 	return c.agentCallWithAlias("", alias, method, path, body, timeout, session)
 }
@@ -451,7 +451,7 @@ func (c *Connector) Download(path string, timeout time.Duration, session int64, 
 	return c.DownloadWithAlias("", path, timeout, session, max)
 }
 
-// DownloadWithAlias: like Download, setting X-Agora-Alias when alias is non-empty.
+// DownloadWithAlias: like Download, setting X-Odea-Alias when alias is non-empty.
 func (c *Connector) DownloadWithAlias(alias, path string, timeout time.Duration, session int64, max int64) (*api.File, error) {
 	cl := api.New(c.URL, c.theToken())
 	cl.Alias = alias
@@ -476,7 +476,7 @@ func (c *Connector) Deposit(path string, bytesList []byte, typ string, timeout t
 	return c.DepositWithAlias("", path, bytesList, typ, timeout, session)
 }
 
-// DepositWithAlias: like Deposit, setting X-Agora-Alias when alias is non-empty.
+// DepositWithAlias: like Deposit, setting X-Odea-Alias when alias is non-empty.
 func (c *Connector) DepositWithAlias(alias, path string, bytesList []byte, typ string, timeout time.Duration, session int64) (any, error) {
 	cl := api.New(c.URL, c.theToken())
 	cl.Alias = alias

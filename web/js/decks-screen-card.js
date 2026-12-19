@@ -35,7 +35,7 @@ export function createDeckCard({
         ev.preventDefault();
         ev.stopPropagation();
         if (!attUrl) return;
-        fetch(attUrl, { credentials: 'same-origin', headers: { 'X-Agora-Interface': '1' } })
+        fetch(attUrl, { credentials: 'same-origin', headers: { 'X-Odea-Interface': '1' } })
           .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
           .then((blob) => {
             const u = URL.createObjectURL(blob);
@@ -74,7 +74,7 @@ export function createDeckCard({
             attHeader(kind === 'html' ? 'HTML' : kind === 'markdown' ? 'Markdown' : 'Text'),
             bodyBox);
           if (attUrl) {
-            fetch(attUrl, { credentials: 'same-origin', headers: { 'X-Agora-Interface': '1' } })
+            fetch(attUrl, { credentials: 'same-origin', headers: { 'X-Odea-Interface': '1' } })
               .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
               .then((txt) => {
                 bodyBox.classList.remove('faint');

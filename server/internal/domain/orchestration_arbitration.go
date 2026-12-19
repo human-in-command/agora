@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/shared/toolcompat"
+	"odea/shared/toolcompat"
 )
 
 // The arbiter: candidate comparison, choice, fallback and compatibility.

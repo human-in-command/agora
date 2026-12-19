@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func normalizeQuotaWindow(window string) string {

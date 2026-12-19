@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // validatePostAnnouncement validates an announcement post and its liaison.
@@ -401,6 +401,9 @@ func (s *MessagingService) createPostMessageRecord(txCtx context.Context, actor 
 		Summary:          summary,
 		ReplyTo:          replyTo,
 		ReplyToDefaulted: replyToDefaulted,
+		ForAgent:         in.ForAgent,
+		ForSession:       in.ForSession,
+		ViewingDoc:       in.ViewingDoc,
 		Options:          optionsJSON,
 		Recommended:      recommended,
 		CreatedAt:        now,

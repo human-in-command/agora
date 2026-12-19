@@ -3,7 +3,7 @@ package contract
 import (
 	"testing"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 func TestClassifyFailure(t *testing.T) {

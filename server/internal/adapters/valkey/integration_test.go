@@ -12,8 +12,8 @@ import (
 
 	vk "github.com/valkey-io/valkey-go"
 
-	"agora/server/internal/adapters/valkey"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/valkey"
+	"odea/server/internal/ports"
 )
 
 func startTestValkey(t *testing.T) vk.Client {

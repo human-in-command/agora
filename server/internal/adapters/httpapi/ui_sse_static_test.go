@@ -20,9 +20,9 @@ import (
 
 	"go.uber.org/goleak"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // -- Lightweight in-memory fakes for UI, Auth, and EventBus tests ------------
@@ -731,10 +731,10 @@ func TestUIViewsAndSelfDoc(t *testing.T) {
 		req.RemoteAddr = "127.0.0.1:1234"
 		if withCookie {
 			req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookieToken})
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		if withMachine {
-			req.Header.Set("X-Agora-Token", machineToken)
+			req.Header.Set("X-Odea-Token", machineToken)
 		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -1167,7 +1167,7 @@ func TestStaticFileServingAndAPI404Preservation(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v3/unknown-endpoint", nil)
 		req.RemoteAddr = "127.0.0.1:1234"
 		req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookieToken})
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		if rec.Code != http.StatusNotFound {

@@ -1,11 +1,11 @@
 package app
 
 import (
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
 	"context"
 	"errors"
 	"fmt"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 	"sort"
 	"strings"
 	"time"

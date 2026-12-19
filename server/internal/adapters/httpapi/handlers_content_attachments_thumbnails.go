@@ -13,8 +13,8 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 func (rt *Router) handleAttachmentThumbnail(w http.ResponseWriter, r *http.Request) {

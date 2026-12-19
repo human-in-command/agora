@@ -13,8 +13,8 @@ import (
 	"os"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // containers: the tools that stay without a result as long as their work lasts

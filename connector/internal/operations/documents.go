@@ -4,9 +4,9 @@ package operations
 import (
 	"errors"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/api"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // -- documents --

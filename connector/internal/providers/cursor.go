@@ -5,9 +5,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/cursor"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/cursor"
 )
 
 // cursorCacheTTL: `MachineAccounts` is called at each reading of the
@@ -56,7 +56,7 @@ func (*Cursor) WhyNot() map[string]string {
 }
 
 func (*Cursor) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/account.quota.read": {
+	return map[string]contract.Means{"odea/account.quota.read": {
 		Via:         "GET cursor.com/api/usage-summary (internal dashboard endpoint)",
 		Reliability: contract.Observed,
 	}}

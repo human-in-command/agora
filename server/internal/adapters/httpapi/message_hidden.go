@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // messageHiddenResponse is a message after a hide, unhide or delete call.

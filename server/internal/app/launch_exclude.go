@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // boardExcludingTried builds the arbitration board with a retry chain's tried list

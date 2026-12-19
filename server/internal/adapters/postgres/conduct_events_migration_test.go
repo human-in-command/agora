@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 func TestConductEventsMigration000024(t *testing.T) {

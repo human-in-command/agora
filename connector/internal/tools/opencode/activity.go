@@ -8,7 +8,7 @@ package opencode
 // reads the previous turn back from the cache).
 
 import (
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // tokens: the persisted total of a conversation.

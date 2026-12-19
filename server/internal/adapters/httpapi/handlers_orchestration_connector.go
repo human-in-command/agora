@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/app"
+	"odea/server/internal/app"
 )
 
 type connectorChoicesNestedJSON struct {

@@ -17,12 +17,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 type docNotifyBusEvent struct {
@@ -183,7 +183,7 @@ func (e *docNotifyEnv) do(t *testing.T, method, path string, body any) (int, map
 	req := httptest.NewRequest(method, path, rdr)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Cookie", "odea_interface="+e.cookie)
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

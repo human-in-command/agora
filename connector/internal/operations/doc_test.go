@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
 )
 
 type rtFunc func(*http.Request) (*http.Response, error)
@@ -76,8 +76,8 @@ func mockService(t *testing.T, handler func(rec recordedHTTP, r *http.Request) *
 			Method:  r.Method,
 			Path:    r.URL.Path,
 			Query:   r.URL.RawQuery,
-			Alias:   r.Header.Get("X-Agora-Alias"),
-			Session: r.Header.Get("X-Agora-Session"),
+			Alias:   r.Header.Get("X-Odea-Alias"),
+			Session: r.Header.Get("X-Odea-Session"),
 			Body:    parsed,
 			RawBody: rawBody,
 		}
@@ -427,7 +427,7 @@ func TestLegacyAliasHintAndHeader(t *testing.T) {
 		t.Errorf("expected stderr alias hint in notes, got: %v", notes)
 	}
 	if len(*seen) == 0 || (*seen)[0].Alias != "documents" {
-		t.Errorf("expected X-Agora-Alias: documents, got %+v", *seen)
+		t.Errorf("expected X-Odea-Alias: documents, got %+v", *seen)
 	}
 }
 

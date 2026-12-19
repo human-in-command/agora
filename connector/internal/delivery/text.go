@@ -22,8 +22,8 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // Message: a normalized mailbox element (`normaliser`). Missing fields are ""
@@ -217,8 +217,8 @@ func FormatFor(m Message, topic, footer bool, access string, powershell bool) st
 			"— one line is enough, before any work; end your turn with \"Done.\""
 	default:
 		response = "\nAnswer in the thread: POST /api/v3/threads/" + m.Thread + "/messages " +
-			`{"content": "…"} (X-Agora-Token headers of the token file + ` +
-			"X-Agora-Session) — one line is enough, before any work; end your turn with \"Done.\""
+			`{"content": "…"} (X-Odea-Token headers of the token file + ` +
+			"X-Odea-Session) — one line is enough, before any work; end your turn with \"Done.\""
 	}
 	if response != "" && !m.System && notice == nil {
 		if m.AuthorType == GuestType {

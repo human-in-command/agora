@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // TestWarmHibernatePulseVisibilityAndInviteWakePG17 verifies end-to-end on
@@ -86,7 +86,7 @@ func TestWarmHibernatePulseVisibilityAndInviteWakePG17(t *testing.T) {
 		"display_name":      "Hibernate Pulse Owner",
 		"organization_name": "Org HibPulse",
 		"personal_code":     "hibp-secret-code-9999",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d", setupResp.StatusCode)
 	}
@@ -97,8 +97,8 @@ func TestWarmHibernatePulseVisibilityAndInviteWakePG17(t *testing.T) {
 		}
 	}
 	uiHeaders := map[string]string{
-		"X-Agora-Interface": "1",
-		"Cookie":            cookieHeader,
+		"X-Odea-Interface": "1",
+		"Cookie":           cookieHeader,
 	}
 
 	var ownerID, machineID, toolAccountID, instID int64

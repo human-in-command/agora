@@ -1,6 +1,6 @@
 // Package version carries the version of the binary, set at build time:
 //
-//	go build -ldflags "-X agora/connector/internal/version.Version=<v>"
+//	go build -ldflags "-X odea/connector/internal/version.Version=<v>"
 //
 // Without it, "dev". `odea version --verifier` (the trial run of an update)
 // prints the version alone and returns 0.
@@ -10,7 +10,7 @@ import (
 	"fmt"
 	"runtime"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // Version: set by -ldflags -X; "dev" otherwise.

@@ -26,20 +26,20 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // stopTimeout: SIGTERM, then SIGKILL beyond it (like a zcode turn).
 const stopTimeout = 5 * time.Second
 
-// Modes: contract.SubCapabilities — `cle` and `pid` for agora/session.terminate,
+// Modes: contract.SubCapabilities — `cle` and `pid` for odea/session.terminate,
 // when the machine can read the registry (process alive AND same start) and stop
 // a process (machine.ShutdownSupported): Linux. macOS (start not ported) and Windows
 // (stop not ported): none.
 func (c *Claude) Modes(id string, _ any) []string {
-	if id != "agora/session.terminate" || !machine.ShutdownSupported() || !c.hasPrimitive() {
+	if id != "odea/session.terminate" || !machine.ShutdownSupported() || !c.hasPrimitive() {
 		return nil
 	}
 	if _, err := c.machine.ProcessStart(0); contract.IsNotSupported(err) {
@@ -72,7 +72,7 @@ func targetOf(e *pyjson.Object) endTarget {
 
 // TerminateOutsideLaunch: contract.TerminatesOutsideLaunch.
 func (c *Claude) TerminateOutsideLaunch(f contract.EndOutsideLaunch) (*contract.ReportedEnd, error) {
-	if !contract.Contains(c.Modes("agora/session.terminate", nil), f.By) {
+	if !contract.Contains(c.Modes("odea/session.terminate", nil), f.By) {
 		return nil, contract.NewRefusal("mode %q not supported on this machine (%s)", f.By, c.machine.Name())
 	}
 	registry := c.Registry()

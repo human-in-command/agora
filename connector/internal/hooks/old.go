@@ -13,8 +13,8 @@ import (
 	"regexp"
 	"strings"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // reShim: the hook shim of the Go binary, whatever its path (PATH link

@@ -30,10 +30,10 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/shared/apiv3"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/shared/apiv3"
 )
 
 const (
@@ -87,7 +87,7 @@ func (*OpenCodeZen) WhyNot() map[string]string { return nil }
 
 func (*OpenCodeZen) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/account.quota.read": {
+		"odea/account.quota.read": {
 			Via:         "optional GET quota_url when configured for OpenCode Zen",
 			Reliability: contract.Observed,
 		},

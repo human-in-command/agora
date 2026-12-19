@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/hooks"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/hooks"
+	"odea/connector/internal/pyjson"
 )
 
 // The capabilities the adapter must hold (first three work items).

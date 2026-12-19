@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // TestUsageCacheEfficiencyEndpoint verifies on real PostgreSQL that
@@ -122,7 +122,7 @@ func TestUsageCacheEfficiencyEndpoint(t *testing.T) {
 
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/v3/ui/usage?window=24h", nil)
 	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("get ui/usage: %v", err)

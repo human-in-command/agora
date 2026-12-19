@@ -6,20 +6,20 @@ package connector
 // configured binary does not exist, zcode's folder is not allowed.
 
 import (
-	"agora/connector/internal/v3fake"
 	"encoding/json"
 	"flag"
+	"odea/connector/internal/v3fake"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/claude"
-	"agora/connector/internal/tools/zcode"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/claude"
+	"odea/connector/internal/tools/zcode"
 )
 
 var updateGolden = flag.Bool("maj-golden", false, "réécrire testdata/installations-383.json")

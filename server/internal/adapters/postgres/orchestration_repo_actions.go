@@ -4,11 +4,11 @@ package postgres
 // spawn action lookup.
 
 import (
-	"agora/server/internal/domain"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
 	"strings"
 	"time"
 )
@@ -115,13 +115,13 @@ func (r *OrchestrationRepo) ClaimPendingActionsForMachine(ctx context.Context, m
 			LEFT JOIN agents ag ON ag.id = s.agent_id
 			WHERE a.state = 'requested'
 			  -- Only claim connector-executable action types; human-lane actions
-			  -- such as permission_wait and agora/session.compact must never be
+			  -- such as permission_wait and odea/session.compact must never be
 			  -- claimed by a machine connector poll.
 			  AND a.type IN (
-			      'agora/host.session.spawn', 'launch', 'spawn',
-			      'agora/session.terminate', 'terminate',
-			      'agora/session.effort.set', 'effort',
-			      'agora/host.fs.browse', 'browse'
+			      'odea/host.session.spawn', 'launch', 'spawn',
+			      'odea/session.terminate', 'terminate',
+			      'odea/session.effort.set', 'effort',
+			      'odea/host.fs.browse', 'browse'
 			  )
 			  AND (
 			      i.machine_id = $1
@@ -208,7 +208,7 @@ func (r *OrchestrationRepo) FindUnattachedSpawnActionBySessionKey(ctx context.Co
 		       a.requested_at, a.finished_at
 		FROM actions a
 		LEFT JOIN installations i ON i.id = a.target_installation_id
-		WHERE a.type IN ('agora/host.session.spawn', 'launch')
+		WHERE a.type IN ('odea/host.session.spawn', 'launch')
 		  AND a.state IN ('in_progress', 'done')
 		  AND a.target_session_id IS NULL
 		  AND (a.result IS NULL OR (a.result->>'session_id') IS NULL)
@@ -244,7 +244,7 @@ func (r *OrchestrationRepo) FindSpawnActionForSession(ctx context.Context, sessi
 		       a.requested_at, a.finished_at
 		FROM actions a
 		LEFT JOIN installations i ON i.id = a.target_installation_id
-		WHERE a.type IN ('agora/host.session.spawn', 'launch')
+		WHERE a.type IN ('odea/host.session.spawn', 'launch')
 		  AND NOT (
 		      a.result IS NOT NULL
 		      AND length(btrim(COALESCE(a.result->>'session_id', ''))) > 0
@@ -311,7 +311,7 @@ func (r *OrchestrationRepo) FindAliveChainLaunch(ctx context.Context, requesterK
 		       a.origin_thread_id, a.parent_action_id, a.depth, a.state, a.parameters, a.result,
 		       a.requested_at, a.finished_at
 		FROM actions a
-		WHERE a.type IN ('agora/host.session.spawn', 'launch')
+		WHERE a.type IN ('odea/host.session.spawn', 'launch')
 		  AND a.parameters->>'choice' = 'odea'
 		  AND a.requester_kind = $1
 		  AND COALESCE(a.requester_agent_id, 0) = COALESCE($2, 0)

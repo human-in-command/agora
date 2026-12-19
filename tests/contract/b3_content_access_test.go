@@ -250,7 +250,7 @@ func TestB3ContentAndAccess(t *testing.T) {
 		gwMap := rGW.JSONMap(t)
 		code := mustString(t, gwMap, "code")
 
-		// Guest activates the short code to obtain X-Agora-Passerelle token
+		// Guest activates the short code to obtain X-Odea-Passerelle token
 		rAct := c.do(t, http.MethodPost, "/api/v3/gateway/activate",
 			authNone(),
 			withJSON(t, map[string]any{

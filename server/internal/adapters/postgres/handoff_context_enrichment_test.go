@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 // TestHandoffContextEnrichmentPG17 verifies on real PostgreSQL that
@@ -81,7 +81,7 @@ func TestHandoffContextEnrichmentPG17(t *testing.T) {
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_session_id, requester_handle,
 				depth, state, parameters, requested_at)
-			VALUES ('agora/host.session.spawn', $1, 'agent', $2, 'hctx-worker@hctx-host', 1, 'done', $3::jsonb, $4)
+			VALUES ('odea/host.session.spawn', $1, 'agent', $2, 'hctx-worker@hctx-host', 1, 'done', $3::jsonb, $4)
 			RETURNING id
 		`, sessID, parentID, fmtRole(code), now.Add(-1*time.Hour)).Scan(&actID); err != nil {
 			t.Fatalf("seed spawn action %s: %v", code, err)

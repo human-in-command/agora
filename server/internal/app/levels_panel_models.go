@@ -3,7 +3,7 @@ package app
 import (
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // LevelsPanelModel is a model the owner's machines offer, and the level it serves.

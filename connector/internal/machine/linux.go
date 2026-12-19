@@ -15,7 +15,7 @@ import (
 	"strings"
 	"syscall"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 type linux struct {
@@ -228,11 +228,11 @@ func (linux) Peer(c net.Conn) (int, int, error) {
 
 // AllMeans: the means of the browser.
 func (linux) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/host.fs.browse": {
+	return map[string]contract.Means{"odea/host.fs.browse": {
 		Via: "subfolders of allowed machine roots, symlinks resolved, never outside roots", Reliability: contract.Observed}}
 }
 
-// Browse: agora/host.fs.browse.
+// Browse: odea/host.fs.browse.
 func (linux) Browse(path string, r *contract.Rules, approved func(string) bool) (*contract.Tree, error) {
 	return ListDir(path, r, approved)
 }

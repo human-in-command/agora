@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
 )
 
 // For whom a document or a review deck is. `--note` sends `destinataire:

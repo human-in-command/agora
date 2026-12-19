@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 // -- doc edit --

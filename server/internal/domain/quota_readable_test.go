@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 func TestEvaluateQuotaReadable(t *testing.T) {
@@ -17,8 +17,8 @@ func TestEvaluateQuotaReadable(t *testing.T) {
 		t.Parallel()
 		caps := map[string]any{
 			"present":       map[string]any{},
-			"missing":       map[string]any{"agora/account.quota.read": "adapter xai does not implement lire_quotas() : no quota endpoint measured for xAI subscriptions"},
-			"missing_codes": map[string]any{"agora/account.quota.read": "unmeasured"},
+			"missing":       map[string]any{"odea/account.quota.read": "adapter xai does not implement lire_quotas() : no quota endpoint measured for xAI subscriptions"},
+			"missing_codes": map[string]any{"odea/account.quota.read": "unmeasured"},
 		}
 		got := EvaluateQuotaReadable(caps, &fresh, now)
 		if got.State != "no" || got.Code != apiv3.QuotaReadUnmeasured {
@@ -32,7 +32,7 @@ func TestEvaluateQuotaReadable(t *testing.T) {
 	t.Run("missing without missing_codes defaults to unmeasured", func(t *testing.T) {
 		t.Parallel()
 		caps := map[string]any{
-			"missing": map[string]any{"agora/account.quota.read": "not supported"},
+			"missing": map[string]any{"odea/account.quota.read": "not supported"},
 		}
 		got := EvaluateQuotaReadable(caps, &fresh, now)
 		if got.State != "no" || got.Code != apiv3.QuotaReadUnmeasured || got.Reason != "not supported" {
@@ -43,8 +43,8 @@ func TestEvaluateQuotaReadable(t *testing.T) {
 	t.Run("codex no_recent_rate_limit", func(t *testing.T) {
 		t.Parallel()
 		caps := map[string]any{
-			"missing":       map[string]any{"agora/account.quota.read": "no recent Codex session rate limit reported"},
-			"missing_codes": map[string]any{"agora/account.quota.read": "no_recent_rate_limit"},
+			"missing":       map[string]any{"odea/account.quota.read": "no recent Codex session rate limit reported"},
+			"missing_codes": map[string]any{"odea/account.quota.read": "no_recent_rate_limit"},
 		}
 		got := EvaluateQuotaReadable(caps, nil, now)
 		if got.State != "no" || got.Code != apiv3.QuotaReadNoRecentRateLimit {
@@ -55,7 +55,7 @@ func TestEvaluateQuotaReadable(t *testing.T) {
 	t.Run("opencode zen no_endpoint", func(t *testing.T) {
 		t.Parallel()
 		caps := map[string]any{
-			"missing_codes": map[string]any{"agora/account.quota.read": "no_endpoint"},
+			"missing_codes": map[string]any{"odea/account.quota.read": "no_endpoint"},
 		}
 		got := EvaluateQuotaReadable(caps, nil, now)
 		if got.State != "no" || got.Code != apiv3.QuotaReadNoEndpoint {
@@ -66,7 +66,7 @@ func TestEvaluateQuotaReadable(t *testing.T) {
 	t.Run("present returns yes", func(t *testing.T) {
 		t.Parallel()
 		caps := map[string]any{
-			"present": map[string]any{"agora/account.quota.read": map[string]any{"via": "api"}},
+			"present": map[string]any{"odea/account.quota.read": map[string]any{"via": "api"}},
 		}
 		got := EvaluateQuotaReadable(caps, nil, now)
 		if got.State != "yes" || got.Code != "" || got.Reason != "" {
@@ -95,7 +95,7 @@ func TestExtractMachineErrorCode(t *testing.T) {
 	t.Parallel()
 
 	caps := map[string]any{
-		"missing_codes": map[string]any{"agora/account.quota.read": "unmeasured"},
+		"missing_codes": map[string]any{"odea/account.quota.read": "unmeasured"},
 	}
 
 	if got := ExtractMachineErrorCode(map[string]any{"error_code": "rate_limited", "error": "429"}, caps); got != apiv3.QuotaReadRateLimited {

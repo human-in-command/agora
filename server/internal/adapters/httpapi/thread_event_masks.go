@@ -1,7 +1,7 @@
 package httpapi
 
 import (
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // sanitizeSystemEventDataWithMasks names the agents of a line's event data field

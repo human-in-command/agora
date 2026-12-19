@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // #838: the PUT /api/v3/ui/model-selection/levels items are per-level choices —

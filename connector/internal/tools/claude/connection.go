@@ -18,7 +18,7 @@ import (
 	"os"
 	"time"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // DaemonStatus: the path of the daemon's authentication status file.

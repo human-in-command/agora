@@ -1,6 +1,6 @@
 package machine
 
-// What the folder browser (`agora/host.fs.browse`) has in common between
+// What the folder browser (`odea/host.fs.browse`) has in common between
 // Linux (ListDir) and Windows (ListWindowsDir): the condition of
 // the capability, and the name of a read error.
 
@@ -8,7 +8,7 @@ import (
 	"os"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // browseCondition follows `condition_parcourir`.

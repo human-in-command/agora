@@ -13,9 +13,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // ContentService core: struct, constructor, shared authorization and
@@ -148,7 +148,7 @@ func (s *ContentService) requireThreadReadable(ctx context.Context, actor domain
 	return domain.ThreadSummary{}, domain.Forbidden(
 		apiv3.CodeSessionRequired,
 		"A participating session or operator credential is required.",
-		"Provide X-Agora-Session alongside X-Agora-Token or sign in as an operator.",
+		"Provide X-Odea-Session alongside X-Odea-Token or sign in as an operator.",
 	)
 }
 
@@ -214,7 +214,7 @@ func (s *ContentService) requireThreadWritableSession(ctx context.Context, actor
 		return domain.ThreadSummary{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active participating session is required for this operation.",
-			"Provide X-Agora-Token and X-Agora-Session.",
+			"Provide X-Odea-Token and X-Odea-Session.",
 		)
 	}
 	thread, err := s.requireThreadReadable(ctx, actor, threadID)
@@ -255,7 +255,7 @@ func (s *ContentService) requireThreadWriter(ctx context.Context, actor domain.A
 	return domain.ThreadSummary{}, 0, nil, domain.Forbidden(
 		apiv3.CodeSessionRequired,
 		"A participating session or operator credential is required.",
-		"Provide X-Agora-Session or authenticate via the operator UI.",
+		"Provide X-Odea-Session or authenticate via the operator UI.",
 	)
 }
 
@@ -263,7 +263,7 @@ func (s *ContentService) requireGatewayActor(ctx context.Context, actor domain.A
 	if actor.Kind != domain.ActorGateway || actor.GatewayID <= 0 {
 		return domain.GatewayRecord{}, domain.Unauthorized(
 			apiv3.CodeMissingToken,
-			"A valid X-Agora-Passerelle gateway token is required.",
+			"A valid X-Odea-Passerelle gateway token is required.",
 			"Activate a gateway code via POST /api/v3/gateway/activate first.",
 		)
 	}

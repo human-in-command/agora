@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
 )
 
 // TestSpacesMigration000045 upgrades a populated database covering all four

@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/api"
+	"odea/connector/internal/api"
 )
 
 const (

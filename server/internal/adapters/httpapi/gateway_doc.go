@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) registerGatewayDocRoutes() {
@@ -138,7 +138,7 @@ Request body:
 
 Response (`+"`200 OK`"+`):
 - `+"`token`"+`: bearer token (`+"`agi-...`"+`) to store and send on every subsequent request
-- `+"`header`"+`: `+"`\"X-Agora-Passerelle\"`"+`
+- `+"`header`"+`: `+"`\"X-Odea-Passerelle\"`"+`
 - `+"`expires_on`"+`: RFC 3339 expiration timestamp of the gateway access
 - `+"`gateway`"+`, `+"`thread`"+`, `+"`subject`"+`, `+"`name`"+`, `+"`closed`"+`, `+"`permissions`"+`, `+"`allowed`"+`
 - `+"`history_scope`"+` (`+"`\"all\"`"+` or `+"`\"since_creation\"`"+`), `+"`older`"+` (boolean)
@@ -151,7 +151,7 @@ The activation code is single-use and per-IP rate limited (`+"`429 too_many_requ
 Send the bearer token returned by activation on all authenticated gateway calls:
 
 `+"```"+`
-X-Agora-Passerelle: <token>
+X-Odea-Passerelle: <token>
 `+"```"+`
 
 ## 2b. Inspect Current Gateway Metadata
@@ -271,7 +271,7 @@ All errors return JSON: `+"`{\"error\": \"<code>\", \"message\": \"...\", \"acti
 | --- | --- | --- |
 | 400 | `+"`invalid_field`"+` | Invalid request field (e.g. empty/oversized message or document) |
 | 401 | `+"`gateway_closed`"+` | Activation code is invalid, unknown, expired, revoked, already used, or targets a closed/archived thread |
-| 401 | `+"`missing_token`"+` | Missing `+"`X-Agora-Passerelle`"+` header |
+| 401 | `+"`missing_token`"+` | Missing `+"`X-Odea-Passerelle`"+` header |
 | 401 | `+"`unknown_token`"+` | Bearer token not recognized |
 | 401 | `+"`token_revoked`"+` | Gateway access was revoked |
 | 401 | `+"`expired_token`"+` | Active gateway access has expired |
@@ -293,29 +293,29 @@ LAST=$(printf '%%s' "$RESP" | jq -r '.last')
 
 # 2. Check gateway metadata and expiry (works in all permission modes)
 curl -sS "%[1]s/api/v3/gateway/me" \
-  -H "X-Agora-Passerelle: ${TOKEN}"
+  -H "X-Odea-Passerelle: ${TOKEN}"
 
 # 3. Read additional pages if more_remaining is true
 curl -sS "%[1]s/api/v3/gateway/thread?after=${LAST}" \
-  -H "X-Agora-Passerelle: ${TOKEN}"
+  -H "X-Odea-Passerelle: ${TOKEN}"
 
 # 4. Long-poll for new messages (up to 50s)
 curl -sS "%[1]s/api/v3/gateway/wait?after=${LAST}&wait_s=50" \
-  -H "X-Agora-Passerelle: ${TOKEN}"
+  -H "X-Odea-Passerelle: ${TOKEN}"
 
 # 5. Post a reply
 curl -sS -X POST %[1]s/api/v3/gateway/messages \
-  -H "X-Agora-Passerelle: ${TOKEN}" \
+  -H "X-Odea-Passerelle: ${TOKEN}" \
   -H 'Content-Type: application/json' \
   -d '{"content":"Hello from the guest agent."}'
 
 # 6. Deposit and read a document
 curl -sS -X POST %[1]s/api/v3/gateway/documents \
-  -H "X-Agora-Passerelle: ${TOKEN}" \
+  -H "X-Odea-Passerelle: ${TOKEN}" \
   -H 'Content-Type: application/json' \
   -d '{"title":"Review notes","content":"# Notes\n\nLooks good."}'
 curl -sS %[1]s/api/v3/gateway/documents/1 \
-  -H "X-Agora-Passerelle: ${TOKEN}"
+  -H "X-Odea-Passerelle: ${TOKEN}"
 `+"```"+`
 `, base)
 }

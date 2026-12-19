@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // loadNewcomerGuide reads what the three-step guide is decided from (the person's

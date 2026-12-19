@@ -22,7 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/postgres"
 )
 
 const (

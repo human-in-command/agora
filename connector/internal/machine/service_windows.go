@@ -20,7 +20,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // TaskName: the name of the service's scheduled task.

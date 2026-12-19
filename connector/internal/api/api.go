@@ -1,6 +1,6 @@
 // Package api is Odea's HTTP client (formerly `agora_http.py`): a single
-// way to call Odea, with the machine's token in a header (`X-Agora-Token`)
-// and, if needed, the session on whose behalf we act (`X-Agora-Session`).
+// way to call Odea, with the machine's token in a header (`X-Odea-Token`)
+// and, if needed, the session on whose behalf we act (`X-Odea-Session`).
 // The token never appears in an error, a log or a returned value.
 //
 // The client only; it serves the connector. The `odea` command never calls
@@ -20,7 +20,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // DefaultAgent: the default User-Agent.
@@ -90,7 +90,7 @@ type Client struct {
 	// Ordered: responses as pyjson values (ordered objects), as the Python
 	// reads them; otherwise maps.
 	Ordered bool
-	// Alias: when non-empty, sent in the X-Agora-Alias header to track
+	// Alias: when non-empty, sent in the X-Odea-Alias header to track
 	// retired command aliases.
 	Alias string
 }
@@ -119,7 +119,7 @@ var Transport = func() *http.Transport {
 
 // CheckRedirect: the redirect guard of the machine's calls. When the
 // host changes, Go only removes `Authorization` and `Cookie`: our own
-// headers (`X-Agora-Token`, `X-Agora-Session`) would follow the redirect — a
+// headers (`X-Odea-Token`, `X-Odea-Session`) would follow the redirect — a
 // hostile server or a man in the middle on a clear-text LAN would only need
 // a 302 to take the token. Odea never redirects legitimately: any change of
 // host is refused; same host, the redirect is followed as before. A caller
@@ -146,15 +146,15 @@ func (c *Client) Do(method, path string, body any, session string) (any, error) 
 		}
 		data = &b
 	}
-	headers := map[string]string{"X-Agora-Token": c.Token}
+	headers := map[string]string{"X-Odea-Token": c.Token}
 	if body != nil {
 		headers["Content-Type"] = "application/json"
 	}
 	if session != "" {
-		headers["X-Agora-Session"] = session
+		headers["X-Odea-Session"] = session
 	}
 	if c.Alias != "" {
-		headers["X-Agora-Alias"] = c.Alias
+		headers["X-Odea-Alias"] = c.Alias
 	}
 	agent := c.Agent
 	if agent == "" {

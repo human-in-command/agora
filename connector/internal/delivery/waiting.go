@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // TurnWaitS: the wait of a message, during a live turn, before the ⏳

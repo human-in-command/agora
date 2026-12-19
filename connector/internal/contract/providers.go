@@ -1,7 +1,7 @@
 // The providers (Anthropic, Z.ai…): local accounts and quotas.
 package contract
 
-import "agora/shared/apiv3"
+import "odea/shared/apiv3"
 
 // Provider: mandatory to be registered. `Name` is the provider's key
 // (`anthropic`), `Label` its displayed name.
@@ -12,7 +12,7 @@ type Provider interface {
 	Identifier(c LocalAccount) string // never a token nor its fingerprint; "": none
 }
 
-// ReadsQuotas: agora/account.quota.read.
+// ReadsQuotas: odea/account.quota.read.
 type ReadsQuotas interface {
 	ReadQuotas(c LocalAccount) (*Quotas, error)
 	ReadQuotasCondition(c LocalAccount) string

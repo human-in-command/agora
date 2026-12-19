@@ -14,9 +14,9 @@ package claude
 import (
 	"path/filepath"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // DesktopTool: the tool name (agent_type).
@@ -87,14 +87,14 @@ func (*Desktop) Version(*contract.LocalSession) string { return "" }
 func (*Desktop) WhyNot() map[string]string {
 	const r = "application detected only: the claude-code CLI handles spawns, and its identifiers are separate"
 	return map[string]string{
-		"agora/session.wake.push":     r,
-		"agora/session.context.read":  r,
-		"agora/session.model.read":    r,
-		"agora/session.busy.read":     r,
-		"agora/session.activity.read": r,
-		"agora/session.tokens.read":   r,
-		"agora/host.session.spawn":    r,
-		"agora/session.terminate":     r,
-		"agora/host.sessions.list":    r,
+		"odea/session.wake.push":     r,
+		"odea/session.context.read":  r,
+		"odea/session.model.read":    r,
+		"odea/session.busy.read":     r,
+		"odea/session.activity.read": r,
+		"odea/session.tokens.read":   r,
+		"odea/host.session.spawn":    r,
+		"odea/session.terminate":     r,
+		"odea/host.sessions.list":    r,
 	}
 }

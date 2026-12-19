@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func TestReadNamesMessageFiles(t *testing.T) {

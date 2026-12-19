@@ -18,9 +18,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agora/connector/internal/hooks"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
+	"odea/connector/internal/hooks"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
 )
 
 // contextLimit: additionalContextLimit of SessionStart, in tokens (Codex

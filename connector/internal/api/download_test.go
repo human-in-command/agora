@@ -37,7 +37,7 @@ func TestDownload(t *testing.T) {
 		t.Errorf("%+v", x)
 	}
 	h := f.seen.Header
-	if f.seen.Method != "GET" || h.Get("X-Agora-Token") != "jeton-de-test" || h.Get("X-Agora-Session") != "62" {
+	if f.seen.Method != "GET" || h.Get("X-Odea-Token") != "jeton-de-test" || h.Get("X-Odea-Session") != "62" {
 		t.Errorf("%s %v", f.seen.Method, h)
 	}
 }

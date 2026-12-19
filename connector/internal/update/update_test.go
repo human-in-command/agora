@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/version"
+	"odea/connector/internal/api"
+	"odea/connector/internal/version"
 )
 
 func TestSignature(t *testing.T) {
@@ -111,7 +111,7 @@ func TestReadManifestToken(t *testing.T) {
 	api.Transport = &http.Transport{}
 	defer func() { api.Transport = before }()
 	api.Transport.RegisterProtocol("memory", inMemory(func(r *http.Request) (*http.Response, error) {
-		seen = append(seen, strings.Join(r.Header.Values("X-Agora-Token"), ","))
+		seen = append(seen, strings.Join(r.Header.Values("X-Odea-Token"), ","))
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{},
 			Body: io.NopCloser(strings.NewReader(`{"format": 1, "version": "9.9.9", "targets": {}}`))}, nil
 	}))
@@ -163,7 +163,7 @@ func TestPinPublicationKeyTOFU(t *testing.T) {
 func TestInjectedKeyWithoutTOFU(t *testing.T) {
 	// Machine already enrolled before TOFU: ~/.odea/config.json exists but
 	// carries no `cle_publication` field. A binary compiled with `-ldflags
-	// -X agora/connector/internal/update.ExtraKeys=<b64>` must accept an
+	// -X odea/connector/internal/update.ExtraKeys=<b64>` must accept an
 	// update signed by this injected key, and refuse any other key.
 	injectedPub, injectedPriv, err := ed25519.GenerateKey(nil)
 	if err != nil {

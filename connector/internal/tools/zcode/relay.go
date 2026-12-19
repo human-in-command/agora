@@ -47,7 +47,7 @@ import (
 	"syscall"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // setting: a duration (or size) adjustable on the fly — atomic, because tests change

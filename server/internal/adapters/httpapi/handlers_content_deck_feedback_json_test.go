@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // TestDeckFeedbackActionJSONWireShape pins the answer of a feedback send and of a

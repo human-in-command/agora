@@ -8,9 +8,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 const networkColorPaletteSize = 14
@@ -169,7 +169,7 @@ func (s *UIService) OpenThreadToTeam(ctx context.Context, actor domain.Actor, th
 		return domain.Unauthorized(
 			apiv3.CodeSessionRequired,
 			"An authenticated agent session or UI operator is required.",
-			"Provide X-Agora-Session alongside X-Agora-Token.",
+			"Provide X-Odea-Session alongside X-Odea-Token.",
 		)
 	}
 	if !confirm {

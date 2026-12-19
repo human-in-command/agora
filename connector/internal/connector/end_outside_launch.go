@@ -1,6 +1,6 @@
 package connector
 
-// agora/session.terminate for a session this machine did not spawn —
+// odea/session.terminate for a session this machine did not spawn —
 // contract in Odea's README (spawn and terminate section, termination
 // outside spawn): `parameters` = {mode: "outside_launch", via: key|pid,
 // tool, session_id, code, session_key, pid, cwd}.
@@ -8,9 +8,9 @@ package connector
 import (
 	"math"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // ModeOutsideLaunch: the mode of a termination outside spawn, as written in
@@ -35,7 +35,7 @@ func EndFromParameters(p *pyjson.Object) contract.EndOutsideLaunch {
 }
 
 // terminateOutsideLaunch: the mode must be declared (`modes` of the
-// agora/session.terminate entry, already "oui") and the tool must support
+// odea/session.terminate entry, already "oui") and the tool must support
 // it; then the tool checks and stops. Done: the delivery of the session is
 // dropped.
 func (c *Connector) terminateOutsideLaunch(a, p *pyjson.Object, name string, o contract.Tool, e contract.Yes) (*pyjson.Object, error) {

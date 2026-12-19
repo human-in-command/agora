@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
 )
 
 type startsMachine struct {
@@ -119,15 +119,15 @@ const (
 
 func TestDeclaredModes(t *testing.T) {
 	b := newEndBench(t)
-	if m := b.c.Modes("agora/session.terminate", nil); strings.Join(m, ",") != "cle,pid" {
+	if m := b.c.Modes("odea/session.terminate", nil); strings.Join(m, ",") != "cle,pid" {
 		t.Errorf("modes : %v", m)
 	}
-	if m := b.c.Modes("agora/host.session.spawn", nil); m != nil {
+	if m := b.c.Modes("odea/host.session.spawn", nil); m != nil {
 		t.Errorf("modes d'une autre capacité : %v", m)
 	}
 	// negative proof: start not ported (macOS today) → no mode
 	b.m.notCarried = true
-	if m := b.c.Modes("agora/session.terminate", nil); m != nil {
+	if m := b.c.Modes("odea/session.terminate", nil); m != nil {
 		t.Errorf("modes sans primitive : %v", m)
 	}
 	b.refused(contract.EndOutsideLaunch{By: "cle", SessionKey: k1}, "not supported")

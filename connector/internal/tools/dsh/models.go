@@ -24,10 +24,10 @@ import (
 	"regexp"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
-	"agora/connector/internal/tools/opencode"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
+	"odea/connector/internal/tools/opencode"
 )
 
 // modelRe: `provider/model`, as the server route takes it (the model id may

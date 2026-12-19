@@ -1,16 +1,16 @@
 package delivery
 
 import (
-	"agora/connector/internal/v3fake"
 	"errors"
 	"fmt"
+	"odea/connector/internal/v3fake"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 type fakeDelivery struct {
@@ -170,7 +170,7 @@ func TestDelivererServeDepositAck(t *testing.T) {
 // through the reported action, the other through the pulse) — a "a quitté le
 // fil" that arrived before the "terminée" of the action's report.
 // `DropByKey` (internal/connector.AfterTerminate, called right after the
-// tool has returned `agora/session.terminate`) releases the session without
+// tool has returned `odea/session.terminate`) releases the session without
 // detaching it: reporting the action already does it on the server side
 // (lancement.rendre). And since fermer() is idempotent (s.fermee), a pulse
 // that would see the same end right after does not detach a second time.

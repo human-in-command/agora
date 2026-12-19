@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // TestProposalJSONWireShape pins the proposal objects and their envelopes on

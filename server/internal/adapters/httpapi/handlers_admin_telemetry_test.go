@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/ports"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/ports"
 )
 
 func TestAdminTelemetryMigration000018Embedded(t *testing.T) {
@@ -114,8 +114,8 @@ func TestAdminTelemetryIntegration(t *testing.T) {
 		t.Fatalf("insert non-admin ui session: %v", err)
 	}
 	nonAdminHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + nonAdminToken,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + nonAdminToken,
+		"X-Odea-Interface": "1",
 	}
 
 	// 1. Non-admin operator AND agent session must receive 403 not_platform_admin on admin endpoints.

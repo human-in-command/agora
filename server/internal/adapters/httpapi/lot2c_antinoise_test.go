@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func TestAntiNoiseSilentEventsFilteredFromDelivery(t *testing.T) {
@@ -66,7 +66,7 @@ func TestAntiNoiseSilentEventsFilteredFromDelivery(t *testing.T) {
 		"organization_name": "Test Org", "personal_code": "super-secret-code-1234"
 	}`)))
 	setupReq.Header.Set("Content-Type", "application/json")
-	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupReq.Header.Set("X-Odea-Interface", "1")
 	setupResp, err := client.http.Do(setupReq)
 	if err != nil {
 		t.Fatalf("setup request: %v", err)
@@ -78,7 +78,7 @@ func TestAntiNoiseSilentEventsFilteredFromDelivery(t *testing.T) {
 			opCookie = ck.Name + "=" + ck.Value
 		}
 	}
-	opHeaders := map[string]string{"Cookie": opCookie, "X-Agora-Interface": "1"}
+	opHeaders := map[string]string{"Cookie": opCookie, "X-Odea-Interface": "1"}
 
 	enr := client.mustJSON(http.MethodPost, "/api/v3/enroll", nil, map[string]any{
 		"machine": "workstation", "account": "owner", "kind": "machine",
@@ -87,7 +87,7 @@ func TestAntiNoiseSilentEventsFilteredFromDelivery(t *testing.T) {
 	tok := client.mustJSON(http.MethodPost, "/api/v3/enroll/token", nil, map[string]any{
 		"device_code": enr["device_code"].(string),
 	}, http.StatusOK)
-	machHeaders := map[string]string{"X-Agora-Token": tok["token"].(string)}
+	machHeaders := map[string]string{"X-Odea-Token": tok["token"].(string)}
 
 	s1 := client.mustJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{
 		"name": "sender", "agent_type": "claude-code", "repo": "demo",
@@ -95,7 +95,7 @@ func TestAntiNoiseSilentEventsFilteredFromDelivery(t *testing.T) {
 	s2 := client.mustJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{
 		"name": "receiver", "agent_type": "claude-code", "repo": "demo",
 	}, http.StatusOK)
-	s1Headers := map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": s1["code"].(string)}
+	s1Headers := map[string]string{"X-Odea-Token": tok["token"].(string), "X-Odea-Session": s1["code"].(string)}
 
 	th := client.mustJSON(http.MethodPost, "/api/v3/threads", s1Headers, map[string]any{
 		"subject":      "Anti-noise delivery filter",

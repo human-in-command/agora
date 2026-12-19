@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/testpg"
 )
 
 type mutableTestClock struct {
@@ -660,7 +660,7 @@ func TestPostCutoverNonRegIntegration(t *testing.T) {
 				depth, state, parameters, result, requested_at
 			)
 			VALUES (
-				'agora/host.session.spawn', $1, 'human', 'owner',
+				'odea/host.session.spawn', $1, 'human', 'owner',
 				1, 'done', jsonb_build_object('machine_id', $2::bigint), jsonb_build_object('session_id', $1::bigint), $3
 			)
 		`, session3ID, machineID, clk.Now()); err != nil {

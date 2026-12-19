@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // reminderFakeRepo is an in-memory OrchestrationRepository narrow double for

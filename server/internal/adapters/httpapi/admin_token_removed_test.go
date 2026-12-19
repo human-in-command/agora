@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/app"
+	"odea/server/db/migrations"
+	"odea/server/internal/app"
 )
 
 // No machine token administers the platform: an administration entry gives no right, its
@@ -28,7 +28,7 @@ func TestAdminTokenIsRemoved(t *testing.T) {
 	`, entryID, app.SHA256Hex(raw)); err != nil {
 		t.Fatal(err)
 	}
-	headers := map[string]string{"X-Agora-Token": raw}
+	headers := map[string]string{"X-Odea-Token": raw}
 	enr := env.client.mustJSON(http.MethodPost, "/api/v3/enroll", nil, map[string]any{
 		"machine": "laptop", "account": "owner", "kind": "machine",
 	}, http.StatusCreated)
@@ -82,5 +82,5 @@ func TestAdminTokenIsRemoved(t *testing.T) {
 	tok := env.client.mustJSON(http.MethodPost, "/api/v3/enroll/token", nil, map[string]any{
 		"device_code": enr["device_code"],
 	}, http.StatusOK)
-	env.client.mustJSON(http.MethodGet, "/api/v3/machines", map[string]string{"X-Agora-Token": tok["token"].(string)}, nil, http.StatusOK)
+	env.client.mustJSON(http.MethodGet, "/api/v3/machines", map[string]string{"X-Odea-Token": tok["token"].(string)}, nil, http.StatusOK)
 }

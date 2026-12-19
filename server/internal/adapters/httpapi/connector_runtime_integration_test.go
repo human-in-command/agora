@@ -17,12 +17,12 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/goleak"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/server/internal/testpg"
 )
 
 func startConnectorTestPG(t *testing.T) (*pgxpool.Pool, *postgres.EventBus) {
@@ -151,7 +151,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		"personal_code": "super-secret-code-1234"
 	}`)))
 	setupReq.Header.Set("Content-Type", "application/json")
-	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupReq.Header.Set("X-Odea-Interface", "1")
 	setupResp, err := client.http.Do(setupReq)
 	if err != nil {
 		t.Fatalf("setup request: %v", err)
@@ -179,15 +179,15 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 	deviceCode := enr["device_code"].(string)
 
 	opHeaders := map[string]string{
-		"Cookie":            opCookie,
-		"X-Agora-Interface": "1",
+		"Cookie":           opCookie,
+		"X-Odea-Interface": "1",
 	}
 	client.mustJSON(http.MethodPost, "/api/v3/admin/enrollments/"+userCode+"/approve", opHeaders, map[string]any{}, http.StatusOK)
 	tokResp := client.mustJSON(http.MethodPost, "/api/v3/enroll/token", nil, map[string]any{
 		"device_code": deviceCode,
 	}, http.StatusOK)
 	machToken := tokResp["token"].(string)
-	machHeaders := map[string]string{"X-Agora-Token": machToken}
+	machHeaders := map[string]string{"X-Odea-Token": machToken}
 
 	// Fetch machine ID.
 	var machineID, userID, teamID int64
@@ -210,8 +210,8 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 	s1ID := int64(s1Resp["session_id"].(float64))
 	s1Code := s1Resp["code"].(string)
 	s1Headers := map[string]string{
-		"X-Agora-Token":   machToken,
-		"X-Agora-Session": strconv.FormatInt(s1ID, 10),
+		"X-Odea-Token":   machToken,
+		"X-Odea-Session": strconv.FormatInt(s1ID, 10),
 	}
 
 	s2Resp := client.mustJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{
@@ -225,8 +225,8 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 	s2ID := int64(s2Resp["session_id"].(float64))
 	s2Code := s2Resp["code"].(string)
 	s2Headers := map[string]string{
-		"X-Agora-Token":   machToken,
-		"X-Agora-Session": strconv.FormatInt(s2ID, 10),
+		"X-Odea-Token":   machToken,
+		"X-Odea-Session": strconv.FormatInt(s2ID, 10),
 	}
 
 	// Create a thread with both sessions.
@@ -447,7 +447,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 				depth, state, parameters, result, requested_at
 			)
 			VALUES (
-				'agora/host.session.spawn', $1, 'human', 'owner',
+				'odea/host.session.spawn', $1, 'human', 'owner',
 				1, 'done', jsonb_build_object('machine_id', $2::bigint), jsonb_build_object('session_id', $1::bigint), now()
 			)
 		`, s1ID, machineID); err != nil {
@@ -783,8 +783,8 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		}, http.StatusCreated)
 		actID := int64(launchRes["action_id"].(float64))
 		actObj := launchRes["action"].(map[string]any)
-		if actObj["type"] != "agora/host.session.spawn" {
-			t.Fatalf("expected canonical action type agora/host.session.spawn, got %v", actObj["type"])
+		if actObj["type"] != "odea/host.session.spawn" {
+			t.Fatalf("expected canonical action type odea/host.session.spawn, got %v", actObj["type"])
 		}
 		params := actObj["parameters"].(map[string]any)
 		if params["repository"] != "agora" || params["folder"] != "/tmp/odea-repo" || params["instruction"] != "wire contract check" {
@@ -818,7 +818,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 				{
 					"tool":    "claude-code",
 					"version": "2.1.0",
-					"present": map[string]any{"agora/host.session.spawn": map[string]any{"via": "cli"}},
+					"present": map[string]any{"odea/host.session.spawn": map[string]any{"via": "cli"}},
 					"missing": map[string]any{},
 					"models":  []any{"claude-sonnet-5-5"},
 				},
@@ -850,8 +850,8 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			t.Fatalf("create second ui session: %v", err)
 		}
 		otherUIHeaders := map[string]string{
-			"Cookie":            "odea_interface=" + otherCookie,
-			"X-Agora-Interface": "1",
+			"Cookie":           "odea_interface=" + otherCookie,
+			"X-Odea-Interface": "1",
 		}
 
 		// Foreign operator cannot decide permission request.
@@ -904,7 +904,7 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 
 		// During the rotation overlap grace window, both old and new tokens must succeed (200).
 		client.mustJSON(http.MethodGet, "/api/v3/connector/config", machHeaders, nil, http.StatusOK)
-		client.mustJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Agora-Token": newToken}, nil, http.StatusOK)
+		client.mustJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Odea-Token": newToken}, nil, http.StatusOK)
 
 		// Once the grace window has elapsed, the old rotated token must be rejected (401).
 		if _, err := pool.Exec(ctx, `UPDATE machine_tokens SET revoked_at = now() - interval '6 minutes' WHERE token_hash = $1`, app.SHA256Hex(machToken)); err != nil {
@@ -914,6 +914,6 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 		if oldCode != http.StatusUnauthorized {
 			t.Fatalf("expected 401 for expired rotated token, got %d", oldCode)
 		}
-		client.mustJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Agora-Token": newToken}, nil, http.StatusOK)
+		client.mustJSON(http.MethodGet, "/api/v3/connector/config", map[string]string{"X-Odea-Token": newToken}, nil, http.StatusOK)
 	})
 }

@@ -3,8 +3,8 @@ package connector
 import (
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 func act(currentState string, tk *contract.Tokens) *SessionActivity {

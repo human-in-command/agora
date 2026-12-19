@@ -15,10 +15,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/db/migrations"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 type memIncidentRepo struct {
@@ -299,13 +299,13 @@ func TestConnectorIncidentsIngestNormalizationTruncationAndMetrics(t *testing.T)
 	}
 	body := recMetrics.Body.String()
 	for _, want := range []string{
-		`# TYPE agora_connector_incidents_total counter`,
-		`agora_connector_incidents_total{kind="other",severity="warning"} 1`,
-		`agora_connector_incidents_total{kind="shim_error",severity="error"} 1`,
-		`agora_connector_incidents_total{kind="empty_turn",severity="warning"} 1`,
-		`# TYPE agora_stuck_sessions_total counter`,
-		`agora_stuck_sessions_total{reason="busy_timeout"} 1`,
-		`agora_stuck_sessions_total{reason="repeated_failures"} 1`,
+		`# TYPE odea_connector_incidents_total counter`,
+		`odea_connector_incidents_total{kind="other",severity="warning"} 1`,
+		`odea_connector_incidents_total{kind="shim_error",severity="error"} 1`,
+		`odea_connector_incidents_total{kind="empty_turn",severity="warning"} 1`,
+		`# TYPE odea_stuck_sessions_total counter`,
+		`odea_stuck_sessions_total{reason="busy_timeout"} 1`,
+		`odea_stuck_sessions_total{reason="repeated_failures"} 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("expected %q in /metrics output:\n%s", want, body)

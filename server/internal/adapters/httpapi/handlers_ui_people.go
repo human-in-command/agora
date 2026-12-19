@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {

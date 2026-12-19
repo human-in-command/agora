@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // The old state file is the proof: a pi.json written by 0.4.35 is read by the

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/incidents"
-	"agora/connector/internal/machine"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/incidents"
+	"odea/connector/internal/machine"
 )
 
 type shimRoundTripFunc func(*http.Request) (*http.Response, error)

@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
 )
 
 // Rates of the catalog cache.

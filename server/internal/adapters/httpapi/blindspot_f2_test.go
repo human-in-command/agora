@@ -16,10 +16,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/testpg"
 )
 
 func TestWakeupScheduleSpecToEveryTimesUnit(t *testing.T) {
@@ -185,12 +185,12 @@ func TestBlindspotParityGapsIntegration(t *testing.T) {
 		"display_name":      "Operator",
 		"organization_name": "Test Org",
 		"personal_code":     "secret-pass-1234",
-	}, map[string]string{"X-Agora-Interface": "1"}, nil)
+	}, map[string]string{"X-Odea-Interface": "1"}, nil)
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status = %d", setupResp.StatusCode)
 	}
 	opCookies := setupResp.Cookies()
-	opHeaders := map[string]string{"X-Agora-Interface": "1"}
+	opHeaders := map[string]string{"X-Odea-Interface": "1"}
 
 	// --- 1. Installation code enrollment: create -> verify -> exchange -> connector/revoke ---
 	instCodeResp, instCodeBody := doJSON(http.MethodPost, "/api/v3/ui/installations", map[string]any{}, opHeaders, opCookies)
@@ -259,18 +259,18 @@ func TestBlindspotParityGapsIntegration(t *testing.T) {
 	tempToken, _ := exchBody2["token"].(string)
 	revResp, revBody := doJSON(http.MethodPost, "/api/v3/connector/revoke", map[string]any{
 		"reason": "legacy cleanup",
-	}, map[string]string{"X-Agora-Token": tempToken}, nil)
+	}, map[string]string{"X-Odea-Token": tempToken}, nil)
 	if revResp.StatusCode != http.StatusOK || revBody["revoked"] != true {
 		t.Fatalf("connector/revoke status=%d body=%v", revResp.StatusCode, revBody)
 	}
 	// Revoked token must now be rejected on /api/v3/me.
-	afterRevResp, _ := doJSON(http.MethodGet, "/api/v3/me", nil, map[string]string{"X-Agora-Token": tempToken}, nil)
+	afterRevResp, _ := doJSON(http.MethodGet, "/api/v3/me", nil, map[string]string{"X-Odea-Token": tempToken}, nil)
 	if afterRevResp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("revoked token on /api/v3/me status=%d, want 401", afterRevResp.StatusCode)
 	}
 
 	// Register an installation on workstation-f2 so browse and session work.
-	machHeaders := map[string]string{"X-Agora-Token": machToken}
+	machHeaders := map[string]string{"X-Odea-Token": machToken}
 	instPutResp, _ := doJSON(http.MethodPut, "/api/v3/connector/installations", map[string]any{
 		"installations": []map[string]any{
 			{"tool": "claude", "version": "1.0.0", "provider": "anthropic"},
@@ -295,8 +295,8 @@ func TestBlindspotParityGapsIntegration(t *testing.T) {
 	sessID := int64(sessBody["session_id"].(float64))
 	sessCode, _ := sessBody["code"].(string)
 	sessHeaders := map[string]string{
-		"X-Agora-Token":   machToken,
-		"X-Agora-Session": sessCode,
+		"X-Odea-Token":   machToken,
+		"X-Odea-Session": sessCode,
 	}
 
 	// Declare a second session to serve as co-participant in the thread.
@@ -313,8 +313,8 @@ func TestBlindspotParityGapsIntegration(t *testing.T) {
 	}
 	peerCode, _ := peerBody["code"].(string)
 	peerHeaders := map[string]string{
-		"X-Agora-Token":   machToken,
-		"X-Agora-Session": peerCode,
+		"X-Odea-Token":   machToken,
+		"X-Odea-Session": peerCode,
 	}
 
 	// --- 2. GET /api/v3/me ---

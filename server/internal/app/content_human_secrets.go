@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // Human secrets: one-time AES-256-GCM secrets revealed by the thread human.
@@ -119,7 +119,7 @@ func (s *ContentService) entrustSecretForHuman(ctx context.Context, actor domain
 		return EntrustSecretResult{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active participating agent session is required to entrust a secret for the human.",
-			"Authenticate with X-Agora-Token and X-Agora-Session.",
+			"Authenticate with X-Odea-Token and X-Odea-Session.",
 		)
 	}
 	thread, err := s.humanSecretEntrustThread(ctx, actor, threadID)

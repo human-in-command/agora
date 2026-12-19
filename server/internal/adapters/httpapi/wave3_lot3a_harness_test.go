@@ -16,11 +16,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // hookBus runs a hook around each Subscribe, so that a test acts at a known
@@ -126,7 +126,7 @@ func setupW3Harness(t *testing.T) *w3Harness {
 		"display_name":      "Owner",
 		"organization_name": "W3 Org",
 		"personal_code":     "owner-secret-code-1234",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -136,7 +136,7 @@ func setupW3Harness(t *testing.T) *w3Harness {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}
-	opHeaders := map[string]string{"Cookie": cookieHeader, "X-Agora-Interface": "1"}
+	opHeaders := map[string]string{"Cookie": cookieHeader, "X-Odea-Interface": "1"}
 
 	var ownerUserID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE login = 'owner'`).Scan(&ownerUserID); err != nil {
@@ -168,7 +168,7 @@ func setupW3Harness(t *testing.T) *w3Harness {
 	}
 	return &w3Harness{
 		pool: pool, clk: clk, srv: srv, opHeaders: opHeaders,
-		machHeaders: map[string]string{"X-Agora-Token": tokOut.Token},
+		machHeaders: map[string]string{"X-Odea-Token": tokOut.Token},
 		ownerUserID: ownerUserID, machineID: machineID,
 		orch: orchSvc, worker: workerSvc, eph: eph, bus: bus,
 	}
@@ -179,7 +179,7 @@ func (h *w3Harness) machineActor() domain.Actor {
 }
 
 func (h *w3Harness) sessionHeaders(code string) map[string]string {
-	return map[string]string{"X-Agora-Token": h.machHeaders["X-Agora-Token"], "X-Agora-Session": code}
+	return map[string]string{"X-Odea-Token": h.machHeaders["X-Odea-Token"], "X-Odea-Session": code}
 }
 
 // declareSession declares a session and returns its ID, code and agent ID.

@@ -13,11 +13,11 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
-	"agora/shared/apiv3"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
+	"odea/shared/apiv3"
+	"odea/shared/toolcompat"
 )
 
 // ToolSignal: the name of the local socket signal.

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
 )
 
 func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
@@ -67,7 +67,7 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 		"display_name":      "Operator",
 		"organization_name": "Test Org",
 		"personal_code":     "task-worker-secret-code",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -81,8 +81,8 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 		t.Fatal("missing interface cookie")
 	}
 	uiHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	enrResp, enrBody := rtJSON(t, srv, http.MethodPost, "/api/v3/enroll", map[string]any{
@@ -110,7 +110,7 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	instResp, instBody := rtJSON(t, srv, http.MethodPut, "/api/v3/connector/installations", map[string]any{
 		"installations": []map[string]any{
@@ -140,8 +140,8 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 	}
 	_ = json.Unmarshal(parentBody, &parentOut)
 	parentHeaders := map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", parentOut.SessionID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", parentOut.SessionID),
 	}
 
 	outputSchema := map[string]any{
@@ -253,8 +253,8 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 	}
 	_ = json.Unmarshal(workerBody, &workerOut)
 	workerHeaders := map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", workerOut.SessionID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", workerOut.SessionID),
 	}
 
 	// 3. Verify welcome sheet replaces persistent listening with output_schema + odea deliver.
@@ -296,7 +296,7 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 	var termCount int
 	if err := pool.QueryRow(ctx, `
 		SELECT count(*) FROM actions
-		WHERE target_session_id = $1 AND type IN ('terminate', 'agora/host.session.terminate')
+		WHERE target_session_id = $1 AND type IN ('terminate', 'odea/host.session.terminate')
 	`, workerOut.SessionID).Scan(&termCount); err != nil {
 		t.Fatalf("count terminate actions after 409: %v", err)
 	}
@@ -403,8 +403,8 @@ func TestEphemeralTaskWorkerLifecycleIntegration(t *testing.T) {
 	}
 	_ = json.Unmarshal(w2Body, &w2Out)
 	w2Headers := map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", w2Out.SessionID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", w2Out.SessionID),
 	}
 
 	blkResp, blkBody := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions/me/deliver", map[string]any{

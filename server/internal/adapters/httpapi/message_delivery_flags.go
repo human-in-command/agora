@@ -1,6 +1,6 @@
 package httpapi
 
-import "agora/server/internal/domain"
+import "odea/server/internal/domain"
 
 // boxDelivery is one session's delivery facts for a thread: its inbox cursor,
 // the reads_from floor of the thread, and whether it is occupied.

@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/ports"
 )
 
 func rtJSON(t *testing.T, srv *httptest.Server, method, path string, body any, headers map[string]string) (*http.Response, []byte) {
@@ -125,7 +125,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 		"display_name":      "Operator",
 		"organization_name": "Test Org",
 		"personal_code":     "spawn-test-secret-code",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -154,8 +154,8 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 	_ = json.Unmarshal(enrBody, &enrOut)
 
 	appResp, appBody := rtJSON(t, srv, http.MethodPost, "/api/v3/admin/enrollments/"+enrOut.UserCode+"/approve", map[string]any{}, map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	})
 	if appResp.StatusCode != http.StatusOK {
 		t.Fatalf("approve status=%d body=%s", appResp.StatusCode, string(appBody))
@@ -168,7 +168,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	// Register an installation on workstation-1.
 	instResp, instBody := rtJSON(t, srv, http.MethodPut, "/api/v3/connector/installations", map[string]any{
@@ -198,8 +198,8 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 	}
 	_ = json.Unmarshal(parentBody, &parentOut)
 	parentHeaders := map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", parentOut.SessionID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", parentOut.SessionID),
 	}
 
 	ctx := context.Background()
@@ -484,7 +484,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 			origin_thread_id, depth, state, parameters, result, requested_at, finished_at
 		)
 		VALUES (
-			'agora/host.session.spawn', $1, 'agent', 'coordinator@workstation-1',
+			'odea/host.session.spawn', $1, 'agent', 'coordinator@workstation-1',
 			$2, 1, 'done', '{"tool":"gemini"}'::jsonb,
 			'{"session_key":"gemini-key-order-a","detail":"job legacy"}'::jsonb,
 			$3, $3
@@ -513,7 +513,7 @@ func TestSpawnAutoJoinBriefDeliveryAndSilentLaunchIntegration(t *testing.T) {
 			origin_thread_id, depth, state, parameters, result, requested_at, finished_at
 		)
 		VALUES (
-			'agora/host.session.spawn', $1, 'agent', 'coordinator@workstation-1',
+			'odea/host.session.spawn', $1, 'agent', 'coordinator@workstation-1',
 			$2, 1, 'done', '{"tool":"gemini"}'::jsonb,
 			'{"session_key":"never-declared-key","detail":"job silent"}'::jsonb,
 			$3, $3

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func TestReplyMarker_AnsweredCard(t *testing.T) {

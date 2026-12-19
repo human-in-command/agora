@@ -6,7 +6,7 @@ import (
 	"net"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // -- re-adoption of ACP relays when the connector starts ----------------------------------

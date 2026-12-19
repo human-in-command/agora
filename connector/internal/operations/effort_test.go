@@ -10,13 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
 )
 
 func TestRequestedEffort(t *testing.T) {
-	g, seenSet := fakeOperations(pyjson.O("id", int64(71), "type", "agora/session.effort.set",
+	g, seenSet := fakeOperations(pyjson.O("id", int64(71), "type", "odea/session.effort.set",
 		"etat", "demandee", "session_id", int64(625)), nil)
 	g.sid = 625
 	output, err := g.effort(A{"level": "max"}, nil)

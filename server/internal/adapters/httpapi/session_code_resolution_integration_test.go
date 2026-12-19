@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // TestSessionCodeResolutionAndPayloads covers strict #code resolution of bare
@@ -69,7 +69,7 @@ func TestSessionCodeResolutionAndPayloads(t *testing.T) {
 		"organization_name": "Test Org", "personal_code": "super-secret-code-1234"
 	}`)))
 	setupReq.Header.Set("Content-Type", "application/json")
-	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupReq.Header.Set("X-Odea-Interface", "1")
 	setupResp, err := client.http.Do(setupReq)
 	if err != nil {
 		t.Fatalf("setup request: %v", err)
@@ -84,7 +84,7 @@ func TestSessionCodeResolutionAndPayloads(t *testing.T) {
 	if opCookie == "" {
 		t.Fatal("missing interface cookie")
 	}
-	opHeaders := map[string]string{"Cookie": opCookie, "X-Agora-Interface": "1"}
+	opHeaders := map[string]string{"Cookie": opCookie, "X-Odea-Interface": "1"}
 
 	enr := client.mustJSON(http.MethodPost, "/api/v3/enroll", nil, map[string]any{
 		"machine": "workstation", "account": "owner", "kind": "machine",
@@ -93,7 +93,7 @@ func TestSessionCodeResolutionAndPayloads(t *testing.T) {
 	tok := client.mustJSON(http.MethodPost, "/api/v3/enroll/token", nil, map[string]any{
 		"device_code": enr["device_code"].(string),
 	}, http.StatusOK)
-	machHeaders := map[string]string{"X-Agora-Token": tok["token"].(string)}
+	machHeaders := map[string]string{"X-Odea-Token": tok["token"].(string)}
 
 	declare := func(name, role, cwd string) (string, map[string]string) {
 		t.Helper()
@@ -101,7 +101,7 @@ func TestSessionCodeResolutionAndPayloads(t *testing.T) {
 			"name": name, "agent_type": "claude-code", "repo": "demo", "role": role, "cwd": cwd,
 		}, http.StatusOK)
 		code := res["code"].(string)
-		return code, map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": code}
+		return code, map[string]string{"X-Odea-Token": tok["token"].(string), "X-Odea-Session": code}
 	}
 	callerCode, callerHeaders := declare("caller", "coordinator", "/w/caller")
 	w1Code, _ := declare("worker", "reviewer", "/w/one")
@@ -280,15 +280,15 @@ func TestSessionCodeResolutionAndPayloads(t *testing.T) {
 			t.Fatalf("unexpected collision with sequential test id")
 		}
 
-		// 1. Authenticate via X-Agora-Session with the all-digit code.
-		digitHeaders := map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": "23456"}
+		// 1. Authenticate via X-Odea-Session with the all-digit code.
+		digitHeaders := map[string]string{"X-Odea-Token": tok["token"].(string), "X-Odea-Session": "23456"}
 		me := client.mustJSON(http.MethodGet, "/api/v3/me", digitHeaders, nil, http.StatusOK)
 		if me["code"] != "23456" || int64(me["session_id"].(float64)) != digitSessID {
-			t.Fatalf("GET /me with all-digit X-Agora-Session: got %v, want code=23456 session_id=%d", me, digitSessID)
+			t.Fatalf("GET /me with all-digit X-Odea-Session: got %v, want code=23456 session_id=%d", me, digitSessID)
 		}
 
 		// 2. Fallback to numeric ID still works when no session has that code.
-		idHeaders := map[string]string{"X-Agora-Token": tok["token"].(string), "X-Agora-Session": fmt.Sprintf("%d", digitSessID)}
+		idHeaders := map[string]string{"X-Odea-Token": tok["token"].(string), "X-Odea-Session": fmt.Sprintf("%d", digitSessID)}
 		meByID := client.mustJSON(http.MethodGet, "/api/v3/me", idHeaders, nil, http.StatusOK)
 		if meByID["code"] != "23456" || int64(meByID["session_id"].(float64)) != digitSessID {
 			t.Fatalf("GET /me with numeric session id: got %v, want code=23456 session_id=%d", meByID, digitSessID)

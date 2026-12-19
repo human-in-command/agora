@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // ConductRepo implements ports.ConductRepository against PostgreSQL.

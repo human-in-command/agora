@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
-	"agora/shared/apiv3"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
+	"odea/shared/apiv3"
 )
 
 // OpenDelivery: contract.Delivers.

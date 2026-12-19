@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // ListThreadPresenceFacts: the sessions of non-human agents that took part in

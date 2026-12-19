@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 type EntrustSecretInput struct {
@@ -191,7 +191,7 @@ func (s *ContentService) ClaimSecret(ctx context.Context, actor domain.Actor, th
 		return ClaimSecretResult{}, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active recipient session is required to claim a secret.",
-			"Authenticate with X-Agora-Token and X-Agora-Session.",
+			"Authenticate with X-Odea-Token and X-Odea-Session.",
 		)
 	}
 	now := s.clock.Now().UTC()

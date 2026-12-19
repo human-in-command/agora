@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agora/connector/internal/config"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/update"
+	"odea/connector/internal/config"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/update"
 )
 
 const formerConfig = `{"url": "https://a", "outils": {"claude-code": {"binaire": "/b", "depots": {"depot": "/d"},

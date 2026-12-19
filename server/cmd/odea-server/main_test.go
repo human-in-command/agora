@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 func TestParseConfig(t *testing.T) {

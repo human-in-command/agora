@@ -48,10 +48,10 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/shim"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/shim"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // The two tools (agent_type) and their account provider.

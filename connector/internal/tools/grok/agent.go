@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/connector/internal/tools/turnspine"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/connector/internal/tools/turnspine"
+	"odea/shared/toolcompat"
 )
 
 // conversation: a Grok Build conversation spawned by the connector (persisted).
@@ -186,19 +186,19 @@ func (*Agent) ReplyFooter() bool { return true }
 // AllMeans: contract.AllMeans.
 func (*Agent) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/host.session.spawn": {Via: "grok --output-format streaming-json --always-approve --no-subagents " +
+		"odea/host.session.spawn": {Via: "grok --output-format streaming-json --always-approve --no-subagents " +
 			"-s <uuid>, declared by the connector before its first turn", Reliability: contract.Observed},
-		"agora/session.wake.push": {Via: "one grok --resume <uuid> turn per batch of messages",
+		"odea/session.wake.push": {Via: "one grok --resume <uuid> turn per batch of messages",
 			Reliability: contract.Observed},
-		"agora/session.terminate":  {Via: "current turn process tree killed, no more resumes", Reliability: contract.Assumed},
-		"agora/session.model.read": {Via: "the spawn model, passed on each turn (--model)", Reliability: contract.Observed},
-		"agora/session.busy.read": {Via: "the grok turn started by the connector is still running (tracked process)",
+		"odea/session.terminate":  {Via: "current turn process tree killed, no more resumes", Reliability: contract.Assumed},
+		"odea/session.model.read": {Via: "the spawn model, passed on each turn (--model)", Reliability: contract.Observed},
+		"odea/session.busy.read": {Via: "the grok turn started by the connector is still running (tracked process)",
 			Reliability: contract.Observed},
-		"agora/session.activity.read": {Via: "working during a turn started by the connector, idle between turns; " +
+		"odea/session.activity.read": {Via: "working during a turn started by the connector, idle between turns; " +
 			"permissions approved by --always-approve", Reliability: contract.Observed},
-		"agora/session.tokens.read": {Via: "per-response usage events of each turn, summed over the conversation",
+		"odea/session.tokens.read": {Via: "per-response usage events of each turn, summed over the conversation",
 			Reliability: contract.Assumed},
-		"agora/session.context.read": {Via: "total tokens of the last usage event: fill level of the last model call",
+		"odea/session.context.read": {Via: "total tokens of the last usage event: fill level of the last model call",
 			Reliability: contract.Assumed},
 	}
 }
@@ -206,8 +206,8 @@ func (*Agent) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger": "no on-demand compaction in headless grok mode",
-		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
+		"odea/session.compact.trigger": "no on-demand compaction in headless grok mode",
+		"odea/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 

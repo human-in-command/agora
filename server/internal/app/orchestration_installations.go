@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // UpsertConnectorInstallations persists machine tool installations with SemVer
@@ -18,7 +18,7 @@ func (s *OrchestrationService) UpsertConnectorInstallations(ctx context.Context,
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may report installations.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	now := s.clock.Now().UTC()
@@ -324,7 +324,7 @@ func (s *OrchestrationService) UpsertConnectorQuotas(ctx context.Context, actor 
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may report quotas.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	now := s.clock.Now().UTC()
@@ -398,7 +398,7 @@ func (s *OrchestrationService) ReportOutOfCredit(ctx context.Context, actor doma
 		return OutOfCreditResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may report out-of-credit events.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	prov := s.outOfCreditProvider(ctx, actor, in)

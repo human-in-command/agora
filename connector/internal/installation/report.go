@@ -4,11 +4,11 @@ package installation
 import (
 	"fmt"
 
-	"agora/connector/internal/connector"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
-	"agora/connector/internal/version"
+	"odea/connector/internal/connector"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
+	"odea/connector/internal/version"
 )
 
 // report: the state of the pointers.

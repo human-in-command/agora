@@ -8,8 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // uiPostMessageRequest is the body of a message posted from the interface.
@@ -33,6 +34,10 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	if rt.deps.Messaging == nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("messaging service not configured"))
+		return
+	}
 	var body uiPostMessageRequest
 	if err := DecodeJSON(w, r, &body, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -47,6 +52,9 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, domain.InvalidInput(apiv3.CodeInvalidField, "Message content cannot be empty.", "Provide non-empty content."))
 		return
 	}
+	// The interface visibility rule stays the gate before the service call: a
+	// platform admin sees more threads through operatorSeesThread than the
+	// interface may show.
 	t, err := rt.loadVisibleThread(r.Context(), actor.UserID, body.ThreadID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -56,7 +64,7 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeThreadClosed, "Cannot post to a closed or archived thread.", "Reopen the thread first."))
 		return
 	}
-	humanAgentID, humanHandle, err := rt.ensureHumanAgent(r.Context(), actor)
+	_, humanHandle, err := rt.ensureHumanAgent(r.Context(), actor)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
@@ -73,16 +81,22 @@ func (rt *Router) handleUIPostMessage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	now := rt.deps.Clock.Now().UTC()
-	msgID, err := rt.insertUIMessage(r.Context(), t, humanAgentID, content, body, recipient, now)
+	msg, err := rt.deps.Messaging.PostMessage(r.Context(), actor, app.PostMessageInput{
+		ThreadID:          t.ID,
+		Content:           content,
+		ReplyTo:           body.ReplyTo,
+		ReplyToSet:        true,
+		ForAgent:          recipient.agent,
+		ForSession:        recipient.session,
+		ViewingDoc:        body.ViewingDoc,
+		AuthorParticipant: true,
+	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	rt.publishUIEvent(r.Context(), "message.created", t.ID, uiMessageCreatedEvent{ThreadID: t.ID, MessageID: msgID})
-	rt.wakeHibernatedThread(r.Context(), t.ID)
-	resp := uiPostMessageResponse{Message: rt.postedMessage(r.Context(), actor, humanHandle, msgID, t.ID, content, body, now)}
-	if refs := rt.resolveTextRefs(r.Context(), actor, content); refs != nil {
+	resp := uiPostMessageResponse{Message: rt.postedMessage(r.Context(), actor, humanHandle, msg.ID, t.ID, msg.Content, body, msg.CreatedAt.UTC())}
+	if refs := rt.resolveTextRefs(r.Context(), actor, msg.Content); refs != nil {
 		resp.Refs = refs
 	}
 	WriteJSON(w, http.StatusCreated, resp)
@@ -205,27 +219,6 @@ func (rt *Router) agentRecipient(ctx context.Context, actor domain.Actor, target
 		return postRecipient{}, fmt.Errorf("resolve 'for' agent: %w", err)
 	}
 	return postRecipient{agent: &agID}, nil
-}
-
-// insertUIMessage makes the human a participant, stores the message and marks
-// the thread active.
-func (rt *Router) insertUIMessage(ctx context.Context, t uiThreadMeta, humanAgentID int64, content string, body uiPostMessageRequest, to postRecipient, now time.Time) (int64, error) {
-	_, _ = rt.deps.DB.Exec(ctx, `
-		INSERT INTO thread_participants (thread_id, agent_id, session_id, role, reads_from)
-		VALUES ($1, $2, NULL, 'member', 0)
-		ON CONFLICT (thread_id, agent_id, COALESCE(session_id, 0)) DO NOTHING
-	`, t.ID, humanAgentID)
-	var msgID int64
-	err := rt.deps.DB.QueryRow(ctx, `
-		INSERT INTO messages (thread_id, owner_user_id, team_id, kind, author_agent, content, reply_to, viewing_doc, for_agent, for_session, created_at)
-		VALUES ($1, $2, $3, 'message', $4, $5, $6, $7, $8, $9, $10)
-		RETURNING id
-	`, t.ID, t.OwnerUserID, t.TeamID, humanAgentID, content, body.ReplyTo, body.ViewingDoc, to.agent, to.session, now).Scan(&msgID)
-	if err != nil {
-		return 0, fmt.Errorf("insert ui message: %w", err)
-	}
-	_, _ = rt.deps.DB.Exec(ctx, `UPDATE threads SET last_message_id = $1, last_activity_at = $2 WHERE id = $3`, msgID, now, t.ID)
-	return msgID, nil
 }
 
 // postedMessage is the message as the interface shows its own post.

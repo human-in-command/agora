@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/ports"
 )
 
 // GH #3: GET /api/v3/machines says, per machine, whether the caller owns it (`mine`), and
@@ -84,7 +84,7 @@ func TestMachinesMineAndOwnerPG17(t *testing.T) {
 			req.Header.Set("Content-Type", "application/json")
 		}
 		if method != http.MethodGet && strings.HasPrefix(path, "/api/v3/ui/") {
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range headers {
 			req.Header.Set(k, v)
@@ -103,7 +103,7 @@ func TestMachinesMineAndOwnerPG17(t *testing.T) {
 		t.Helper()
 		for _, c := range resp.Cookies() {
 			if c.Name == "odea_interface" {
-				return map[string]string{"Cookie": c.String(), "X-Agora-Interface": "1"}
+				return map[string]string{"Cookie": c.String(), "X-Odea-Interface": "1"}
 			}
 		}
 		t.Fatalf("expected a session cookie")

@@ -3,8 +3,8 @@ package tools
 import (
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/shared/toolcompat"
 )
 
 // TestAdaptersTestedRanges verifies that every supported CLI/IDE adapter

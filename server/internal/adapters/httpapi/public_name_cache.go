@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 type publicNameCacheKey struct{}

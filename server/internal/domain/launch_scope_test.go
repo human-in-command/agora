@@ -3,7 +3,7 @@ package domain
 import (
 	"testing"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 func TestCheckLaunchScope(t *testing.T) {

@@ -8,7 +8,7 @@ package machine
 //   - local socket: AF_UNIX (standard library), peer through SIO_AF_UNIX_GETPEERPID; no uid: the peer's user is compared by SID, and the folder's ACL protects;
 //   - lock: LockFileEx on a byte very far into the file (a Windows lock is mandatory: on byte 0, it would prevent reading the PID written inside);
 //   - service: the "Odea" scheduled task, run and read by schtasks — service_windows.go (extracted from here, by responsibility);
-//   - folder browser (`agora/host.fs.browse`): ListWindowsDir (browse_windows_pure.go), on the disk of repository discovery (discovery_windows.go).
+//   - folder browser (`odea/host.fs.browse`): ListWindowsDir (browse_windows_pure.go), on the disk of repository discovery (discovery_windows.go).
 //
 // Not ported (capability "non", with its reason): the environment of another
 // process (its PEB would have to be read).
@@ -27,7 +27,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 type machineWindows struct{ skeleton }
@@ -43,12 +43,12 @@ func (machineWindows) DetachedLaunchProven() bool { return true }
 
 // AllMeans: the means of the browser.
 func (machineWindows) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/host.fs.browse": {
+	return map[string]contract.Means{"odea/host.fs.browse": {
 		Via: "subfolders of allowed machine roots, case-insensitive, reparse points never followed, " +
 			"never outside roots", Reliability: contract.Observed}}
 }
 
-// Browse: agora/host.fs.browse (ListWindowsDir on this machine).
+// Browse: odea/host.fs.browse (ListWindowsDir on this machine).
 func (machineWindows) Browse(path string, r *contract.Rules, approved func(string) bool) (*contract.Tree, error) {
 	return ListWindowsDir(path, r, PersonalFolder(),
 		WindowsDisk{Read: readWindowsDir, Stat: windowsStat}, approved)

@@ -5,15 +5,15 @@ package delivery
 // does not wait for.
 
 import (
-	"agora/connector/internal/v3fake"
 	"fmt"
+	"odea/connector/internal/v3fake"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // fakeCapTool: a tool with a welcome cap (Claude Code: 10,000).

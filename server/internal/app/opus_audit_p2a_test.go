@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 type p2aFakeClock struct {
@@ -337,7 +337,7 @@ func TestSpawnActionLookupAndPendingHandoffEndsPostgres(t *testing.T) {
 			depth, state, parameters, result, requested_at
 		)
 		VALUES (
-			'agora/host.session.spawn', $1, 'human', 'owner',
+			'odea/host.session.spawn', $1, 'human', 'owner',
 			1, 'done', $2::jsonb, $3::jsonb, $4
 		)
 		RETURNING id
@@ -395,7 +395,7 @@ func TestSpawnActionLookupAndPendingHandoffEndsPostgres(t *testing.T) {
 			type, target_session_id, requester_kind, requester_handle,
 			depth, state, parameters, result, requested_at
 		)
-		VALUES ('agora/host.session.spawn', NULL, 'human', 'owner', 1, 'done', $1::jsonb, '{}'::jsonb, $2)
+		VALUES ('odea/host.session.spawn', NULL, 'human', 'owner', 1, 'done', $1::jsonb, '{}'::jsonb, $2)
 		RETURNING id
 	`, fmt.Sprintf(`{"machine_id": %d, "session_key": "sk-m2-%s"}`, machineID, suffix), now).Scan(&migrAct2ID); err != nil {
 		t.Fatalf("insert migrated action 2: %v", err)
@@ -473,7 +473,7 @@ func TestAutoHandoffGuardsPostgres(t *testing.T) {
 				type, target_session_id, requester_kind, requester_handle,
 				depth, state, parameters, result, requested_at
 			)
-			VALUES ('agora/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
+			VALUES ('odea/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
 		`, sid, fmt.Sprintf(`{"machine_id": %d}`, machineID), fmt.Sprintf(`{"session_id": %d}`, sid), now); err != nil {
 			t.Fatalf("insert spawn action for session %d: %v", sid, err)
 		}

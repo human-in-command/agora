@@ -14,7 +14,7 @@ import (
 	"runtime"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // ProjectKind: what a project root is. Closed list.

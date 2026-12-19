@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // TestUIOverviewLeftLinksPG17 verifies agora#104 on GET /api/v3/ui/overview:
@@ -222,7 +222,7 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v3/ui/overview?window_h=3", nil)
 		req.Header.Set("Cookie", "odea_interface="+ownerTok)
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		resp, err := srv.Client().Do(req)
 		if err != nil {
 			t.Fatalf("GET /api/v3/ui/overview: %v", err)

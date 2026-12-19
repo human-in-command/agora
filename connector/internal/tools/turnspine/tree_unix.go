@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // Prepare: the turn runs in its own process group.

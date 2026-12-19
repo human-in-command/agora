@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // TestRemarkJSONWireShape pins the remark object on the wire, for a deck remark,

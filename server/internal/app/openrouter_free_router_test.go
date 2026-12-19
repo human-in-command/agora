@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // The OpenCode installation of a machine, declaring the models it offers: an

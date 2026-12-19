@@ -16,8 +16,8 @@ import (
 	"syscall"
 	_ "time/tzdata" // zone data for hosts and images that ship none
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/ports"
 )
 
 // ServerVersion is overridden at build time via -ldflags "-X main.ServerVersion=...".

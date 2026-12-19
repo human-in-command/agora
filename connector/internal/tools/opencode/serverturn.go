@@ -34,7 +34,7 @@ import (
 	"syscall"
 	"time"
 
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // Placeholders of the helper's command, filled from the turn's error file when the

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func announcementItem(t *testing.T, currentState, line string) Message {

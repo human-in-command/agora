@@ -7,7 +7,7 @@ import (
 
 	"go.uber.org/goleak"
 
-	"agora/server/internal/testpg"
+	"odea/server/internal/testpg"
 )
 
 func TestMain(m *testing.M) {

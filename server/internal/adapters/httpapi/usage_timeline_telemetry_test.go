@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 type mutableTestClock struct {
@@ -116,7 +116,7 @@ func TestUsageDeltaActivityHistoryAndTelemetryIntegration(t *testing.T) {
 		}
 		if cookie != nil {
 			req.AddCookie(cookie)
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range headers {
 			req.Header.Set(k, v)
@@ -141,7 +141,7 @@ func TestUsageDeltaActivityHistoryAndTelemetryIntegration(t *testing.T) {
 		"display_name":      "Platform Operator",
 		"organization_name": "Parity Org",
 		"personal_code":     "parity-secret-code-2026",
-	}, nil, map[string]string{"X-Agora-Interface": "1"})
+	}, nil, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%v", setupResp.StatusCode, setupOut)
 	}
@@ -175,7 +175,7 @@ func TestUsageDeltaActivityHistoryAndTelemetryIntegration(t *testing.T) {
 	`, machID, hex.EncodeToString(mHash[:])); err != nil {
 		t.Fatalf("seed machine_token: %v", err)
 	}
-	machHeaders := map[string]string{"X-Agora-Token": rawMachTok}
+	machHeaders := map[string]string{"X-Odea-Token": rawMachTok}
 
 	resp, decl := doReq(http.MethodPost, "/api/v3/sessions", map[string]any{
 		"name":        "dev-bot",

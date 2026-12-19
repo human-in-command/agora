@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/zcodevault"
-	"agora/shared/apiv3"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/zcodevault"
+	"odea/shared/apiv3"
 )
 
 // -- Z.ai -----------------------------------------------------------------
@@ -31,7 +31,7 @@ func (*Zai) Label() string { return "Z.ai" }
 func (*Zai) WhyNot() map[string]string { return nil }
 
 func (*Zai) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/account.quota.read": {
+	return map[string]contract.Means{"odea/account.quota.read": {
 		Via:         "api.z.ai/api/monitor/usage/quota/limit, using the plan key in ZCode vault",
 		Reliability: contract.Observed}}
 }

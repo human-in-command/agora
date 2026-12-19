@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/postgres"
 )
 
 func TestPoolDisablesJITUnlessTheDSNDecides(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // ToolAccountDeclaration holds the machine-side declaration fields pushed for

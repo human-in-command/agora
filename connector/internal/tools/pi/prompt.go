@@ -6,7 +6,7 @@ package pi
 import (
 	"strings"
 
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // shortSheet: the short welcome sheet of the session, "" if unreachable.

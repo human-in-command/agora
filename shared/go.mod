@@ -1,4 +1,4 @@
-module agora/shared
+module odea/shared
 
 go 1.27.0
 

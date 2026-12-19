@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // fakeRelay: the relay's end of an in-memory connection — banner first, then the

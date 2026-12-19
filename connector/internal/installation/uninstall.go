@@ -16,11 +16,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/connector/internal/tools"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/connector/internal/tools"
 )
 
 // UninstallOptions: the arguments of `odea desinstaller`. `Machine`:

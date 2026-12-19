@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 func TestToolAccountBillingTierOverridePG17(t *testing.T) {
@@ -71,7 +71,7 @@ func TestToolAccountBillingTierOverridePG17(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Org Override",
 		"personal_code":     "owner-secret-code-9999",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -81,7 +81,7 @@ func TestToolAccountBillingTierOverridePG17(t *testing.T) {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}
-	opHeaders := map[string]string{"Cookie": cookieHeader, "X-Agora-Interface": "1"}
+	opHeaders := map[string]string{"Cookie": cookieHeader, "X-Odea-Interface": "1"}
 
 	var ownerID, paidID, localID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE login = 'owner'`).Scan(&ownerID); err != nil {

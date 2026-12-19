@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 func TestInstallationAccountsTiersAndParallelGuardrailPG17(t *testing.T) {
@@ -72,7 +72,7 @@ func TestInstallationAccountsTiersAndParallelGuardrailPG17(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Org Tiers",
 		"personal_code":     "owner-secret-code-9999",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -82,7 +82,7 @@ func TestInstallationAccountsTiersAndParallelGuardrailPG17(t *testing.T) {
 			cookieHeader = c.Name + "=" + c.Value
 		}
 	}
-	opHeaders := map[string]string{"Cookie": cookieHeader, "X-Agora-Interface": "1"}
+	opHeaders := map[string]string{"Cookie": cookieHeader, "X-Odea-Interface": "1"}
 
 	enrResp, enrBody := rtJSON(t, srv, http.MethodPost, "/api/v3/enroll", map[string]any{
 		"machine": "host-tiers",
@@ -105,7 +105,7 @@ func TestInstallationAccountsTiersAndParallelGuardrailPG17(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	// 1. Legacy single-account payload keeps working and populates installation_accounts + legacy column.
 	legResp, legBody := rtJSON(t, srv, http.MethodPut, "/api/v3/connector/installations", map[string]any{

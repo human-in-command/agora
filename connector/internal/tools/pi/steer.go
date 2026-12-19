@@ -9,7 +9,7 @@ package pi
 // the event stream says about them.
 
 import (
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"

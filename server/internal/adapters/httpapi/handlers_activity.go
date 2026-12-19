@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 type activityResponseJSON struct {
@@ -225,10 +225,10 @@ func buildActivityLastHourJSON(sessionID int64, isOwned bool, hourMap map[int64]
 }
 func buildActivityWhyNotJSON(capsRaw []byte) activityWhyNotJSON {
 	var whyNot activityWhyNotJSON
-	if r := extractCapabilityMissingReason(capsRaw, "agora/session.activity.read"); r != "" {
+	if r := extractCapabilityMissingReason(capsRaw, "odea/session.activity.read"); r != "" {
 		whyNot.Activity = r
 	}
-	if r := extractCapabilityMissingReason(capsRaw, "agora/session.tokens.read"); r != "" {
+	if r := extractCapabilityMissingReason(capsRaw, "odea/session.tokens.read"); r != "" {
 		whyNot.Tokens = r
 	}
 	return whyNot

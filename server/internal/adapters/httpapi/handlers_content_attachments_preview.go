@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (rt *Router) handleAttachmentPreview(w http.ResponseWriter, r *http.Request) {

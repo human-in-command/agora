@@ -3,7 +3,7 @@ package httpapi
 import (
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // remarkResponse is the remark wire shape, on a deck and inside a block. Fields

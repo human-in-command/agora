@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // ackTool: a tool that acknowledges on actual entry (contract.DeliveryProperties).

@@ -3,9 +3,10 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func truncateText(s string, maxLen int) string {
@@ -110,11 +111,16 @@ func decisionTallySummary(liveBlocks []domain.Block) (string, []string) {
 			seen[c.Key] = true
 		}
 	}
+	// Statuses no choice names keep a stable order: sorted by key, after the
+	// known statuses, so the tally never depends on map iteration order.
+	var unknown []string
 	for k := range counts {
 		if !seen[k] {
-			order = append(order, k)
+			unknown = append(unknown, k)
 		}
 	}
+	sort.Strings(unknown)
+	order = append(order, unknown...)
 	tallyParts := make([]string, 0, len(order))
 	for _, k := range order {
 		lbl := strings.ToLower(choiceLabelFor(k, choices))

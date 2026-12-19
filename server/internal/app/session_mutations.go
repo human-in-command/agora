@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // PatchSessionInput holds mutable fields for PATCH /api/v3/sessions/{session_id}.
@@ -250,105 +250,105 @@ type CapabilityDefinition struct {
 
 var capabilityCatalog = []CapabilityDefinition{
 	{
-		ID:     "agora/session.wake.push",
+		ID:     "odea/session.wake.push",
 		Label:  "be woken while idle by Odea",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.livrer",
 	},
 	{
-		ID:     "agora/session.context.read",
+		ID:     "odea/session.context.read",
 		Label:  "report context usage",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.lire_contexte",
 	},
 	{
-		ID:     "agora/session.model.read",
+		ID:     "odea/session.model.read",
 		Label:  "report current model",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.lire_modele",
 	},
 	{
-		ID:     "agora/session.busy.read",
+		ID:     "odea/session.busy.read",
 		Label:  "report whether it is mid-turn or idle",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.lire_etat_du_tour",
 	},
 	{
-		ID:     "agora/session.activity.read",
+		ID:     "odea/session.activity.read",
 		Label:  "report whether it is working, waiting on someone, or idle",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.lire_activite",
 	},
 	{
-		ID:     "agora/session.tokens.read",
+		ID:     "odea/session.tokens.read",
 		Label:  "count tokens consumed",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.lire_tokens",
 	},
 	{
-		ID:     "agora/session.permission.answer",
+		ID:     "odea/session.permission.answer",
 		Label:  "receive permission answers from Odea",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.repondre_permission",
 	},
 	{
-		ID:     "agora/session.compact.trigger",
+		ID:     "odea/session.compact.trigger",
 		Label:  "compact on request from Odea",
 		Level:  "tool",
 		Scope:  "session",
 		Method: "AdaptateurOutil.compacter",
 	},
 	{
-		ID:     "agora/host.session.spawn",
+		ID:     "odea/host.session.spawn",
 		Label:  "spawn a session on the host",
 		Level:  "tool",
 		Scope:  "installation",
 		Method: "AdaptateurOutil.lancer",
 	},
 	{
-		ID:     "agora/session.terminate",
+		ID:     "odea/session.terminate",
 		Label:  "terminate a session spawned by Odea",
 		Level:  "tool",
 		Scope:  "installation",
 		Method: "AdaptateurOutil.terminer",
 	},
 	{
-		ID:     "agora/session.effort.set",
+		ID:     "odea/session.effort.set",
 		Label:  "change reasoning effort of a live session",
 		Level:  "tool",
 		Scope:  "installation",
 		Method: "AdaptateurOutil.poser_raisonnement",
 	},
 	{
-		ID:     "agora/host.sessions.list",
+		ID:     "odea/host.sessions.list",
 		Label:  "list live sessions on the host",
 		Level:  "tool",
 		Scope:  "installation",
 		Method: "AdaptateurOutil.lister_sessions",
 	},
 	{
-		ID:     "agora/host.models.list",
+		ID:     "odea/host.models.list",
 		Label:  "list tool models",
 		Level:  "tool",
 		Scope:  "installation",
 		Method: "AdaptateurOutil.catalogue_modeles",
 	},
 	{
-		ID:     "agora/host.fs.browse",
+		ID:     "odea/host.fs.browse",
 		Label:  "browse host directories",
 		Level:  "machine",
 		Scope:  "machine",
 		Method: "AdaptateurMachine.parcourir",
 	},
 	{
-		ID:     "agora/account.quota.read",
+		ID:     "odea/account.quota.read",
 		Label:  "read account quotas",
 		Level:  "provider",
 		Scope:  "account",

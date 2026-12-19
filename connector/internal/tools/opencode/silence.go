@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/tools/turnspine"
-	"agora/connector/internal/turnwatch"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/tools/turnspine"
+	"odea/connector/internal/turnwatch"
 )
 
 // `opencode run` waits on its own when a free limit is reached or a model is

@@ -24,13 +24,13 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/config"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/connector/internal/version"
+	"odea/connector/internal/api"
+	"odea/connector/internal/config"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/connector/internal/version"
 )
 
 // embeddedKeys: publication public keys embedded in the source (raw
@@ -202,7 +202,7 @@ var ErrNoVersion = errors.New("no machine client version published")
 func ReadManifest(agoraURL, token string) (*Manifest, error) {
 	var headers map[string]string
 	if token != "" {
-		headers = map[string]string{"X-Agora-Token": token}
+		headers = map[string]string{"X-Odea-Token": token}
 	}
 	status, raw, err := api.Request("GET", strings.TrimRight(agoraURL, "/")+"/api/v3/onboarding/agora/versions",
 		nil, headers, 30*time.Second, nil)

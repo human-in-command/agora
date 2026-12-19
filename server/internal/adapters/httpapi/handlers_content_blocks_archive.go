@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // blockArchiveState is the locked state of the block an archive or a restore acts on.

@@ -20,13 +20,13 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/deliveries"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/deliveries"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/shared/toolcompat"
 )
 
 // IDE: the adapter.
@@ -201,7 +201,7 @@ func (*IDE) IsProcess(argv []string) bool { return IsCursorProcess(argv) }
 // AllMeans: contract.AllMeans.
 func (*IDE) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/session.wake.push": {Via: "Cursor hooks (~/.cursor/hooks.json): stop → followup_message, " +
+		"odea/session.wake.push": {Via: "Cursor hooks (~/.cursor/hooks.json): stop → followup_message, " +
 			"beforeSubmitPrompt and postToolUse → additional_context", Reliability: contract.Assumed},
 	}
 }
@@ -209,21 +209,21 @@ func (*IDE) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*IDE) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/host.session.spawn":    "the IDE cannot be spawned remotely; cursor-agent can",
-		"agora/session.terminate":     "an IDE conversation has no process of its own",
-		"agora/session.context.read":  "Cursor does not reliably provide context usage to its hooks",
-		"agora/session.model.read":    "model only arrives in hooks, not read back yet",
-		"agora/session.busy.read":     "current turn is not tracked yet",
-		"agora/session.activity.read": "current turn is not tracked yet (stop/beforeSubmitPrompt hooks would report it)",
-		"agora/session.tokens.read":   "usage only arrives in the stop hook, not read back yet",
-		"agora/host.sessions.list":    "Cursor has no registry of open conversations",
+		"odea/host.session.spawn":    "the IDE cannot be spawned remotely; cursor-agent can",
+		"odea/session.terminate":     "an IDE conversation has no process of its own",
+		"odea/session.context.read":  "Cursor does not reliably provide context usage to its hooks",
+		"odea/session.model.read":    "model only arrives in hooks, not read back yet",
+		"odea/session.busy.read":     "current turn is not tracked yet",
+		"odea/session.activity.read": "current turn is not tracked yet (stop/beforeSubmitPrompt hooks would report it)",
+		"odea/session.tokens.read":   "usage only arrives in the stop hook, not read back yet",
+		"odea/host.sessions.list":    "Cursor has no registry of open conversations",
 	}
 }
 
 // Detail: contract.Details (an open delivery only).
 func (i *IDE) Detail(id string, ctx any) string {
 	s, _ := ctx.(*contract.LocalSession)
-	if id != "agora/session.wake.push" || s == nil {
+	if id != "odea/session.wake.push" || s == nil {
 		return ""
 	}
 	if liv := i.deliveries.De(s); liv != nil {

@@ -34,7 +34,7 @@
 // repository not approved there, always `workspace-write` (the landlock
 // sandbox rooted at the repo — reads and the network pass, so `odea` works
 // from inside a turn, proven live) with headless approvals failing closed, so
-// `agora/session.permission.answer` is declared absent. `DSH_TELEMETRY_MODE`
+// `odea/session.permission.answer` is declared absent. `DSH_TELEMETRY_MODE`
 // is always DISABLED. A Node that is too old makes dsh stop without a word
 // (no output, exit 0): the adapter detects it (`dsh --version` prints
 // nothing) and refuses the launch with the reason.
@@ -48,9 +48,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 const (

@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"io"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools"
 )
 
 func runWait(m contract.Machine, argv []string, output io.Writer) int {

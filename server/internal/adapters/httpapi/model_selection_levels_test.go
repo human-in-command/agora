@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
@@ -72,7 +72,7 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Org Levels",
 		"personal_code":     "owner-secret-code-9999",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -83,8 +83,8 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		}
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	// Verify migration 000019 created user_level_overrides with expected CHECK constraint.
@@ -121,7 +121,7 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	instResp, instBody := rtJSON(t, srv, http.MethodPut, "/api/v3/connector/installations", map[string]any{
 		"installations": []map[string]any{
@@ -331,7 +331,7 @@ func TestModelSelectionLevelsOverridesAndAuditPG17(t *testing.T) {
 	succID = seedSession("pan02", "After", "high")
 	var launchActionID int64
 	if err := pool.QueryRow(ctx, `
-		SELECT max(id) FROM actions WHERE type = 'agora/host.session.spawn'
+		SELECT max(id) FROM actions WHERE type = 'odea/host.session.spawn'
 	`).Scan(&launchActionID); err != nil {
 		t.Fatalf("find launch action: %v", err)
 	}

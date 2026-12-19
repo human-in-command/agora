@@ -3,7 +3,7 @@ package installation
 import (
 	"testing"
 
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/v3fake"
 )
 
 // The choices sent to the server, held against its rules (v3fake).

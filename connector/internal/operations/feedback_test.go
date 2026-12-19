@@ -3,8 +3,8 @@ package operations
 import (
 	"testing"
 
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
 )
 
 func TestFeedbackSubmitWithDetailAndOptions(t *testing.T) {

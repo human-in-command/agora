@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/db/migrations"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/db/migrations"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 // TestDataMarksMigration000038 upgrades a database in use: no mark appears, and the

@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // loadSessionSpaces derives, for each session, the SpaceSet of its project,

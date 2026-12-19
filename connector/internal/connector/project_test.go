@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
 )
 
 // projectBench: a confirmed, trusted root holding a plain folder and a git

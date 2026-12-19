@@ -74,14 +74,14 @@ func authNone() reqOpt {
 
 func (c *contractClient) authMachine() reqOpt {
 	return func(rc *reqConfig) {
-		rc.headers["X-Agora-Token"] = c.token
+		rc.headers["X-Odea-Token"] = c.token
 	}
 }
 
 func (c *contractClient) authSession(sessionRef string) reqOpt {
 	return func(rc *reqConfig) {
-		rc.headers["X-Agora-Token"] = c.token
-		rc.headers["X-Agora-Session"] = sessionRef
+		rc.headers["X-Odea-Token"] = c.token
+		rc.headers["X-Odea-Session"] = sessionRef
 	}
 }
 
@@ -92,13 +92,13 @@ func (c *contractClient) authOperator(t *testing.T) reqOpt {
 	}
 	return func(rc *reqConfig) {
 		rc.headers["Cookie"] = "odea_interface=" + c.operatorCookie
-		rc.headers["X-Agora-Interface"] = "1"
+		rc.headers["X-Odea-Interface"] = "1"
 	}
 }
 
 func authGateway(token string) reqOpt {
 	return func(rc *reqConfig) {
-		rc.headers["X-Agora-Passerelle"] = token
+		rc.headers["X-Odea-Passerelle"] = token
 	}
 }
 

@@ -4,7 +4,7 @@ package cursor
 // keeps the cursor names the adapter's construction and tests use.
 
 import (
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 // currentTurn: a started turn (replaceable by tests).

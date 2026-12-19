@@ -22,12 +22,12 @@ const (
 
 // Canonical connector action type identifiers matching the connector capability vocabulary.
 const (
-	ActionTypeSessionSpawn      = "agora/host.session.spawn"
-	ActionTypeSessionTerminate  = "agora/session.terminate"
-	ActionTypeSessionEffortSet  = "agora/session.effort.set"
-	ActionTypeHostFSBrowse      = "agora/host.fs.browse"
-	ActionTypeSessionCompact    = "agora/session.compact"
-	ActionTypeSessionPermission = "agora/session.permission"
+	ActionTypeSessionSpawn      = "odea/host.session.spawn"
+	ActionTypeSessionTerminate  = "odea/session.terminate"
+	ActionTypeSessionEffortSet  = "odea/session.effort.set"
+	ActionTypeHostFSBrowse      = "odea/host.fs.browse"
+	ActionTypeSessionCompact    = "odea/session.compact"
+	ActionTypeSessionPermission = "odea/session.permission"
 )
 
 // HandoffState enumerates durable handoff lifecycle states.

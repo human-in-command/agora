@@ -8,7 +8,7 @@ import (
 	"context"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // launchNamesExplicitChoice reports whether a launch request names its tool or

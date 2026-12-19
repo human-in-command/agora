@@ -9,7 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"agora/server/models"
+	"odea/server/models"
 )
 
 func declaring(tool string, ids ...string) Installation {
@@ -465,6 +465,8 @@ func TestVibeGridLines(t *testing.T) {
 		"mistral-large-4-0":        {Model: "mistral-large-4-0", Level: "advanced"},
 		"mistral-large-{version}":  {Model: "mistral-large-{version}", Level: "advanced"},
 		"glm-5.3":                  {Model: "glm-5.3", Level: "standard"},
+		"mistral-5-0-flash":        {Model: "mistral-5-0-flash", Level: "standard"},
+		"mistral-5-0-nano":         {Model: "mistral-5-0-nano", Level: "basic", UpTo: "standard"},
 		"deepseek-v4-1-flash-1017": {Model: "deepseek-v4-1-flash-1017", Level: "basic", UpTo: "standard"},
 	}
 	if len(file.Models) != len(wantLines) {

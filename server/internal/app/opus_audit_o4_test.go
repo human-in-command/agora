@@ -9,9 +9,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 func seedO4UserAndAgents(t *testing.T, ctx context.Context, pool *pgxpool.Pool, suffix string) (
@@ -505,7 +505,7 @@ func TestUpdateHandoffRescueLaunchAtomicConflictGuard(t *testing.T) {
 
 	workerRepo := postgres.NewWorkerRepo(pool)
 	act1, err := workerRepo.CreateWorkerAction(ctx, domain.Action{
-		Type:            "agora/host.session.spawn",
+		Type:            "odea/host.session.spawn",
 		TargetSessionID: &sessAID,
 		RequesterKind:   "operator",
 		RequesterHandle: "Odea",
@@ -516,7 +516,7 @@ func TestUpdateHandoffRescueLaunchAtomicConflictGuard(t *testing.T) {
 		t.Fatalf("create action 1: %v", err)
 	}
 	act2, err := workerRepo.CreateWorkerAction(ctx, domain.Action{
-		Type:            "agora/host.session.spawn",
+		Type:            "odea/host.session.spawn",
 		TargetSessionID: &sessAID,
 		RequesterKind:   "operator",
 		RequesterHandle: "Odea",

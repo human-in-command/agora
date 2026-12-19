@@ -29,9 +29,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/tools/opencode"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/tools/opencode"
 )
 
 // modelRe: `provider/model`, as `--model` takes it (the model id may itself

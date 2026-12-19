@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"path/filepath"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // -- write --

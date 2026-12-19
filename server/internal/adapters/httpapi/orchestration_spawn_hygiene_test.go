@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
@@ -73,7 +73,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Org One",
 		"personal_code":     "owner-secret-code-9999",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -84,8 +84,8 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		}
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	var ownerUserID int64
@@ -117,7 +117,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	var machineID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM machines WHERE owner_user_id = $1 AND name = 'host-one'`, ownerUserID).Scan(&machineID); err != nil {
@@ -140,8 +140,8 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 	}
 	_ = json.Unmarshal(declBody, &declOut)
 	agentHeaders := map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", declOut.SessionID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", declOut.SessionID),
 	}
 
 	// --- Deliverable 3: auto_successor_threshold IS NULL -> default 300,000 ---
@@ -428,14 +428,14 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		var compactID, spawnID int64
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, requested_at)
-			VALUES ('agora/session.compact', $1, 'operator', 'owner', 1, 'requested', $2)
+			VALUES ('odea/session.compact', $1, 'operator', 'owner', 1, 'requested', $2)
 			RETURNING id
 		`, declOut.SessionID, clk.now).Scan(&compactID); err != nil {
 			t.Fatalf("insert compact action: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, requested_at)
-			VALUES ('agora/host.session.spawn', $1, 'operator', 'owner', 1, 'requested', $2)
+			VALUES ('odea/host.session.spawn', $1, 'operator', 'owner', 1, 'requested', $2)
 			RETURNING id
 		`, declOut.SessionID, clk.now).Scan(&spawnID); err != nil {
 			t.Fatalf("insert spawn action: %v", err)
@@ -491,7 +491,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		}
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, requested_at)
-			VALUES ('agora/session.compact', $1, 'operator', 'other', 1, 'requested', $2)
+			VALUES ('odea/session.compact', $1, 'operator', 'other', 1, 'requested', $2)
 			RETURNING id
 		`, otherSessID, clk.now).Scan(&otherCompactID); err != nil {
 			t.Fatalf("insert other compact action: %v", err)
@@ -540,7 +540,7 @@ func TestLot2DArbitrationFailoverAndSpawnHygienePG17(t *testing.T) {
 		}
 		if _, err := pool.Exec(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, requested_at)
-			VALUES ('agora/session.terminate', $1, 'operator', 'Odea', 1, 'requested', $2)
+			VALUES ('odea/session.terminate', $1, 'operator', 'Odea', 1, 'requested', $2)
 		`, declOut.SessionID, clk.now); err != nil {
 			t.Fatalf("insert terminate action: %v", err)
 		}

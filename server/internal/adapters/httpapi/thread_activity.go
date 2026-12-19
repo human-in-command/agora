@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 const (
@@ -88,7 +88,7 @@ func (rt *Router) loadSpawnActionEdges(ctx context.Context, openSessionIDs []int
 		       END AS result_session_id,
 		       origin_thread_id
 		FROM actions
-		WHERE type IN ('agora/host.session.spawn', 'launch', 'spawn')
+		WHERE type IN ('odea/host.session.spawn', 'launch', 'spawn')
 		  AND state IN ('requested', 'in_progress', 'done')
 		  AND (
 		    target_session_id = ANY($1::bigint[])

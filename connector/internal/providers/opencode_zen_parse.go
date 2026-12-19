@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // OpenCodeZenQuotas (pure) parses optional quota JSON from an OpenCode Zen

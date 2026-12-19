@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func TestGoogleMachineAccountsWithJetskiState(t *testing.T) {

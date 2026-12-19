@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 // -- the served sessions ---------------------------------------------------
@@ -417,7 +417,7 @@ func (l *Deliverer) Drop(sid int64, why string) bool {
 }
 
 // DropByKey: like Drop, but by (tool, key) — what the connector knows
-// of an `agora/session.terminate` action it has just reported
+// of an `odea/session.terminate` action it has just reported
 // (internal/connector.AfterTerminate, called right after the tool has
 // terminated the conversation). Never a detachment here: reporting the
 // action (POST /api/v3/connector/actions/{id}/result) already detaches the session

@@ -21,11 +21,11 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/local"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/local"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
 )
 
 func attestable(m string) bool { return m == "bypass" || m == "prompting" }

@@ -259,7 +259,7 @@ def ldflags_cle(brute: bytes) -> str:
     """Go `-ldflags` flag injecting the Ed25519 public key into the binary
     for connectors already enrolled without `cle_publication` (TOFU)."""
     b64 = base64.b64encode(brute).decode()
-    return f"-X agora/connector/internal/update.ExtraKeys={b64}"
+    return f"-X odea/connector/internal/update.ExtraKeys={b64}"
 
 
 def ldflags(args) -> int:
@@ -288,7 +288,7 @@ def construire_binaires(version: str, cle: Path, source: Path, sortie: Path,
         if c not in TARGETS:
             raise Refus(f"unknown target: {c!r}")
     sortie.mkdir(parents=True, exist_ok=True)
-    drapeaux = f"-s -w -X agora/connector/internal/version.Version={version} {ldflags_cle(brute)}"
+    drapeaux = f"-s -w -X odea/connector/internal/version.Version={version} {ldflags_cle(brute)}"
     env = dict(os.environ, CGO_ENABLED="0")
     for cible in liste:
         os_name, arch = cible.split("-", 1)

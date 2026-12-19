@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // sealingTestEventBus is a thread-safe in-memory EventBus for real-time SSE sealing assertions.
@@ -205,8 +205,8 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 		t.Fatalf("insert owner ui session: %v", err)
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            fmt.Sprintf("odea_interface=%s", ownerToken),
-		"X-Agora-Interface": "1",
+		"Cookie":           fmt.Sprintf("odea_interface=%s", ownerToken),
+		"X-Odea-Interface": "1",
 	}
 
 	// Owner's private machine, agent, active session, quota account, and project.
@@ -363,7 +363,7 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 	// --- Step 3: Unauthenticated User 2 previews and accepts the invitation ---
 	prevResp, prevBody, prevRaw := doJSON(http.MethodPost, "/api/v3/ui/invitations/preview", map[string]any{
 		"code": inviteCode,
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if prevResp.StatusCode != http.StatusOK {
 		t.Fatalf("preview invitation status=%d body=%s", prevResp.StatusCode, prevRaw)
 	}
@@ -375,7 +375,7 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 		"code":          inviteCode,
 		"display_name":  "Partner Beta",
 		"personal_code": "partner-secret-passphrase-2026",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if accResp.StatusCode != http.StatusOK && accResp.StatusCode != http.StatusCreated {
 		t.Fatalf("accept invitation status=%d body=%s", accResp.StatusCode, accRaw)
 	}
@@ -395,8 +395,8 @@ func TestMultiUserPartnerSealingAndSSEIsolationPG17(t *testing.T) {
 		t.Fatalf("unexpected partner user id=%d (owner=%d)", partnerUserID, owner.ID)
 	}
 	partnerHeaders := map[string]string{
-		"Cookie":            fmt.Sprintf("odea_interface=%s", partnerCookie),
-		"X-Agora-Interface": "1",
+		"Cookie":           fmt.Sprintf("odea_interface=%s", partnerCookie),
+		"X-Odea-Interface": "1",
 	}
 
 	// --- Step 4: User 2 opens SSE stream; verify ZERO private leaks and delivery of shared team events ---

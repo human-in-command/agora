@@ -1,6 +1,6 @@
 package connector
 
-// agora/session.terminate outside spawn, by the connector. No claude: a
+// odea/session.terminate outside spawn, by the connector. No claude: a
 // throwaway registry (temporary HOME) and, for the real operation, a `sleep`
 // started by the trial, killed by it.
 
@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/claude"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/claude"
 )
 
 func claudeConnector(t *testing.T, o contract.Tool) *Connector {
@@ -46,7 +46,7 @@ func throwawayClaude(t *testing.T) (*claude.Claude, string) {
 }
 
 // The installation declaration carries `modes` in the existing
-// agora/session.terminate entry — not one more capability.
+// odea/session.terminate entry — not one more capability.
 func TestDeclarationModes(t *testing.T) {
 	cl, _ := throwawayClaude(t)
 	c := claudeConnector(t, cl)
@@ -62,7 +62,7 @@ func TestDeclarationModes(t *testing.T) {
 	if got := pyjson.Dumps(pyjson.Obj(p.Get(CapTerminate)).Get("modes"), -1); got != `["cle", "pid"]` {
 		t.Errorf("modes déclarés : %s", got)
 	}
-	if pyjson.Obj(p.Get("agora/host.session.spawn")).Has("modes") {
+	if pyjson.Obj(p.Get("odea/host.session.spawn")).Has("modes") {
 		t.Error("modes sur une autre capacité")
 	}
 }

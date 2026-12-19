@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func TestStaticSPARootsAndGuestSubpaths(t *testing.T) {
@@ -175,7 +175,7 @@ func TestRouteParityFixesIntegration(t *testing.T) {
 		}
 		if cookie != nil {
 			req.AddCookie(cookie)
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range headers {
 			req.Header.Set(k, v)
@@ -198,7 +198,7 @@ func TestRouteParityFixesIntegration(t *testing.T) {
 		"display_name":      "Platform Operator",
 		"organization_name": "Parity Org",
 		"personal_code":     "parity-secret-code-2026",
-	}, nil, map[string]string{"X-Agora-Interface": "1"})
+	}, nil, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%v", setupResp.StatusCode, setupOut)
 	}
@@ -243,7 +243,7 @@ func TestRouteParityFixesIntegration(t *testing.T) {
 		"repo":       "alpha",
 		"role":       "Worker",
 		"wake_mode":  "push",
-	}, nil, map[string]string{"X-Agora-Token": machToken})
+	}, nil, map[string]string{"X-Odea-Token": machToken})
 	if resp.StatusCode != http.StatusCreated && resp.StatusCode != http.StatusOK {
 		t.Fatalf("declare session status=%d body=%v", resp.StatusCode, decl)
 	}
@@ -396,8 +396,8 @@ func TestRouteParityFixesIntegration(t *testing.T) {
 		}
 
 		agentHeaders := map[string]string{
-			"X-Agora-Token":   machToken,
-			"X-Agora-Session": sessCode,
+			"X-Odea-Token":   machToken,
+			"X-Odea-Session": sessCode,
 		}
 
 		// Unauthenticated request must fail with 401.

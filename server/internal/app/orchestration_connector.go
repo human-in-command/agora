@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // ConnectorActionsResult is the outcome of one GET /api/v3/connector/actions poll.
@@ -30,7 +30,7 @@ func (s *OrchestrationService) WaitConnectorActions(ctx context.Context, actor d
 		return ConnectorActionsResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may poll connector actions.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	if wait < 0 {
@@ -110,7 +110,7 @@ func (s *OrchestrationService) WaitConnectorEvents(ctx context.Context, actor do
 		return ConnectorWaitResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may call /api/v3/connector/wait.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	if wait < 0 {

@@ -3,7 +3,7 @@ package httpapi
 import (
 	"net/http"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // callerMeResponse is the caller's identity. Fields follow the sorted JSON

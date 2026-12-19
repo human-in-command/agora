@@ -28,7 +28,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // ModelListMethod: the daemon method that lists the models.

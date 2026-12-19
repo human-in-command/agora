@@ -7,7 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // Messaging domain: threads, participants, messages, requests and receipts.
@@ -319,6 +319,12 @@ type Message struct {
 	PendingDeliveryTotal int
 	// UnwokenNote: whom an agent message left asleep (see UnwokenNotice).
 	UnwokenNote string
+	// ForAgent, ForSession and ViewingDoc are write-only addressing fields of a
+	// human interface post: set at creation, never scanned back by GetMessage or
+	// the message lists.
+	ForAgent   *int64
+	ForSession *int64
+	ViewingDoc *int64
 }
 
 // SessionLiveness holds the live delivery state of a session used for

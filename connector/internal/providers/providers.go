@@ -19,12 +19,12 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/claude"
-	"agora/shared/apiv3"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/claude"
+	"odea/shared/apiv3"
 )
 
 // Constants taken from the Python. The ~/.claude path lives with its tool
@@ -380,7 +380,7 @@ func (*Anthropic) Label() string { return "Anthropic" }
 func (*Anthropic) WhyNot() map[string]string { return nil }
 
 func (*Anthropic) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/account.quota.read": {
+	return map[string]contract.Means{"odea/account.quota.read": {
 		Via: "GET api.anthropic.com/api/oauth/usage (internal endpoint, 5h and 7d windows)", Reliability: contract.Observed}}
 }
 

@@ -1,7 +1,7 @@
 package httpapi
 
 import (
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func normalizeInvitedEvent(d eventData, content, causedBy string) {

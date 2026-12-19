@@ -3,7 +3,7 @@ package httpapi
 import (
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // proposalResponse is the block proposal wire shape. Fields follow the sorted

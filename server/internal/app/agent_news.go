@@ -3,7 +3,7 @@ package app
 import (
 	"context"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // ClaimAgentNews returns the announcements the acting session has not received

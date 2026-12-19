@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 func TestGoneModelIsReportedAtOnce(t *testing.T) {

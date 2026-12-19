@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // optionalText is a string field that is either absent from the JSON, null, or

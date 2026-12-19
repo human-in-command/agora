@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/pyjson"
-	"agora/shared/apiv3"
+	"odea/connector/internal/pyjson"
+	"odea/shared/apiv3"
 )
 
 const kiloTestSecret = "kilo-secret-token-value-12345"

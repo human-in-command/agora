@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // -- my session --
@@ -94,7 +94,7 @@ func sessionCanMeasureContext(self *pyjson.Object) bool {
 	if caps == nil {
 		return false
 	}
-	c := pyjson.Obj(caps.Get("agora/session.context.read"))
+	c := pyjson.Obj(caps.Get("odea/session.context.read"))
 	return c != nil && pyjson.Equal(c.Get("state"), "yes")
 }
 

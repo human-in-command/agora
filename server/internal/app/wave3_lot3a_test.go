@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func TestPermissionWithdrawalState(t *testing.T) {

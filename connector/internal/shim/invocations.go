@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // SubagentReason: the reason for the refusal.

@@ -35,8 +35,8 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
 )
 
 // maxJobState: the `state.json` of a job read, at most (it carries the spawn

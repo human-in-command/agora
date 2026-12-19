@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/testpg"
 )
 
 func TestWave1Lot2B_MultiUserIsolationPG17(t *testing.T) {
@@ -122,8 +122,8 @@ func TestWave1Lot2B_MultiUserIsolationPG17(t *testing.T) {
 			t.Fatalf("seed ui_session %s: %v", login, err)
 		}
 		return uid, map[string]string{
-			"Cookie":            "odea_interface=" + rawTok,
-			"X-Agora-Interface": "1",
+			"Cookie":           "odea_interface=" + rawTok,
+			"X-Odea-Interface": "1",
 		}
 	}
 
@@ -201,8 +201,8 @@ func TestWave1Lot2B_MultiUserIsolationPG17(t *testing.T) {
 			t.Fatalf("seed session %s: %v", code, err)
 		}
 		return sID, map[string]string{
-			"X-Agora-Token":   rawTok,
-			"X-Agora-Session": code,
+			"X-Odea-Token":   rawTok,
+			"X-Odea-Session": code,
 		}
 	}
 

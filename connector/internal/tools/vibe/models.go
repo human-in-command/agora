@@ -8,8 +8,8 @@ package vibe
 //      `~/.vibe/config.toml`): `[[models]]` entries whose provider is `mistral`
 //      (local `llamacpp` entries are omitted unless explicitly configured in
 //      Odea), with `active_model` marked as default;
-//   3. Built-in Mistral Vibe 3.1.x defaults (`mistral-large-4-0` with 1M
-//      context and `mistral-medium-3.5` with 256k context), so the machine
+//   3. Built-in defaults (`knownWindows`: Mistral Large 4, Mistral 5 Flash and
+//      Nano with 1M context, Mistral Medium 3.5 with 256k), so the machine
 //      exposes Mistral models offline even before `config.toml` is written.
 
 import (
@@ -20,11 +20,13 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 const (
-	// mistralWindow1M: Mistral Large 4 context window (measured in Vibe 3.1.5 schema).
+	// mistralWindow1M: Mistral Large 4 context window (measured in Vibe 3.1.5
+	// schema), and Mistral 5 Flash / Nano (docs.mistral.ai/models/mistral-5-flash
+	// and /mistral-5-nano: "Context window 1M").
 	mistralWindow1M = 1_048_576
 	// mistralWindow256K: Mistral Medium 3.5 / Devstral context window (256k).
 	mistralWindow256K = 262_144
@@ -41,21 +43,44 @@ func ModelAllowed(model string) error {
 	return nil
 }
 
-// DefaultModels (pure): Mistral Vibe 3.1.x built-in Mistral models when no
-// custom `config.toml` or machine `modeles` list is present.
+// knownWindow: the context window of a model family, matched on the lowercase
+// identifier prefix. The first matching row wins.
+type knownWindow struct {
+	prefix string
+	window int
+}
+
+// knownWindows: the context windows Mistral documents, one row per family. A
+// model absent from it takes mistralWindow256K.
+var knownWindows = []knownWindow{
+	{"mistral-large-4", mistralWindow1M},
+	{"mistral-5-", mistralWindow1M},
+	{"mistral-medium-3", mistralWindow256K},
+}
+
+// DefaultModels (pure): built-in Mistral models when no custom `config.toml` or
+// machine `modeles` list is present. Each window comes from `knownWindows`.
 func DefaultModels() []contract.CatalogModel {
-	return []contract.CatalogModel{
-		{ID: "mistral-large-4-0", Label: "Mistral Large 4", Default: true, Window: mistralWindow1M},
-		{ID: "mistral-medium-3.5", Label: "Mistral Medium 3.5", Window: mistralWindow256K},
+	models := []contract.CatalogModel{
+		{ID: "mistral-large-4-0", Label: "Mistral Large 4", Default: true},
+		{ID: "mistral-5-0-flash", Label: "Mistral 5 Flash"},
+		{ID: "mistral-5-0-nano", Label: "Mistral 5 Nano"},
+		{ID: "mistral-medium-3.5", Label: "Mistral Medium 3.5"},
 	}
+	for i := range models {
+		models[i].Window = fallbackWindowForModel(models[i].ID)
+	}
+	return models
 }
 
 // fallbackWindowForModel (pure): default context window when `config.toml`
 // omits `max_context_length`.
 func fallbackWindowForModel(id string) int {
 	low := strings.ToLower(strings.TrimSpace(id))
-	if strings.HasPrefix(low, "mistral-large-4") {
-		return mistralWindow1M
+	for _, k := range knownWindows {
+		if strings.HasPrefix(low, k.prefix) {
+			return k.window
+		}
 	}
 	return mistralWindow256K
 }

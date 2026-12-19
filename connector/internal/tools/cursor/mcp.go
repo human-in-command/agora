@@ -19,7 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agora/connector/internal/mcpconf"
+	"odea/connector/internal/mcpconf"
 )
 
 const (

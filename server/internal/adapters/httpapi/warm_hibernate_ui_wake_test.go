@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // TestWarmHibernateUIWakeAndParticipantVisibilityPG17 verifies end-to-end on
@@ -83,7 +83,7 @@ func TestWarmHibernateUIWakeAndParticipantVisibilityPG17(t *testing.T) {
 		"display_name":      "Hibernate UI Owner",
 		"organization_name": "Org HibUI",
 		"personal_code":     "hibui-secret-code-9999",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d", setupResp.StatusCode)
 	}
@@ -94,8 +94,8 @@ func TestWarmHibernateUIWakeAndParticipantVisibilityPG17(t *testing.T) {
 		}
 	}
 	uiHeaders := map[string]string{
-		"X-Agora-Interface": "1",
-		"Cookie":            cookieHeader,
+		"X-Odea-Interface": "1",
+		"Cookie":           cookieHeader,
 	}
 
 	var ownerID, machineID, humanAgentID, workerAgentID, toolAccountID, instID int64
@@ -427,7 +427,7 @@ func TestFileDocumentWithoutRemarksDoesNotWakeHibernated(t *testing.T) {
 		}
 	}
 
-	headers := map[string]string{"X-Agora-Interface": "1", "Cookie": "odea_interface=" + cookie}
+	headers := map[string]string{"X-Odea-Interface": "1", "Cookie": "odea_interface=" + cookie}
 
 	// Case 1: filing without any remark is silent and must not wake the
 	// hibernated handoff.
@@ -459,7 +459,7 @@ func TestFileDocumentWithoutRemarksDoesNotWakeHibernated(t *testing.T) {
 	var spawnActions int
 	if err := pool.QueryRow(ctx, `
 		SELECT COUNT(*) FROM actions a JOIN handoffs h ON h.action_id = a.id
-		WHERE h.id = $1 AND a.type = 'agora/host.session.spawn'
+		WHERE h.id = $1 AND a.type = 'odea/host.session.spawn'
 	`, handoff2).Scan(&spawnActions); err != nil {
 		t.Fatalf("count spawn actions: %v", err)
 	}

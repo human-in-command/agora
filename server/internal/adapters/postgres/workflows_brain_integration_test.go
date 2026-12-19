@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
 )
 
 func TestWorkflowsAndBrainPG17(t *testing.T) {
@@ -78,7 +78,7 @@ func TestWorkflowsAndBrainPG17(t *testing.T) {
 	var instAID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO installations (machine_id, tool, version, capabilities, measured_at)
-		VALUES ($1, 'gemini', '1.0.0', '{"present":{"agora/host.session.spawn":{"via":"cli"}}}'::jsonb, $2)
+		VALUES ($1, 'gemini', '1.0.0', '{"present":{"odea/host.session.spawn":{"via":"cli"}}}'::jsonb, $2)
 		RETURNING id
 	`, machA.ID, now).Scan(&instAID); err != nil {
 		t.Fatalf("insert installation: %v", err)
@@ -88,7 +88,7 @@ func TestWorkflowsAndBrainPG17(t *testing.T) {
 		var compactID, permWaitID, spawnID, termID, effortID, browseID int64
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, parameters, requested_at)
-			VALUES ('agora/session.compact', $1, 'operator', 'owner_a', 1, 'requested', '{"lane":"human"}'::jsonb, $2)
+			VALUES ('odea/session.compact', $1, 'operator', 'owner_a', 1, 'requested', '{"lane":"human"}'::jsonb, $2)
 			RETURNING id
 		`, sessA.ID, now).Scan(&compactID); err != nil {
 			t.Fatalf("insert compact action: %v", err)
@@ -102,28 +102,28 @@ func TestWorkflowsAndBrainPG17(t *testing.T) {
 		}
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_installation_id, requester_kind, requester_handle, depth, state, parameters, requested_at)
-			VALUES ('agora/host.session.spawn', $1, 'operator', 'owner_a', 1, 'requested', '{}'::jsonb, $2)
+			VALUES ('odea/host.session.spawn', $1, 'operator', 'owner_a', 1, 'requested', '{}'::jsonb, $2)
 			RETURNING id
 		`, instAID, now).Scan(&spawnID); err != nil {
 			t.Fatalf("insert spawn action: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, parameters, requested_at)
-			VALUES ('agora/session.terminate', $1, 'operator', 'owner_a', 1, 'requested', '{}'::jsonb, $2)
+			VALUES ('odea/session.terminate', $1, 'operator', 'owner_a', 1, 'requested', '{}'::jsonb, $2)
 			RETURNING id
 		`, sessA.ID, now).Scan(&termID); err != nil {
 			t.Fatalf("insert terminate action: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, parameters, requested_at)
-			VALUES ('agora/session.effort.set', $1, 'operator', 'owner_a', 1, 'requested', '{}'::jsonb, $2)
+			VALUES ('odea/session.effort.set', $1, 'operator', 'owner_a', 1, 'requested', '{}'::jsonb, $2)
 			RETURNING id
 		`, sessA.ID, now).Scan(&effortID); err != nil {
 			t.Fatalf("insert effort action: %v", err)
 		}
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_installation_id, requester_kind, requester_handle, depth, state, parameters, requested_at)
-			VALUES ('agora/host.fs.browse', $1, 'operator', 'owner_a', 1, 'requested', '{}'::jsonb, $2)
+			VALUES ('odea/host.fs.browse', $1, 'operator', 'owner_a', 1, 'requested', '{}'::jsonb, $2)
 			RETURNING id
 		`, instAID, now).Scan(&browseID); err != nil {
 			t.Fatalf("insert browse action: %v", err)
@@ -143,7 +143,7 @@ func TestWorkflowsAndBrainPG17(t *testing.T) {
 			}
 		}
 		if got[compactID] {
-			t.Errorf("agora/session.compact (%d) MUST NEVER be claimed by machine connector poll", compactID)
+			t.Errorf("odea/session.compact (%d) MUST NEVER be claimed by machine connector poll", compactID)
 		}
 		if got[permWaitID] {
 			t.Errorf("permission_wait (%d) MUST NEVER be claimed by machine connector poll", permWaitID)
@@ -499,7 +499,7 @@ func TestWorkflowsAndBrainPG17(t *testing.T) {
 		// 2. Historical pre-Go done spawn: target_session_id IS NULL, result->>'session_id' points to aliveChild.
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_installation_id, requester_kind, requester_session_id, requester_handle, depth, state, parameters, result, requested_at, finished_at)
-			VALUES ('agora/host.session.spawn', $1, 'agent', $2, 'worker-a@host-a', 1, 'done', '{"role":"live legacy child"}'::jsonb, $3::jsonb, $4, $4)
+			VALUES ('odea/host.session.spawn', $1, 'agent', $2, 'worker-a@host-a', 1, 'done', '{"role":"live legacy child"}'::jsonb, $3::jsonb, $4, $4)
 			RETURNING id
 		`, instAID, sessA.ID, fmt.Sprintf(`{"session_id":%d}`, aliveChild.ID), now.Add(-10*time.Minute)).Scan(&aliveLegacyActID); err != nil {
 			t.Fatalf("insert aliveLegacyActID: %v", err)
@@ -507,7 +507,7 @@ func TestWorkflowsAndBrainPG17(t *testing.T) {
 		// 3. Historical done spawn with target_session_id IS NULL and no result.session_id -> must NOT be treated as alive.
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_installation_id, requester_kind, requester_session_id, requester_handle, depth, state, parameters, result, requested_at, finished_at)
-			VALUES ('agora/host.session.spawn', $1, 'agent', $2, 'worker-a@host-a', 1, 'done', '{"role":"orphan done"}'::jsonb, '{}'::jsonb, $3, $3)
+			VALUES ('odea/host.session.spawn', $1, 'agent', $2, 'worker-a@host-a', 1, 'done', '{"role":"orphan done"}'::jsonb, '{}'::jsonb, $3, $3)
 			RETURNING id
 		`, instAID, sessA.ID, now.Add(-4*time.Hour)).Scan(&orphanDoneActID); err != nil {
 			t.Fatalf("insert orphanDoneActID: %v", err)
@@ -515,7 +515,7 @@ func TestWorkflowsAndBrainPG17(t *testing.T) {
 		// 4. In-flight requested spawn with target_session_id IS NULL -> MUST still be treated as alive.
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_installation_id, requester_kind, requester_session_id, requester_handle, depth, state, parameters, requested_at)
-			VALUES ('agora/host.session.spawn', $1, 'agent', $2, 'worker-a@host-a', 1, 'requested', '{"role":"starting child"}'::jsonb, $3)
+			VALUES ('odea/host.session.spawn', $1, 'agent', $2, 'worker-a@host-a', 1, 'requested', '{"role":"starting child"}'::jsonb, $3)
 			RETURNING id
 		`, instAID, sessA.ID, now).Scan(&inFlightActID); err != nil {
 			t.Fatalf("insert inFlightActID: %v", err)

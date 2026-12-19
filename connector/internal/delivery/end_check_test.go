@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 func TestDeclarationBodyRemoteAndWorktreeRoot(t *testing.T) {

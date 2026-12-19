@@ -15,7 +15,7 @@ package turnspine
 import (
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // Turn: a started turn process (replaceable by tests).

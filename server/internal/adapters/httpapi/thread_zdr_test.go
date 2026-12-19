@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // A thread where a client's project meets a subscription that is not ZDR says so once,

@@ -1,12 +1,12 @@
 package operations
 
 import (
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/v3fake"
 	"strings"
 	"testing"
 
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
 )
 
 // `odea terminer` accepts a role (spaces, accents) besides a number or a
@@ -187,15 +187,15 @@ func TestMachinesModelWithoutModel(t *testing.T) {
 	const response = `{"postes": [{"machine": "host", "connecteur": {"version": "1.4", "vivant": true},
 	  "sessions": [], "installations": [
 	    {"outil": "zcode", "version": "2.0", "etat": "confirme",
-	     "capacites": {"agora/host.session.spawn": {"etat": "oui"}},
+	     "capacites": {"odea/host.session.spawn": {"etat": "oui"}},
 	     "declaration": {"modeles": [{"id": "GLM-5.3", "defaut": true}, {"id": "GLM-5.3-Flash"}]},
 	     "modele_agora": "GLM-5.3-Flash"},
 	    {"outil": "cursor-agent", "version": "1.1", "etat": "confirme",
-	     "capacites": {"agora/host.session.spawn": {"etat": "oui"}},
+	     "capacites": {"odea/host.session.spawn": {"etat": "oui"}},
 	     "declaration": {"modeles": ["auto", {"id": "gpt-6", "defaut": true}]},
 	     "modele_agora": null},
 	    {"outil": "cursor-ide", "version": "3.0", "etat": "confirme",
-	     "capacites": {"agora/host.session.spawn": {"etat": "non", "raison": "l'IDE"}},
+	     "capacites": {"odea/host.session.spawn": {"etat": "non", "raison": "l'IDE"}},
 	     "declaration": {}, "modele_agora": null}]}]}`
 	v, err := pyjson.Load([]byte(response))
 	if err != nil {
@@ -221,7 +221,7 @@ func TestMachinesModelCatalog(t *testing.T) {
 	const response = `{"postes": [{"machine": "host", "connecteur": {"version": "1.4", "vivant": true},
 	  "sessions": [], "installations": [
 	    {"outil": "gemini", "version": "2.0.19", "etat": "confirme",
-	     "capacites": {"agora/host.session.spawn": {"etat": "oui"}},
+	     "capacites": {"odea/host.session.spawn": {"etat": "oui"}},
 	     "declaration": {"modeles": [
 	       {"id": "gemini-4-carbon-medium", "fenetre": 1000000},
 	       {"id": "gemini-4-carbon-high", "fenetre": 1000000},

@@ -23,9 +23,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
 )
 
 // Wake-up settings — an exponential backoff (30s → 10m) after failed turns,

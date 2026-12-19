@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func externalItem(t *testing.T, external string) *pyjson.Object {

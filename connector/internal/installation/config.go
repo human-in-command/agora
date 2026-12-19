@@ -10,10 +10,10 @@ import (
 	"os"
 	"strings"
 
-	"agora/connector/internal/config"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/config"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 func readConf(path string) (*pyjson.Object, error) {

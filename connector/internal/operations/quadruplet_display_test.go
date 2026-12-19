@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 func TestPulseShowsQuadrupletWhenMetadataPresent(t *testing.T) {

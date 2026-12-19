@@ -19,24 +19,24 @@ const na = (reason = 'headless mode') => ({ state: 'no', kind: 'not_applicable',
 
 const alpha = host(1, 'alpha', [
   { tool: 'codex', state: 'confirmed', capabilities: {
-    'agora/host.session.spawn': yes,
-    'agora/session.effort.set': unsup(),
-    'agora/session.permission.answer': na(),
-    'agora/host.models.list': unavail('not signed in on alpha'),
+    'odea/host.session.spawn': yes,
+    'odea/session.effort.set': unsup(),
+    'odea/session.permission.answer': na(),
+    'odea/host.models.list': unavail('not signed in on alpha'),
   } },
   { tool: 'claude-code', state: 'confirmed', capabilities: {
-    'agora/host.session.spawn': yes,
-    'agora/session.effort.set': yes,
-    'agora/session.permission.answer': yes,
-    'agora/host.models.list': yes,
+    'odea/host.session.spawn': yes,
+    'odea/session.effort.set': yes,
+    'odea/session.permission.answer': yes,
+    'odea/host.models.list': yes,
   } },
 ]);
 
 const beta = host(2, 'beta', [
   { tool: 'codex', state: 'confirmed', capabilities: {
-    'agora/host.session.spawn': yes,
-    'agora/session.effort.set': unsup(),
-    'agora/host.models.list': yes,
+    'odea/host.session.spawn': yes,
+    'odea/session.effort.set': unsup(),
+    'odea/host.models.list': yes,
   } },
 ]);
 

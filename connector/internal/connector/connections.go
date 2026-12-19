@@ -17,9 +17,9 @@ import (
 	"fmt"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // The paces (variables: trials shorten them).

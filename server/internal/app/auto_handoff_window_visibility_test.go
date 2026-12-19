@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 type failingCreateHandoffRepo struct {
@@ -45,7 +45,7 @@ func TestAutoHandoffEffectiveThresholdOnSmallWindowPostgres(t *testing.T) {
 			type, target_session_id, requester_kind, requester_handle,
 			depth, state, parameters, result, requested_at
 		)
-		VALUES ('agora/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
+		VALUES ('odea/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
 	`, sessAID, fmt.Sprintf(`{"machine_id": %d}`, machineID), fmt.Sprintf(`{"session_id": %d}`, sessAID), now); err != nil {
 		t.Fatalf("insert spawn action: %v", err)
 	}
@@ -121,7 +121,7 @@ func TestAutoHandoffFailureLogsExplicitErrorPostgres(t *testing.T) {
 				type, target_session_id, requester_kind, requester_handle,
 				depth, state, parameters, result, requested_at
 			)
-			VALUES ('agora/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
+			VALUES ('odea/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2::jsonb, $3::jsonb, $4)
 		`, sid, fmt.Sprintf(`{"machine_id": %d}`, machineID), fmt.Sprintf(`{"session_id": %d}`, sid), now); err != nil {
 			t.Fatalf("insert spawn action for session %d: %v", sid, err)
 		}

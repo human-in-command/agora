@@ -22,7 +22,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/state"
+	"odea/connector/internal/state"
 )
 
 // purgeReadOnes: collected letters are erased beyond it.

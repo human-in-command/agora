@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // ConnectorActivityInput holds one session's activity and token readings from PUT /api/v3/connector/activity.
@@ -82,7 +82,7 @@ func (s *OrchestrationService) PutConnectorActivity(
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may push session activity.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	now := s.clock.Now().UTC()

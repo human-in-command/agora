@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func TestCommandUsageFromConnectorToAdmin(t *testing.T) {

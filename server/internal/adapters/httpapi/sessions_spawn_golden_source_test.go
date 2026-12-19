@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // TestSpawnGoldenSourceLevelPropagationPG17 drives the real spawn and handoff
@@ -78,7 +78,7 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Org Golden",
 		"personal_code":     "golden-secret-code-9999",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d", setupResp.StatusCode)
 	}
@@ -89,8 +89,8 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 		}
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	enrResp, enrBody := rtJSON(t, srv, http.MethodPost, "/api/v3/enroll", map[string]any{
@@ -117,7 +117,7 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	instResp, instBody := rtJSON(t, srv, http.MethodPut, "/api/v3/connector/installations", map[string]any{
 		"installations": []map[string]any{
@@ -206,8 +206,8 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 	handoffAction := func(predecessorID int64, note string) int64 {
 		t.Helper()
 		headers := map[string]string{
-			"X-Agora-Token":   tokOut.Token,
-			"X-Agora-Session": fmt.Sprintf("%d", predecessorID),
+			"X-Odea-Token":   tokOut.Token,
+			"X-Odea-Session": fmt.Sprintf("%d", predecessorID),
 		}
 		depResp, depBody := rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/handoff-note", predecessorID), map[string]any{
 			"note": note,
@@ -276,8 +276,8 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 	h1Resp, h1Body := rtJSON(t, srv, http.MethodPost, fmt.Sprintf("/api/v3/sessions/%d/handoffs", predID), map[string]any{
 		"reason": "golden source inheritance check",
 	}, map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", predID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", predID),
 	})
 	if h1Resp.StatusCode != http.StatusCreated {
 		t.Fatalf("request handoff status=%d body=%s", h1Resp.StatusCode, string(h1Body))
@@ -292,8 +292,8 @@ func TestSpawnGoldenSourceLevelPropagationPG17(t *testing.T) {
 		"level":  "basic",
 		"reason": "golden source override check",
 	}, map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", succ1ID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", succ1ID),
 	})
 	if h2Resp.StatusCode != http.StatusCreated {
 		t.Fatalf("request leveled handoff status=%d body=%s", h2Resp.StatusCode, string(h2Body))

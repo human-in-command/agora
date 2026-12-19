@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // PostMessage writes a plain message or a request (with recipient statuses) to a thread.
@@ -119,6 +119,11 @@ func (s *MessagingService) postMessageInTx(ctx context.Context, actor domain.Act
 		if err != nil {
 			return err
 		}
+		if in.AuthorParticipant {
+			if err := s.addPostAuthorParticipant(txCtx, th, author, now); err != nil {
+				return err
+			}
+		}
 		threadOwnerID = th.OwnerUserID
 		readsFrom := int64(0)
 		if part != nil {
@@ -170,6 +175,20 @@ func (s *MessagingService) postMessageInTx(ctx context.Context, actor domain.Act
 		return domain.Thread{}, domain.Message{}, nil, nil, threadOwnerID, conductCapture, err
 	}
 	return thread, created, notifyMach, notifyUsers, threadOwnerID, conductCapture, nil
+}
+
+// addPostAuthorParticipant makes the posting author a participant of the thread
+// (human interface posts), before the message audience is computed. An existing
+// participation is kept as is.
+func (s *MessagingService) addPostAuthorParticipant(txCtx context.Context, th domain.Thread, author resolvedActorIdentity, now time.Time) error {
+	_, _, err := s.repo.AddParticipant(txCtx, domain.ThreadParticipant{
+		ThreadID:  th.ID,
+		AgentID:   author.agentID,
+		Role:      "member",
+		JoinedAt:  now,
+		ReadsFrom: 0,
+	})
+	return err
 }
 
 // finalizePostMessage applies replaces, activity, reachability and audience.

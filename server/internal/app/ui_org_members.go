@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // UIRemoveTeamMemberResult holds the resolved login and withdrawn thread IDs after removing a team member.

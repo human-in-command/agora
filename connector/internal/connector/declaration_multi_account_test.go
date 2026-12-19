@@ -8,12 +8,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/providers"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/claude"
-	"agora/connector/internal/tools/opencode"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/providers"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/claude"
+	"odea/connector/internal/tools/opencode"
 )
 
 type stubMultiAccountTool struct {

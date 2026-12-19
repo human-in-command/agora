@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func (g *Operations) reposDescribe(target string, a A, text *string) (Output, error) {

@@ -1,6 +1,6 @@
 package codex
 
-import "agora/connector/internal/machine"
+import "odea/connector/internal/machine"
 
 // WireApproval: contract.RepositoryApproval.
 func (c *Codex) WireApproval(checked func(repo string) bool) {

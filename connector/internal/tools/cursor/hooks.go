@@ -18,10 +18,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/hooks"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/hooks"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
 )
 
 // quote: the binary for the command line of a hook. On Windows, Cursor runs its

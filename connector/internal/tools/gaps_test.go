@@ -4,9 +4,9 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // all: the adapters, in a throwaway home directory (their state is never the

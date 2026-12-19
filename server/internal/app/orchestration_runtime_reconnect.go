@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 const reconnectCodeTTL = 15 * time.Minute
@@ -121,7 +121,7 @@ func (s *OrchestrationService) WaitConnectorReconnect(
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may poll reconnection flows.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	if wait < 0 {
@@ -215,7 +215,7 @@ func (s *OrchestrationService) ReportConnectorReconnectStep(
 		return domain.ReconnectStream{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may report reconnection steps.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	step := strings.ToLower(strings.TrimSpace(in.Step))

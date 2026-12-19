@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // RunThreadZDRTick writes in each thread the lines of domain/thread_zdr.go that are due:

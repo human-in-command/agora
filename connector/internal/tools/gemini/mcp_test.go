@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 const testMCPKey = "synthetic-gemini-mcp-secret"

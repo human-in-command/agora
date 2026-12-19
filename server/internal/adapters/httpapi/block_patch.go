@@ -9,8 +9,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // blockPatchRequest is the body of a block edit call.

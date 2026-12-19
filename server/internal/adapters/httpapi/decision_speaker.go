@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // threadParticipantsForDecision splits the live participants of a thread into

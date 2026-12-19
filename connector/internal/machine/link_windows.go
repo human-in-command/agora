@@ -20,7 +20,7 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 func (machineWindows) PointerPath() contract.Pointer { return windowsLink{} }

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 func (rt *Router) handleGetBlock(w http.ResponseWriter, r *http.Request) {

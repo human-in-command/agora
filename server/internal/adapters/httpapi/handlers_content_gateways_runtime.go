@@ -10,9 +10,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // --- Gateways runtime: activation, me/thread/wait/message/ask/document ---
@@ -203,7 +203,7 @@ func (rt *Router) handleActivateGateway(w http.ResponseWriter, r *http.Request) 
 	}
 	out := rt.enrichGuestViewJSON(r.Context(), res.View)
 	out.Token = ptrOf(res.Token)
-	out.Header = ptrOf("X-Agora-Passerelle")
+	out.Header = ptrOf("X-Odea-Passerelle")
 	WriteJSON(w, http.StatusOK, out)
 }
 

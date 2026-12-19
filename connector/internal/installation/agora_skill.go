@@ -19,8 +19,8 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/stale"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/stale"
 )
 
 // NamedSkill: the folder of a tool's `agora` skill.

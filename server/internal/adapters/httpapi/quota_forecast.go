@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // The history a quota forecast learns from, and the part of it served for the drawing. A

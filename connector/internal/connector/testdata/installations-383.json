@@ -5,39 +5,39 @@
    "version": "2.1.280",
    "etat": "confirme",
    "presentes": {
-    "agora/session.wake.push": {
+    "odea/session.wake.push": {
      "via": "session messaging socket (CLAUDE_CODE_MESSAGING_SOCKET)",
      "fiabilite": "observe"
     },
-    "agora/session.context.read": {
+    "odea/session.context.read": {
      "via": "session transcript: usage of the last assistant message (input + cache)",
      "fiabilite": "observe"
     },
-    "agora/session.model.read": {
+    "odea/session.model.read": {
      "via": "session transcript: model of the last assistant message",
      "fiabilite": "observe"
     },
-    "agora/session.busy.read": {
+    "odea/session.busy.read": {
      "via": "registry ~/.claude/sessions/<pid>.json: status busy (in turn), idle/waiting/shell (idle; shell: a background job)",
      "fiabilite": "observe"
     },
-    "agora/session.activity.read": {
+    "odea/session.activity.read": {
      "via": "registry ~/.claude/sessions/<pid>.json: status busy → working, waiting → waiting (waitingFor; permission prompt: pending call read from transcript), idle → idle, shell → idle \"background job\"; since s",
      "fiabilite": "observe"
     },
-    "agora/session.tokens.read": {
+    "odea/session.tokens.read": {
      "via": "session transcript: sum of message.usage, one count per message, excluding subagents",
      "fiabilite": "observe"
     },
-    "agora/session.permission.answer": {
+    "odea/session.permission.answer": {
      "via": "PermissionRequest hook: odea cale claude permission (human answer in Odea; without it, terminal dialog stays)",
      "fiabilite": "observe"
     },
-    "agora/host.session.spawn": {
+    "odea/host.session.spawn": {
      "via": "claude --bg [--remote-control <name>]: background session (Remote Control only if configured: tools.claude-code.remote_control)",
      "fiabilite": "observe"
     },
-    "agora/session.terminate": {
+    "odea/session.terminate": {
      "via": "claude stop <job>; not spawned: process from ~/.claude/sessions registry (key or pid, start verified), SIGTERM then SIGKILL",
      "fiabilite": "observe",
      "modes": [
@@ -45,20 +45,20 @@
       "pid"
      ]
     },
-    "agora/host.models.list": {
+    "odea/host.models.list": {
      "via": "catalogue_modeles",
      "fiabilite": "suppose"
     }
    },
    "absentes": {
-    "agora/session.compact.trigger": "adapter claude-code does not implement compacter() : Claude Code only compacts externally in -p/SDK mode, no path for an interactive session",
-    "agora/session.effort.set": "adapter claude-code does not implement poser_raisonnement()",
-    "agora/host.sessions.list": "sessions registry missing (~/.claude/sessions)"
+    "odea/session.compact.trigger": "adapter claude-code does not implement compacter() : Claude Code only compacts externally in -p/SDK mode, no path for an interactive session",
+    "odea/session.effort.set": "adapter claude-code does not implement poser_raisonnement()",
+    "odea/host.sessions.list": "sessions registry missing (~/.claude/sessions)"
    },
    "missing_kinds": {
-    "agora/session.compact.trigger": "unsupported",
-    "agora/session.effort.set": "unsupported",
-    "agora/host.sessions.list": "unavailable"
+    "odea/session.compact.trigger": "unsupported",
+    "odea/session.effort.set": "unsupported",
+    "odea/host.sessions.list": "unavailable"
    },
    "depots": [],
    "permission": "bypassPermissions",
@@ -135,56 +135,56 @@
    "version": "0.16.9",
    "etat": "confirme",
    "presentes": {
-    "agora/session.wake.push": {
+    "odea/session.wake.push": {
      "via": "ZCode mailbox (~/.zcode/mailbox/<session>/unread)",
      "fiabilite": "observe"
     },
-    "agora/session.context.read": {
+    "odea/session.context.read": {
      "via": "local ZCode database: input_tokens of the last main_turn request",
      "fiabilite": "observe"
     },
-    "agora/session.model.read": {
+    "odea/session.model.read": {
      "via": "local ZCode database: model_id of the last main_turn request",
      "fiabilite": "observe"
     },
-    "agora/session.busy.read": {
+    "odea/session.busy.read": {
      "via": "local ZCode database: last message of the session (user, or unfinished assistant or tool call), closed by turn_usage",
      "fiabilite": "observe"
     },
-    "agora/session.activity.read": {
+    "odea/session.activity.read": {
      "via": "local ZCode database: same as turn state (working or idle); permission waits are not visible there",
      "fiabilite": "observe"
     },
-    "agora/session.tokens.read": {
+    "odea/session.tokens.read": {
      "via": "local ZCode database: sum of session model_usage (uncached input), excluding subagents",
      "fiabilite": "observe"
     },
-    "agora/host.session.spawn": {
+    "odea/host.session.spawn": {
      "via": "held zcode app-server engine session, wake-up via session/send",
      "fiabilite": "observe"
     },
-    "agora/session.terminate": {
+    "odea/session.terminate": {
      "via": "session closed in the engine, conversation removed from restarts",
      "fiabilite": "observe"
     },
-    "agora/session.effort.set": {
+    "odea/session.effort.set": {
      "via": "session/setThoughtLevel on the held zcode app-server engine",
      "fiabilite": "observe"
     },
-    "agora/host.models.list": {
+    "odea/host.models.list": {
      "via": "catalogue_modeles",
      "fiabilite": "suppose"
     }
    },
    "absentes": {
-    "agora/session.permission.answer": "adapter zcode does not implement repondre_permission()",
-    "agora/session.compact.trigger": "adapter zcode does not implement compacter() : session/compact only exists in app-server, for sessions of its own process",
-    "agora/host.sessions.list": "adapter zcode does not implement lister_sessions() : ZCode has no registry of live sessions"
+    "odea/session.permission.answer": "adapter zcode does not implement repondre_permission()",
+    "odea/session.compact.trigger": "adapter zcode does not implement compacter() : session/compact only exists in app-server, for sessions of its own process",
+    "odea/host.sessions.list": "adapter zcode does not implement lister_sessions() : ZCode has no registry of live sessions"
    },
    "missing_kinds": {
-    "agora/session.permission.answer": "unsupported",
-    "agora/session.compact.trigger": "unsupported",
-    "agora/host.sessions.list": "unsupported"
+    "odea/session.permission.answer": "unsupported",
+    "odea/session.compact.trigger": "unsupported",
+    "odea/host.sessions.list": "unsupported"
    },
    "depots": [],
    "permission": "bypassPermissions",

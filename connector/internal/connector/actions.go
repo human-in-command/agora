@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/incidents"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/incidents"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 // maxReportS: the bound of the replay of reportAction — beyond it, the

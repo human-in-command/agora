@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 func writeFakeProc(t *testing.T, root string, pid int, comm, state string, ppid, ttyNr int, env map[string]string) {

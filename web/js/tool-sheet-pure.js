@@ -83,24 +83,24 @@ export const SUBJECTS = ['launch', 'talk', 'follow', 'plan', 'more'];
 /** The abilities that have words: their subject, and the capabilities each one reads. */
 /** @type {Array.<[string, string, string[]]>} */
 export const KNOW_HOW = [
-  ['launch', 'launch', ['agora/host.session.spawn']],
-  ['close', 'launch', ['agora/session.terminate']],
-  ['find', 'launch', ['agora/host.sessions.list']],
-  ['wake', 'talk', ['agora/session.wake.push']],
-  ['permission', 'talk', ['agora/session.permission.answer']],
-  ['effort', 'talk', ['agora/session.effort.set']],
-  ['compact', 'talk', ['agora/session.compact.trigger']],
-  ['state', 'follow', ['agora/session.busy.read', 'agora/session.activity.read']],
-  ['memory', 'follow', ['agora/session.context.read']],
-  ['model', 'follow', ['agora/session.model.read']],
-  ['usage', 'follow', ['agora/session.tokens.read']],
-  ['models', 'plan', ['agora/host.models.list']],
+  ['launch', 'launch', ['odea/host.session.spawn']],
+  ['close', 'launch', ['odea/session.terminate']],
+  ['find', 'launch', ['odea/host.sessions.list']],
+  ['wake', 'talk', ['odea/session.wake.push']],
+  ['permission', 'talk', ['odea/session.permission.answer']],
+  ['effort', 'talk', ['odea/session.effort.set']],
+  ['compact', 'talk', ['odea/session.compact.trigger']],
+  ['state', 'follow', ['odea/session.busy.read', 'odea/session.activity.read']],
+  ['memory', 'follow', ['odea/session.context.read']],
+  ['model', 'follow', ['odea/session.model.read']],
+  ['usage', 'follow', ['odea/session.tokens.read']],
+  ['models', 'plan', ['odea/host.models.list']],
 ];
 
 // Capabilities outside the tool capabilities view:
 // - host.fs.browse belongs to the machine itself, not its tools
 // - account.quota.read belongs to Subscriptions, not the tool sheet
-const OUT_OF_TOOL_SCOPE = new Set(['agora/host.fs.browse', 'agora/account.quota.read']);
+const OUT_OF_TOOL_SCOPE = new Set(['odea/host.fs.browse', 'odea/account.quota.read']);
 
 // Abilities hidden while 0 adapters across all machines declare them yes;
 // they reappear automatically as soon as any adapter implements them.
@@ -114,7 +114,7 @@ const subjectOf = (id) => {
   return name.endsWith('.read') ? 'follow' : 'talk';
 };
 
-/** A readable name for an ability without words ("agora/session.terminal.open": "Session terminal open"). */
+/** A readable name for an ability without words ("odea/session.terminal.open": "Session terminal open"). */
 /** @param {string} id @returns {string} */
 export function plainName(id) {
   const words = String(id).split('/').pop().split(/[._-]+/).filter(Boolean).join(' ');

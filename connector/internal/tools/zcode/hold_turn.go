@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/incidents"
+	"odea/connector/internal/incidents"
 )
 
 // sendHold: a turn through the conversation's live engine.

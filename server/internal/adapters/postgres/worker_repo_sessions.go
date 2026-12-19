@@ -8,8 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // Session housekeeping repository: threadless sessions, silent launches,
@@ -39,12 +39,12 @@ func (r *WorkerRepo) ListThreadlessSessions(ctx context.Context) ([]ports.Worker
 		       s.started_at,
 		       (SELECT la.origin_thread_id FROM actions la
 		        WHERE la.target_session_id = s.id
-		          AND la.type IN ('agora/host.session.spawn', 'launch')
+		          AND la.type IN ('odea/host.session.spawn', 'launch')
 		        ORDER BY la.id DESC LIMIT 1),
 		       EXISTS (
 		           SELECT 1 FROM actions ta
 		           WHERE ta.target_session_id = s.id
-		             AND ta.type IN ('agora/session.terminate', 'terminate')
+		             AND ta.type IN ('odea/session.terminate', 'terminate')
 		             AND ta.state IN ('requested', 'in_progress')
 		       ),
 		       EXISTS (
@@ -73,7 +73,7 @@ func (r *WorkerRepo) ListThreadlessSessions(ctx context.Context) ([]ports.Worker
 		  AND EXISTS (
 		      SELECT 1 FROM actions la
 		      WHERE la.target_session_id = s.id
-		        AND la.type IN ('agora/host.session.spawn', 'launch')
+		        AND la.type IN ('odea/host.session.spawn', 'launch')
 		  )
 		  AND EXISTS (
 		      SELECT 1 FROM thread_participants tp
@@ -168,7 +168,7 @@ func (r *WorkerRepo) ListSilentLaunches(ctx context.Context, olderThan, newerTha
 		FROM actions a
 		LEFT JOIN installations i ON i.id = a.target_installation_id
 		LEFT JOIN machines m ON m.id = i.machine_id
-		WHERE a.type IN ('agora/host.session.spawn', 'launch')
+		WHERE a.type IN ('odea/host.session.spawn', 'launch')
 		  AND a.state = 'done'
 		  AND a.target_session_id IS NULL
 		  AND (a.result IS NULL OR (a.result->>'session_id') IS NULL)
@@ -518,7 +518,7 @@ func (r *WorkerRepo) CancelCompactionsOfEndedSessions(ctx context.Context, now t
 		FROM sessions s
 		WHERE a.target_session_id = s.id
 		  AND s.ended_at IS NOT NULL
-		  AND a.type IN ('agora/session.compact', 'compact', 'compacter')
+		  AND a.type IN ('odea/session.compact', 'compact', 'compacter')
 		  AND a.state IN ('requested', 'in_progress')
 		RETURNING a.id
 	`, now)

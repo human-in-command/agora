@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
 )
 
 // -- doc list --

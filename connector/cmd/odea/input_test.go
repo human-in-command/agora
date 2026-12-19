@@ -8,7 +8,7 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"agora/connector/internal/grammar"
+	"odea/connector/internal/grammar"
 )
 
 // "déjà reçu" as measured on a Windows machine.

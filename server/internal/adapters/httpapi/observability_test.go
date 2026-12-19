@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func TestRouteFamilyBounded(t *testing.T) {
@@ -109,20 +109,20 @@ func TestHealthzAndEnrichedMetrics(t *testing.T) {
 	body := rec.Body.String()
 
 	expectedSnippets := []string{
-		`agora_build_info{version="0.9.5",commit="deadbeef",go_version="` + runtime.Version() + `"} 1`,
-		`# TYPE agora_http_request_duration_seconds histogram`,
-		`agora_http_request_duration_seconds_bucket{route_family="threads",status_class="2xx",le="0.025"} 1`,
-		`agora_http_request_duration_seconds_bucket{route_family="threads",status_class="2xx",le="+Inf"} 1`,
-		`agora_http_request_duration_seconds_count{route_family="threads",status_class="2xx"} 1`,
-		`agora_http_request_duration_seconds_count{route_family="connector",status_class="2xx"} 1`,
-		`agora_http_request_duration_seconds_count{route_family="attachments",status_class="4xx"} 1`,
-		`agora_sse_active_streams 1`,
+		`odea_build_info{version="0.9.5",commit="deadbeef",go_version="` + runtime.Version() + `"} 1`,
+		`# TYPE odea_http_request_duration_seconds histogram`,
+		`odea_http_request_duration_seconds_bucket{route_family="threads",status_class="2xx",le="0.025"} 1`,
+		`odea_http_request_duration_seconds_bucket{route_family="threads",status_class="2xx",le="+Inf"} 1`,
+		`odea_http_request_duration_seconds_count{route_family="threads",status_class="2xx"} 1`,
+		`odea_http_request_duration_seconds_count{route_family="connector",status_class="2xx"} 1`,
+		`odea_http_request_duration_seconds_count{route_family="attachments",status_class="4xx"} 1`,
+		`odea_sse_active_streams 1`,
 		`go_goroutines `,
 		`go_memstats_alloc_bytes `,
 		`go_memstats_heap_inuse_bytes `,
 		`go_memstats_sys_bytes `,
 		`go_gc_completed_cycles_total `,
-		`agora_db_pool_acquired_conns 2`,
+		`odea_db_pool_acquired_conns 2`,
 	}
 	for _, want := range expectedSnippets {
 		if !strings.Contains(body, want) {
@@ -204,7 +204,7 @@ func TestSSEActiveStreamsGaugeLifecycle(t *testing.T) {
 	}
 	if got := metrics.sseActiveStreams.Load(); got != 1 {
 		cancel()
-		t.Fatalf("agora_sse_active_streams while open = %d, want 1", got)
+		t.Fatalf("odea_sse_active_streams while open = %d, want 1", got)
 	}
 
 	cancel()
@@ -215,7 +215,7 @@ func TestSSEActiveStreamsGaugeLifecycle(t *testing.T) {
 	}
 
 	if got := metrics.sseActiveStreams.Load(); got != 0 {
-		t.Fatalf("agora_sse_active_streams after close = %d, want 0", got)
+		t.Fatalf("odea_sse_active_streams after close = %d, want 0", got)
 	}
 }
 
@@ -264,7 +264,7 @@ func TestUITelemetryJSErrorIngestionAndMetrics(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/v3/ui/telemetry", bytes.NewReader(raw)).
 		WithContext(context.WithValue(context.Background(), actorContextKey{}, actor))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	rec := httptest.NewRecorder()
 
 	rt.handleUITelemetry(rec, req)
@@ -288,13 +288,13 @@ func TestUITelemetryJSErrorIngestionAndMetrics(t *testing.T) {
 		t.Fatal("expected js_error detail to be truncated to 500 runes in log output")
 	}
 
-	// Verify /metrics exposes agora_ui_js_errors_total counters.
+	// Verify /metrics exposes odea_ui_js_errors_total counters.
 	mRec := httptest.NewRecorder()
 	metrics.ServeHTTP(mRec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	mBody := mRec.Body.String()
 	for _, want := range []string{
-		`agora_ui_js_errors_total{kind="js_error"} 1`,
-		`agora_ui_js_errors_total{kind="js_unhandled_rejection"} 1`,
+		`odea_ui_js_errors_total{kind="js_error"} 1`,
+		`odea_ui_js_errors_total{kind="js_unhandled_rejection"} 1`,
 	} {
 		if !strings.Contains(mBody, want) {
 			t.Fatalf("expected %q in /metrics output:\n%s", want, mBody)

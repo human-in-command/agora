@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/ports"
 )
 
 func TestUIForYouAbandonedHandoffsFiltering(t *testing.T) {
@@ -120,7 +120,7 @@ func TestUIForYouAbandonedHandoffsFiltering(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/v3/ui/for-you", nil)
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Cookie", "odea_interface="+rawTok)
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

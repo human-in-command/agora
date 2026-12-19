@@ -22,9 +22,9 @@ import (
 	"os"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/loginpilot"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/loginpilot"
+	"odea/connector/internal/pyjson"
 )
 
 // The paces of the `status` reads (variables: tests shorten them).

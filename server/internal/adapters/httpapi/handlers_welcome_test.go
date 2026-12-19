@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/ports"
 )
 
 func TestWelcomeSheetPGIntegration(t *testing.T) {
@@ -68,7 +68,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		"personal_code": "super-secret-code-1234"
 	}`)))
 	setupReq.Header.Set("Content-Type", "application/json")
-	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupReq.Header.Set("X-Odea-Interface", "1")
 	setupResp, err := httpClient.Do(setupReq)
 	if err != nil {
 		t.Fatalf("setup request: %v", err)
@@ -105,7 +105,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 
 	appReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v3/admin/enrollments/"+enrData.UserCode+"/approve", bytes.NewReader([]byte(`{}`)))
 	appReq.Header.Set("Content-Type", "application/json")
-	appReq.Header.Set("X-Agora-Interface", "1")
+	appReq.Header.Set("X-Odea-Interface", "1")
 	appReq.AddCookie(uiCookie)
 	appResp, err := httpClient.Do(appReq)
 	if err != nil {
@@ -137,7 +137,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 		body := fmt.Sprintf(`{"agent_type":"claude-code","name":%q,"repo":"demo-repo","role":%q,"cwd":"/home/dev/projects/demo-repo"}`, name, role)
 		req, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v3/sessions", bytes.NewReader([]byte(body)))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Agora-Token", pollData.Token)
+		req.Header.Set("X-Odea-Token", pollData.Token)
 		resp, err := httpClient.Do(req)
 		if err != nil {
 			t.Fatalf("declare %s: %v", name, err)
@@ -271,7 +271,7 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 			requester_handle, origin_thread_id, depth, state, parameters
 		)
 		VALUES (
-			'agora/host.session.spawn', $1, 'agent', $2, $3,
+			'odea/host.session.spawn', $1, 'agent', $2, $3,
 			'peer@devbox', $4, 1, 'done', '{"model":"claude-sonnet-4-5","model_source":"requested"}'::jsonb
 		)
 	`, sess1ID, agent2ID, sess2ID, threadID); err != nil {
@@ -286,8 +286,8 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	// 3. Call GET /welcome?format=text&access=command WITHOUT Accept: text/plain.
 	textReq, _ := http.NewRequest(http.MethodGet,
 		fmt.Sprintf("%s/api/v3/sessions/%d/welcome?format=text&access=command", srv.URL, sess1ID), nil)
-	textReq.Header.Set("X-Agora-Token", pollData.Token)
-	textReq.Header.Set("X-Agora-Session", sess1Code)
+	textReq.Header.Set("X-Odea-Token", pollData.Token)
+	textReq.Header.Set("X-Odea-Session", sess1Code)
 	textResp, err := httpClient.Do(textReq)
 	if err != nil {
 		t.Fatalf("GET welcome text: %v", err)
@@ -337,8 +337,8 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	// Verify short sheet renders fresh threads + unread in full (under budget without command list).
 	shortReq, _ := http.NewRequest(http.MethodGet,
 		fmt.Sprintf("%s/api/v3/sessions/%d/welcome?format=text&short=true&access=command", srv.URL, sess1ID), nil)
-	shortReq.Header.Set("X-Agora-Token", pollData.Token)
-	shortReq.Header.Set("X-Agora-Session", sess1Code)
+	shortReq.Header.Set("X-Odea-Token", pollData.Token)
+	shortReq.Header.Set("X-Odea-Session", sess1Code)
 	shortResp, err := httpClient.Do(shortReq)
 	if err != nil {
 		t.Fatalf("GET welcome short text: %v", err)
@@ -398,8 +398,8 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	// 5. Call GET /welcome?format=json&short=1&access=command and check backward-compatible + structured keys.
 	jsonReq, _ := http.NewRequest(http.MethodGet,
 		fmt.Sprintf("%s/api/v3/sessions/%d/welcome?format=json&short=1&access=command", srv.URL, sess1ID), nil)
-	jsonReq.Header.Set("X-Agora-Token", pollData.Token)
-	jsonReq.Header.Set("X-Agora-Session", sess1Code)
+	jsonReq.Header.Set("X-Odea-Token", pollData.Token)
+	jsonReq.Header.Set("X-Odea-Session", sess1Code)
 	jsonResp, err := httpClient.Do(jsonReq)
 	if err != nil {
 		t.Fatalf("GET welcome json: %v", err)
@@ -431,8 +431,8 @@ func TestWelcomeSheetPGIntegration(t *testing.T) {
 	// 6. Foreign session cannot read sess1's welcome sheet.
 	forbReq, _ := http.NewRequest(http.MethodGet,
 		fmt.Sprintf("%s/api/v3/sessions/%d/welcome?format=text", srv.URL, sess1ID), nil)
-	forbReq.Header.Set("X-Agora-Token", pollData.Token)
-	forbReq.Header.Set("X-Agora-Session", sess2Code)
+	forbReq.Header.Set("X-Odea-Token", pollData.Token)
+	forbReq.Header.Set("X-Odea-Session", sess2Code)
 	forbResp, err := httpClient.Do(forbReq)
 	if err != nil {
 		t.Fatalf("GET foreign welcome: %v", err)

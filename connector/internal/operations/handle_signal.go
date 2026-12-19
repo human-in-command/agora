@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"math"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/local"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/words"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/local"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/words"
 )
 
 func (sv *Service) signal(name string, f Signal, sig any, pid int, aPID bool) (out *pyjson.Object) {

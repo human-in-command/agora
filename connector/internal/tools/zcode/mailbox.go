@@ -7,8 +7,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
 )
 
 // mailboxesRoot: raw ZCODE_MAILBOX_ROOT (without `~` expanded), otherwise Mailboxes —

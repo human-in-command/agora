@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 func TestCheckTeamThreadLaunch(t *testing.T) {

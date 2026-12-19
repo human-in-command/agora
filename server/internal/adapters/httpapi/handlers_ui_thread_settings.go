@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 type threadPinJSON struct {
@@ -377,7 +377,7 @@ func (rt *Router) handleAgentOpenThreadToTeam(w http.ResponseWriter, r *http.Req
 		WriteError(w, r, rt.deps.Logger, domain.Unauthorized(
 			apiv3.CodeSessionRequired,
 			"An authenticated agent session or UI operator is required.",
-			"Provide X-Agora-Session alongside X-Agora-Token.",
+			"Provide X-Odea-Session alongside X-Odea-Token.",
 		))
 		return
 	}

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 type stubTxManager struct{}
@@ -542,7 +542,7 @@ func TestRunCreditFailoverTick_IncludesNameAndReasoning(t *testing.T) {
 						MachineID:     4,
 						Tool:          "gemini",
 						ToolAccountID: &acc2ID,
-						Capabilities:  json.RawMessage(`{"presentes":{"agora/host.session.spawn":{"via":"cli"}},"modeles":[{"id":"gemini-2.5-pro"}]}`),
+						Capabilities:  json.RawMessage(`{"presentes":{"odea/host.session.spawn":{"via":"cli"}},"modeles":[{"id":"gemini-2.5-pro"}]}`),
 					},
 				},
 			},

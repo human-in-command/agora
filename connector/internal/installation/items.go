@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"agora/connector/internal/words"
+	"odea/connector/internal/words"
 )
 
 // The kinds of elements presented for confirmation.

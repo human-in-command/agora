@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // TestWarmHibernateWakeKeepsSetupAndFallsBackPG17 checks, on real PostgreSQL 17,
@@ -147,7 +147,7 @@ func TestWarmHibernateWakeKeepsSetupAndFallsBackPG17(t *testing.T) {
 		var tool *string
 		if err := pool.QueryRow(ctx, `
 			SELECT parameters->>'tool' FROM actions
-			WHERE type = 'agora/host.session.spawn' AND parameters->>'handoff_id' = $1
+			WHERE type = 'odea/host.session.spawn' AND parameters->>'handoff_id' = $1
 			ORDER BY id DESC LIMIT 1
 		`, fmt.Sprint(handoffID)).Scan(&tool); err != nil {
 			return ""

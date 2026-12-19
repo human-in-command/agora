@@ -23,12 +23,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/server/internal/testpg"
 )
 
 type w5bSpyBus struct {
@@ -412,7 +412,7 @@ func TestWave5BContentMediaGatewayIntegration(t *testing.T) {
 		req := httptest.NewRequest(method, path, rdr)
 		req.RemoteAddr = "127.0.0.1:12345"
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
@@ -552,7 +552,7 @@ func TestWave5BContentMediaGatewayIntegration(t *testing.T) {
 		payload := fmt.Sprintf(`{"content":"reply via %s", %q: %d}`, key, key, seedMsgID)
 		req := httptest.NewRequest(http.MethodPost, "/api/v3/gateway/messages", strings.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Agora-Passerelle", gwTok)
+		req.Header.Set("X-Odea-Passerelle", gwTok)
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		if rec.Code != http.StatusCreated {

@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/domain"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/domain"
 )
 
 func startTestMinIO(t *testing.T) *s3.ObjectStore {

@@ -4,13 +4,13 @@ package postgres
 // block choice column resolution used by deck reads.
 
 import (
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // blockNullableColumns holds the nullable columns shared by the single- and

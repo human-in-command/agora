@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // deckFileLineResponse is the thread message that reports the file.

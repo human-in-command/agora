@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/tools/turnspine"
+	"odea/connector/internal/tools/turnspine"
 )
 
 const (

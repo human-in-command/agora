@@ -5,19 +5,19 @@ package tools
 import (
 	"os"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/tools/claude"
-	"agora/connector/internal/tools/codex"
-	"agora/connector/internal/tools/cursor"
-	"agora/connector/internal/tools/dsh"
-	"agora/connector/internal/tools/gemini"
-	"agora/connector/internal/tools/grok"
-	"agora/connector/internal/tools/opencode"
-	"agora/connector/internal/tools/pi"
-	"agora/connector/internal/tools/vibe"
-	"agora/connector/internal/tools/zcode"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/tools/claude"
+	"odea/connector/internal/tools/codex"
+	"odea/connector/internal/tools/cursor"
+	"odea/connector/internal/tools/dsh"
+	"odea/connector/internal/tools/gemini"
+	"odea/connector/internal/tools/grok"
+	"odea/connector/internal/tools/opencode"
+	"odea/connector/internal/tools/pi"
+	"odea/connector/internal/tools/vibe"
+	"odea/connector/internal/tools/zcode"
 )
 
 // All: the adapters, in the Python registration order (Claude Code, then

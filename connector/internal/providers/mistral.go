@@ -29,10 +29,10 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/shared/apiv3"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/shared/apiv3"
 )
 
 const (
@@ -74,7 +74,7 @@ func (*Mistral) Label() string { return "Mistral" }
 func (*Mistral) WhyNot() map[string]string { return nil }
 
 func (*Mistral) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/account.quota.read": {
+	return map[string]contract.Means{"odea/account.quota.read": {
 		Via: "GET api.mistral.ai/v1/billing/budget and /subscription with the key", Reliability: contract.Observed,
 	}}
 }

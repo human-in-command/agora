@@ -15,11 +15,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.uber.org/goleak"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/server/internal/testpg"
 )
 
 // fakeEventBus captures published events for assertions in worker tests.
@@ -377,7 +377,7 @@ func TestWorkerServiceIntegration(t *testing.T) {
 			INSERT INTO actions (
 				type, target_installation_id, requester_kind, requester_handle,
 				origin_thread_id, depth, state, requested_at
-			) VALUES ('agora/host.session.spawn', $1, 'operator', 'Odea', $2, 1, 'requested', $3)
+			) VALUES ('odea/host.session.spawn', $1, 'operator', 'Odea', $2, 1, 'requested', $3)
 			RETURNING id
 		`, instID, fx.threadID, baseNow.Add(-20*time.Minute)).Scan(&actionID); err != nil {
 			t.Fatalf("seed orphan action: %v", err)
@@ -513,7 +513,7 @@ func TestWorkerServiceIntegration(t *testing.T) {
 			INSERT INTO actions (
 				type, target_installation_id, requester_kind, requester_handle,
 				origin_thread_id, depth, state, requested_at, finished_at
-			) VALUES ('agora/host.session.spawn', $1, 'operator', 'Odea', $2, 1, 'done', $3, $4)
+			) VALUES ('odea/host.session.spawn', $1, 'operator', 'Odea', $2, 1, 'done', $3, $4)
 			RETURNING id
 		`, instID, fx.threadID, baseNow.Add(-3*time.Minute), baseNow.Add(-2*time.Minute)).Scan(&silentActID); err != nil {
 			t.Fatalf("seed silent launch: %v", err)

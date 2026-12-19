@@ -8,12 +8,6 @@ import (
 // mirrors the exact keys and nullability the previous untyped literals
 // produced: nullable fields use pointers, optional fields use omitempty.
 
-// uiMessageCreatedEvent is the SSE payload published on "message.created".
-type uiMessageCreatedEvent struct {
-	ThreadID  int64 `json:"thread_id"`
-	MessageID int64 `json:"message_id"`
-}
-
 // uiPostedMessageAuthor is the author object of a message posted from the UI.
 type uiPostedMessageAuthor struct {
 	Handle      string  `json:"handle"`

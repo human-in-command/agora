@@ -30,9 +30,9 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/loginpilot"
-	"agora/connector/internal/zcodevault"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/loginpilot"
+	"odea/connector/internal/zcodevault"
 )
 
 // zaiRefusal: the last refusal of the OAuth token by Z.ai (fingerprint of the

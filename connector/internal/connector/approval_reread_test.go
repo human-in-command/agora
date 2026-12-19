@@ -15,10 +15,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // approvalTool: refuses a spawn while the connector does not approve its

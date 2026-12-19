@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 type o2SpyEventBus struct {
@@ -196,7 +196,7 @@ func TestOpusAuditO2Integration(t *testing.T) {
 		"display_name":      "Operator",
 		"organization_name": "Audit Org",
 		"personal_code":     "audit-secret-code-2026",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%v", setupResp.StatusCode, setupJSON)
 	}
@@ -211,8 +211,8 @@ func TestOpusAuditO2Integration(t *testing.T) {
 		t.Fatalf("missing interface cookie from setup (%v)", setupJSON)
 	}
 	opHeaders := map[string]string{
-		"Cookie":            opCookie,
-		"X-Agora-Interface": "1",
+		"Cookie":           opCookie,
+		"X-Odea-Interface": "1",
 	}
 
 	var ownerUserID int64
@@ -253,14 +253,14 @@ func TestOpusAuditO2Integration(t *testing.T) {
 		"name":       "worker",
 		"agent_type": "claude-code",
 		"repo":       "demo",
-	}, map[string]string{"X-Agora-Token": machToken})
+	}, map[string]string{"X-Odea-Token": machToken})
 	if sessResp.StatusCode != http.StatusOK && sessResp.StatusCode != http.StatusCreated {
 		t.Fatalf("declare session status=%d body=%v", sessResp.StatusCode, sessJSON)
 	}
 	sessCode := sessJSON["code"].(string)
 	sessHeaders := map[string]string{
-		"X-Agora-Token":   machToken,
-		"X-Agora-Session": sessCode,
+		"X-Odea-Token":   machToken,
+		"X-Odea-Session": sessCode,
 	}
 
 	// Create a personal thread as operator (adds operator@agora as human participant)
@@ -489,7 +489,7 @@ func TestOpusAuditO2Integration(t *testing.T) {
 		}
 		req.Header.Set("Content-Type", "image/png")
 		req.Header.Set("Cookie", opCookie)
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		upResp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatalf("upload attachment: %v", err)
@@ -574,7 +574,7 @@ func TestOpusAuditO2Integration(t *testing.T) {
 		}
 		req.Header.Set("Content-Type", "application/octet-stream")
 		req.Header.Set("Cookie", opCookie)
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		upResp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatalf("sniff upload: %v", err)
@@ -599,7 +599,7 @@ func TestOpusAuditO2Integration(t *testing.T) {
 		}
 		bigReq.Header.Set("Content-Type", "image/png")
 		bigReq.Header.Set("Cookie", opCookie)
-		bigReq.Header.Set("X-Agora-Interface", "1")
+		bigReq.Header.Set("X-Odea-Interface", "1")
 		bigUpResp, err := http.DefaultClient.Do(bigReq)
 		if err != nil {
 			t.Fatalf("huge upload: %v", err)
@@ -618,7 +618,7 @@ func TestOpusAuditO2Integration(t *testing.T) {
 			t.Fatalf("new thumb req: %v", err)
 		}
 		thumbReq.Header.Set("Cookie", opCookie)
-		thumbReq.Header.Set("X-Agora-Interface", "1")
+		thumbReq.Header.Set("X-Odea-Interface", "1")
 		thumbResp, err := http.DefaultClient.Do(thumbReq)
 		if err != nil {
 			t.Fatalf("thumb req: %v", err)

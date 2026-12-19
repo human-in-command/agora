@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // MachineService provides machine directory queries for agents and operators.
@@ -53,7 +53,7 @@ func ValidateSelfRevoke(actor domain.Actor, kind string, isInterface bool) error
 		return domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"Only a machine token can revoke itself.",
-			"Authenticate with a machine X-Agora-Token or revoke from the web interface.",
+			"Authenticate with a machine X-Odea-Token or revoke from the web interface.",
 		)
 	}
 	if actor.MachineIsInterface || isInterface {

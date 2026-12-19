@@ -16,8 +16,8 @@ import (
 	_ "time/tzdata" // Paris time everywhere, Windows included
 	"unicode"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/pyjson"
 )
 
 // Paris: the user's time zone.

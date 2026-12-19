@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // wave4bEnv bundles a real PostgreSQL schema with the services under test and one owner universe.

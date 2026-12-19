@@ -3,8 +3,8 @@ package connector
 import (
 	"testing"
 
-	"agora/connector/internal/tools/claude"
-	"agora/connector/internal/tools/gemini"
+	"odea/connector/internal/tools/claude"
+	"odea/connector/internal/tools/gemini"
 )
 
 func TestOutOfCreditSignalClaudeAndGemini(t *testing.T) {

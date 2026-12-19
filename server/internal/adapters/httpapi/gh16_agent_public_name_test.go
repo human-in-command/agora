@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/server/internal/testpg"
 )
 
 // TestGH16_HideFolderNameInPublicAgentNamesPG17 verifies owner vs. other-user
@@ -126,8 +126,8 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 			t.Fatalf("seed ui_session %s: %v", login, err)
 		}
 		return uid, map[string]string{
-			"Cookie":            "odea_interface=" + rawTok,
-			"X-Agora-Interface": "1",
+			"Cookie":           "odea_interface=" + rawTok,
+			"X-Odea-Interface": "1",
 		}
 	}
 
@@ -279,9 +279,9 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 		t.Fatalf("seed availBob: %v", err)
 	}
 
-	hdrAliceSheet := map[string]string{"X-Agora-Token": tokAlice, "X-Agora-Session": "as001"}
-	hdrAliceFallback := map[string]string{"X-Agora-Token": tokAlice, "X-Agora-Session": "af001"}
-	hdrBob := map[string]string{"X-Agora-Token": tokBob, "X-Agora-Session": "bb001"}
+	hdrAliceSheet := map[string]string{"X-Odea-Token": tokAlice, "X-Odea-Session": "as001"}
+	hdrAliceFallback := map[string]string{"X-Odea-Token": tokAlice, "X-Odea-Session": "af001"}
+	hdrBob := map[string]string{"X-Odea-Token": tokBob, "X-Odea-Session": "bb001"}
 
 	const (
 		wantSheetPublic    = "Billing Platform · Claude Code"
@@ -865,8 +865,8 @@ func TestGH16_HideFolderNameInPublicAgentNamesPG17(t *testing.T) {
 			t.Fatalf("seed availBobHom: %v", err)
 		}
 
-		hdrAliceHom := map[string]string{"X-Agora-Token": tokAliceHom, "X-Agora-Session": "ah001"}
-		hdrBobHom := map[string]string{"X-Agora-Token": tokBobHom, "X-Agora-Session": "bh001"}
+		hdrAliceHom := map[string]string{"X-Odea-Token": tokAliceHom, "X-Odea-Session": "ah001"}
+		hdrBobHom := map[string]string{"X-Odea-Token": tokBobHom, "X-Odea-Session": "bh001"}
 
 		// Create a shared thread containing BOTH homonymous agents (api-claude@workstation for Alice and Bob).
 		rHomTh, homThBody, rawHomTh := doJSON(http.MethodPost, "/api/v3/threads", map[string]any{

@@ -3,8 +3,8 @@ package claude
 import (
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 func entry(t *testing.T, j string) *pyjson.Object {

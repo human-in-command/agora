@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 type secretTestEvent struct {
@@ -157,7 +157,7 @@ func TestAgentToHumanSecretsIntegration(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Test Org",
 		"personal_code":     "super-secret-code-1234",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status = %d, body = %s", setupResp.StatusCode, string(rawSetup))
 	}
@@ -172,8 +172,8 @@ func TestAgentToHumanSecretsIntegration(t *testing.T) {
 		t.Fatalf("missing interface cookie from setup (%v)", setupJSON)
 	}
 	opHeaders := map[string]string{
-		"Cookie":            opCookie,
-		"X-Agora-Interface": "1",
+		"Cookie":           opCookie,
+		"X-Odea-Interface": "1",
 	}
 
 	var ownerUserID int64
@@ -204,7 +204,7 @@ func TestAgentToHumanSecretsIntegration(t *testing.T) {
 		t.Fatalf("poll enrollment token status = %d, body = %s", pollResp.StatusCode, string(rawPoll))
 	}
 	machToken := pollJSON["token"].(string)
-	machHeaders := map[string]string{"X-Agora-Token": machToken}
+	machHeaders := map[string]string{"X-Odea-Token": machToken}
 
 	openSess := func(name, role string) map[string]string {
 		resp, out, raw := doJSON(http.MethodPost, "/api/v3/sessions", map[string]any{
@@ -218,8 +218,8 @@ func TestAgentToHumanSecretsIntegration(t *testing.T) {
 		}
 		code := out["code"].(string)
 		return map[string]string{
-			"X-Agora-Token":   machToken,
-			"X-Agora-Session": code,
+			"X-Odea-Token":   machToken,
+			"X-Odea-Session": code,
 		}
 	}
 	agentHeaders := openSess("backend-agent", "backend")
@@ -248,7 +248,7 @@ func TestAgentToHumanSecretsIntegration(t *testing.T) {
 	if gwActResp.StatusCode != http.StatusOK {
 		t.Fatalf("activate gateway status = %d, body = %s", gwActResp.StatusCode, string(rawGwAct))
 	}
-	guestHeaders := map[string]string{"X-Agora-Passerelle": gwActJSON["token"].(string)}
+	guestHeaders := map[string]string{"X-Odea-Passerelle": gwActJSON["token"].(string)}
 
 	// 4. Non-participant agent and operator cannot entrust a for_human secret (403).
 	respNonPart, _, _ := doJSON(http.MethodPost, fmt.Sprintf("/api/v3/threads/%d/secrets", threadID), map[string]any{

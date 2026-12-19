@@ -4,11 +4,11 @@ import (
 	"slices"
 	"testing"
 
-	"agora/connector/internal/config"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/mcpconf"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/config"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/mcpconf"
+	"odea/connector/internal/pyjson"
 )
 
 func TestAllowedGlobalMCPsConfigRoundTripAndWiring(t *testing.T) {

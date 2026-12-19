@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/ports"
+	"odea/server/internal/ports"
 )
 
 func TestHealthMetricsAndErrorEnvelopes(t *testing.T) {
@@ -74,11 +74,11 @@ func TestHealthMetricsAndErrorEnvelopes(t *testing.T) {
 		}
 		body := rec.Body.String()
 		for _, want := range []string{
-			"agora_http_requests_total",
-			"agora_http_request_duration_seconds_count",
-			"agora_db_pool_acquired_conns 1",
-			"agora_db_pool_idle_conns 2",
-			"agora_db_pool_total_conns 3",
+			"odea_http_requests_total",
+			"odea_http_request_duration_seconds_count",
+			"odea_db_pool_acquired_conns 1",
+			"odea_db_pool_idle_conns 2",
+			"odea_db_pool_total_conns 3",
 		} {
 			if !strings.Contains(body, want) {
 				t.Fatalf("expected %q in /metrics output:\n%s", want, body)

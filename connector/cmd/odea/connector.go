@@ -15,16 +15,16 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/config"
-	"agora/connector/internal/connector"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/reaper"
-	"agora/connector/internal/state"
-	"agora/connector/internal/version"
-	"agora/connector/internal/words"
+	"odea/connector/internal/config"
+	"odea/connector/internal/connector"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/reaper"
+	"odea/connector/internal/state"
+	"odea/connector/internal/version"
+	"odea/connector/internal/words"
 )
 
 // lockPaths returns the single-instance lock path.

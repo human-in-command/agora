@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // errTurn: a failed turn, with the payload of turn.failed (the engine's "retryable"

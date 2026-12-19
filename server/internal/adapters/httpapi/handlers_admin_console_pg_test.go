@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
+	"odea/server/internal/ports"
 )
 
 // End-to-end sealing of the cloisonned /admin console overview against a real
@@ -77,7 +77,7 @@ func TestAdminConsoleOverviewSealingPG17(t *testing.T) {
 			t.Fatalf("new request %s: %v", path, err)
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		if cookie != nil {
 			req.AddCookie(cookie)
 		}
@@ -185,7 +185,7 @@ func TestAdminConsoleOverviewSealingPG17(t *testing.T) {
 		if err != nil {
 			t.Fatalf("new overview request: %v", err)
 		}
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		if cookie != nil {
 			req.AddCookie(cookie)
 		}

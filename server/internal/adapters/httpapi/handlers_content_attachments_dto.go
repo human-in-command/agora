@@ -3,7 +3,7 @@ package httpapi
 import (
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // attachmentResponse is the wire shape of one attachment, shared by the upload,

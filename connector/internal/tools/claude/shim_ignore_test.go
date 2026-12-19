@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // A startup hook shim that declares nothing says so in one log line ("hook

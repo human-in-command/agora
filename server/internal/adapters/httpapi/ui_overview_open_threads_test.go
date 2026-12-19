@@ -11,12 +11,12 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // TestUIOverviewNeverEvictsOpenThreadsPG17 verifies that recently closed or archived threads
@@ -68,7 +68,7 @@ func TestUIOverviewNeverEvictsOpenThreadsPG17(t *testing.T) {
 	setupBody := strings.NewReader(`{"login":"operator","email":"operator@example.com","display_name":"Operator","organization_name":"Org","personal_code":"overview-open-threads-2026"}`)
 	setupReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/api/v3/ui/setup", setupBody)
 	setupReq.Header.Set("Content-Type", "application/json")
-	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupReq.Header.Set("X-Odea-Interface", "1")
 	setupResp, err := srv.Client().Do(setupReq)
 	if err != nil || setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup failed: %v %v", err, setupResp)
@@ -162,7 +162,7 @@ func TestUIOverviewNeverEvictsOpenThreadsPG17(t *testing.T) {
 
 	req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v3/ui/overview?window_h=3", nil)
 	req.AddCookie(&http.Cookie{Name: "odea_interface", Value: cookie})
-	req.Header.Set("X-Agora-Interface", "1")
+	req.Header.Set("X-Odea-Interface", "1")
 	resp, err := srv.Client().Do(req)
 	if err != nil {
 		t.Fatalf("GET /api/v3/ui/overview: %v", err)

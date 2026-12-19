@@ -1,7 +1,7 @@
 package operations
 
 import (
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 // -- file command (`odea file` / `agora fichier`) --

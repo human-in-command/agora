@@ -3,7 +3,7 @@ package domain
 import (
 	"strings"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // InferMissingCapabilityKind says whether an absent capability is absent for good (the

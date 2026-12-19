@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // Multi-thread deck attachment and detachment.
@@ -246,7 +246,7 @@ func checkAttachDeckActor(actor domain.Actor) error {
 		return domain.Forbidden(apiv3.CodeAccessDenied, "External guests cannot attach documents to other threads.", "Ask an internal participant or the thread owner.")
 	}
 	if actor.Kind != domain.ActorOperator && actor.Kind != domain.ActorSession {
-		return domain.Forbidden(apiv3.CodeSessionRequired, "A participating session or operator credential is required.", "Provide X-Agora-Session or sign in as an operator.")
+		return domain.Forbidden(apiv3.CodeSessionRequired, "A participating session or operator credential is required.", "Provide X-Odea-Session or sign in as an operator.")
 	}
 	return nil
 }

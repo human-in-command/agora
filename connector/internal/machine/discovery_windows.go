@@ -6,7 +6,7 @@ package machine
 // discovery_windows_pure.go plugged into the real disk (os.ReadDir, file
 // attributes for reparse points, volume name) and into git. Past sessions
 // are not used (Rules.Sessions false). The folder browser
-// (`agora/host.fs.browse`) reads the same disk (readWindowsDir,
+// (`odea/host.fs.browse`) reads the same disk (readWindowsDir,
 // windowsStat): windows.go.
 
 import (
@@ -20,8 +20,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // gitTimeout: validating a repository (about 28 ms measured on a Windows

@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 func (r *OrchestrationRepo) SetAbandonedHandoffSuccessor(ctx context.Context, handoffID, successorSessionID int64) error {
@@ -325,7 +325,7 @@ func (r *OrchestrationRepo) GetSessionLastSpawnAction(ctx context.Context, sessi
 		JOIN actions a ON a.id = s.spawn_action_id
 		               OR (s.spawn_action_id IS NULL AND a.target_session_id = s.id)
 		WHERE s.id = $1
-		  AND a.type IN ('agora/host.session.spawn', 'launch', 'spawn')
+		  AND a.type IN ('odea/host.session.spawn', 'launch', 'spawn')
 		ORDER BY a.id DESC
 		LIMIT 1
 	`, sessionID).Scan(
@@ -413,7 +413,7 @@ func (r *OrchestrationRepo) ListAliveSpawnedSessions(ctx context.Context, sessio
 		    LIMIT 1
 		) pt ON TRUE
 		WHERE a.requester_session_id IN (SELECT sid FROM lineage)
-		  AND a.type IN ('agora/host.session.spawn', 'launch', 'spawn')
+		  AND a.type IN ('odea/host.session.spawn', 'launch', 'spawn')
 		  AND a.state IN ('requested', 'in_progress', 'done')
 		  AND (a.parameters->>'handoff_id' IS NULL OR a.parameters->>'handoff_id' = '')
 		  AND (

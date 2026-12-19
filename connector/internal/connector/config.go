@@ -11,13 +11,13 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/config"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/update"
-	"agora/connector/internal/words"
+	"odea/connector/internal/api"
+	"odea/connector/internal/config"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/update"
+	"odea/connector/internal/words"
 )
 
 // Choices: the owner's choices, `{outils, racines, comptes, depots}` → key →

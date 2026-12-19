@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // JSON DTOs for project views. Field presence semantics mirror the previous

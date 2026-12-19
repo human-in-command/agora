@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 func (rt *Router) handleUITerminateSessionsBatch(w http.ResponseWriter, r *http.Request) {

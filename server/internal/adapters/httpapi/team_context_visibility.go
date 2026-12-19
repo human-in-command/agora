@@ -3,7 +3,7 @@ package httpapi
 import (
 	"context"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // teamsVisibleUnder reports, for each team id, whether the team stays under the Work /

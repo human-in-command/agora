@@ -4,12 +4,12 @@ package postgres
 // reactions, decisions and breadcrumbs.
 
 import (
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
 	"context"
 	"errors"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 	"time"
 )
 
@@ -44,18 +44,21 @@ func (r *MessagingRepo) CreateMessage(ctx context.Context, m domain.Message) (do
 			thread_id, owner_user_id, team_id, kind,
 			author_agent, author_session, caused_by_agent, caused_by_session,
 			content, summary, reply_to, reply_to_defaulted,
+			for_agent, for_session, viewing_doc,
 			event, event_data, display, options, recommended, created_at
 		)
 		VALUES (
 			$1, $2, $3, $4,
 			$5, $6, $7, $8,
 			$9, $10, $11, $12,
-			$13, $14, $15, $16, $17, $18
+			$13, $14, $15,
+			$16, $17, $18, $19, $20, $21
 		)
 		RETURNING id
 	`, m.ThreadID, m.OwnerUserID, m.TeamID, m.Kind,
 		m.AuthorAgent, m.AuthorSession, m.CausedByAgent, m.CausedBySession,
 		m.Content, summaryParam, m.ReplyTo, m.ReplyToDefaulted,
+		m.ForAgent, m.ForSession, m.ViewingDoc,
 		eventParam, eventData, displayParam, optionsParam, m.Recommended, m.CreatedAt,
 	).Scan(&id)
 	if err != nil {

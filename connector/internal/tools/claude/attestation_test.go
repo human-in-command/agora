@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // The resume default is not a fact: a conversation merely linked by a silent

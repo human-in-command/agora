@@ -29,13 +29,13 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/deliveries"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/mcpconf"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/deliveries"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/mcpconf"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/shared/toolcompat"
 )
 
 // discardedEnv: what must not leak from the connector into a turn (another Odea
@@ -57,7 +57,7 @@ type conversation struct {
 	Code         string `json:"code,omitempty"`
 	Terminated   bool   `json:"terminated,omitempty"`
 	// the model of the spawn, reused on each turn, and the model of the last
-	// finished turn (agora/session.model.read). No more modes; the `mode` field of an
+	// finished turn (odea/session.model.read). No more modes; the `mode` field of an
 	// old state (`ask`, `plan`) is no longer read, the conversation resumes as a full
 	// agent on the next turn.
 	Model     string `json:"model,omitempty"`
@@ -345,20 +345,20 @@ func (*Agent) ReplyFooter() bool { return true }
 // AllMeans: contract.AllMeans.
 func (*Agent) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/host.session.spawn": {Via: "agy acp in the repository (held via relay outside the service on Linux), declared by the connector " +
+		"odea/host.session.spawn": {Via: "agy acp in the repository (held via relay outside the service on Linux), declared by the connector " +
 			"before its first turn (key: the spawn job)", Reliability: contract.Observed},
-		"agora/session.wake.push": {Via: "during a turn via agy's PostInvocation hook (injectSteps), while idle or during a background task " +
+		"odea/session.wake.push": {Via: "during a turn via agy's PostInvocation hook (injectSteps), while idle or during a background task " +
 			"via session/prompt on the held agy acp server (session/resume if restarted)", Reliability: contract.Observed},
-		"agora/session.terminate": {Via: "the agy acp server (and its tasks/subagents tree) stopped, no more resumes", Reliability: contract.Observed},
-		"agora/session.context.read": {Via: "live usage_update from agy acp (actual context usage)",
+		"odea/session.terminate": {Via: "the agy acp server (and its tasks/subagents tree) stopped, no more resumes", Reliability: contract.Observed},
+		"odea/session.context.read": {Via: "live usage_update from agy acp (actual context usage)",
 			Reliability: contract.Observed},
-		"agora/session.model.read": {Via: "the spawn model set via session/set_model on agy acp",
+		"odea/session.model.read": {Via: "the spawn model set via session/set_model on agy acp",
 			Reliability: contract.Observed},
-		"agora/session.busy.read": {Via: "a session/prompt turn is running on agy acp (non-blocking background tasks)",
+		"odea/session.busy.read": {Via: "a session/prompt turn is running on agy acp (non-blocking background tasks)",
 			Reliability: contract.Observed},
-		"agora/session.activity.read": {Via: "working during a session/prompt, idle between turns; " +
+		"odea/session.activity.read": {Via: "working during a session/prompt, idle between turns; " +
 			"no permission wait (bypass)", Reliability: contract.Observed},
-		"agora/session.tokens.read": {Via: "usage returned at each agy acp session/prompt, summed over the conversation",
+		"odea/session.tokens.read": {Via: "usage returned at each agy acp session/prompt, summed over the conversation",
 			Reliability: contract.Observed},
 	}
 }
@@ -366,8 +366,8 @@ func (*Agent) AllMeans() map[string]contract.Means {
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger": "no on-demand compaction known",
-		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
+		"odea/session.compact.trigger": "no on-demand compaction known",
+		"odea/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 

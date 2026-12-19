@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // launchSelection is the evolving tool and model choice of one launch.
@@ -228,7 +228,7 @@ func (s *OrchestrationService) launchPrepareActor(ctx context.Context, actor dom
 			return launchPrepared{}, domain.Forbidden(
 				domain.CodeTaskContractAgentOnly,
 				"Ephemeral task contracts (output_schema) can only be requested by an agent session.",
-				"Authenticate as an active agent session (X-Agora-Session) on POST /api/v3/sessions/spawn.",
+				"Authenticate as an active agent session (X-Odea-Session) on POST /api/v3/sessions/spawn.",
 			)
 		}
 		tc, ref := domain.ParseTaskContractFromOutputSchema(in.OutputSchema)

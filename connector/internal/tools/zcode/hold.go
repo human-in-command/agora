@@ -33,8 +33,8 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/zcodevault"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/zcodevault"
 )
 
 // EngineHold: what the holding asks of an engine (the client satisfies it; tests

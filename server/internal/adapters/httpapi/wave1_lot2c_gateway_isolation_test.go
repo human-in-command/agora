@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
@@ -136,9 +136,9 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 	userBID, uiTokB := createUserAndSession("member_b", "Member B")
 	userCID, uiTokC := createUserAndSession("liaison_c", "Liaison C")
 
-	hdrA := map[string]string{"Cookie": "odea_interface=" + uiTokA, "X-Agora-Interface": "1"}
-	hdrB := map[string]string{"Cookie": "odea_interface=" + uiTokB, "X-Agora-Interface": "1"}
-	hdrC := map[string]string{"Cookie": "odea_interface=" + uiTokC, "X-Agora-Interface": "1"}
+	hdrA := map[string]string{"Cookie": "odea_interface=" + uiTokA, "X-Odea-Interface": "1"}
+	hdrB := map[string]string{"Cookie": "odea_interface=" + uiTokB, "X-Odea-Interface": "1"}
+	hdrC := map[string]string{"Cookie": "odea_interface=" + uiTokC, "X-Odea-Interface": "1"}
 
 	// Create human agent for userA and an agent + session on an internal machine.
 	humanAgentA, err := contentRepo.EnsureHumanAgent(ctx, userAID, "owner_a", now)
@@ -248,14 +248,14 @@ func TestWave1Lot2CGatewayIsolationIntegration(t *testing.T) {
 		t.Fatalf("activate AlphaGuest status=%d raw=%s", respActA.StatusCode, string(rawActA))
 	}
 	tokA := actABody["token"].(string)
-	gwHdrA := map[string]string{"X-Agora-Passerelle": tokA}
+	gwHdrA := map[string]string{"X-Odea-Passerelle": tokA}
 
 	respActB, actBBody, rawActB := doReq(router, http.MethodPost, "/api/v3/gateway/activate", map[string]any{"code": gwBCode}, nil, "198.51.100.2:40002")
 	if respActB.StatusCode != http.StatusOK {
 		t.Fatalf("activate BetaGuest status=%d raw=%s", respActB.StatusCode, string(rawActB))
 	}
 	tokB := actBBody["token"].(string)
-	gwHdrB := map[string]string{"X-Agora-Passerelle": tokB}
+	gwHdrB := map[string]string{"X-Odea-Passerelle": tokB}
 
 	// Have AlphaGuest post a message so guest author_handle is also tested.
 	respGuestPost, _, rawGuestPost := doReq(router, http.MethodPost, "/api/v3/gateway/messages", map[string]any{

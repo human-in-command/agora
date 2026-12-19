@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // --- Gateways: creation, approval, rejection, listing, revocation, extension, rearming ---

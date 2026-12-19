@@ -406,14 +406,14 @@ func TestWave3Lot3C_EffectiveCapabilitiesAll4ScopesAndIDETurn(t *testing.T) {
 	// Seed machine, installation, tool_account, and session capabilities across all 4 scopes.
 	if _, err := h.pool.Exec(ctx, `
 		UPDATE machines
-		SET capabilities = '{"present":{"agora/host.fs.browse":{"via":"connector"}}}'::jsonb
+		SET capabilities = '{"present":{"odea/host.fs.browse":{"via":"connector"}}}'::jsonb
 		WHERE id = $1
 	`, h.machineID); err != nil {
 		t.Fatalf("update machine capabilities: %v", err)
 	}
 	if _, err := h.pool.Exec(ctx, `
 		INSERT INTO installations (machine_id, tool, version, capabilities)
-		VALUES ($1, 'claude-code', '1.2.3', '{"present":{"agora/host.session.spawn":{"via":"cli"},"agora/session.terminate":{"via":"sigterm"}}}'::jsonb)
+		VALUES ($1, 'claude-code', '1.2.3', '{"present":{"odea/host.session.spawn":{"via":"cli"},"odea/session.terminate":{"via":"sigterm"}}}'::jsonb)
 		ON CONFLICT (machine_id, tool) DO UPDATE SET capabilities = EXCLUDED.capabilities
 	`, h.machineID); err != nil {
 		t.Fatalf("upsert installation capabilities: %v", err)
@@ -421,7 +421,7 @@ func TestWave3Lot3C_EffectiveCapabilitiesAll4ScopesAndIDETurn(t *testing.T) {
 	var accID int64
 	if err := h.pool.QueryRow(ctx, `
 		INSERT INTO tool_accounts (owner_user_id, provider, label, type, key, capabilities)
-		VALUES ($1, 'anthropic', 'Main', 'subscription', 'anthropic:main', '{"present":{"agora/account.quota.read":{"via":"oauth"}}}'::jsonb)
+		VALUES ($1, 'anthropic', 'Main', 'subscription', 'anthropic:main', '{"present":{"odea/account.quota.read":{"via":"oauth"}}}'::jsonb)
 		RETURNING id
 	`, h.ownerUserID).Scan(&accID); err != nil {
 		t.Fatalf("insert tool_account: %v", err)
@@ -431,7 +431,7 @@ func TestWave3Lot3C_EffectiveCapabilitiesAll4ScopesAndIDETurn(t *testing.T) {
 		UPDATE sessions
 		SET tool_account_id = $2,
 		    deliverer = 'connector',
-		    capabilities = '{"tool":"cursor-ide","version":"2.0","present":{"agora/session.metrics.read":{"via":"hook"}},"missing":{"agora/session.wake.push":"receives on the next IDE turn"}}'::jsonb
+		    capabilities = '{"tool":"cursor-ide","version":"2.0","present":{"odea/session.metrics.read":{"via":"hook"}},"missing":{"odea/session.wake.push":"receives on the next IDE turn"}}'::jsonb
 		WHERE id = $1
 	`, sid, accID); err != nil {
 		t.Fatalf("update session capabilities: %v", err)
@@ -454,17 +454,17 @@ func TestWave3Lot3C_EffectiveCapabilitiesAll4ScopesAndIDETurn(t *testing.T) {
 	}
 	// All 4 scopes present:
 	for _, key := range []string{
-		"agora/session.metrics.read", // session scope
-		"agora/host.session.spawn",   // installation scope
-		"agora/host.fs.browse",       // machine scope
-		"agora/account.quota.read",   // tool_account scope
+		"odea/session.metrics.read", // session scope
+		"odea/host.session.spawn",   // installation scope
+		"odea/host.fs.browse",       // machine scope
+		"odea/account.quota.read",   // tool_account scope
 	} {
 		if out.Capabilities[key].State != "yes" {
 			t.Fatalf("expected capability %s = yes, got %+v", key, out.Capabilities[key])
 		}
 	}
 	// IDE_TURN wake refusal preserved despite deliverer='connector':
-	wakeCap := out.Capabilities["agora/session.wake.push"]
+	wakeCap := out.Capabilities["odea/session.wake.push"]
 	if wakeCap.State != "no" || wakeCap.Reason == nil || *wakeCap.Reason != "receives on the next IDE turn" {
 		t.Fatalf("expected IDE_TURN wake refusal preserved, got %+v", wakeCap)
 	}
@@ -497,20 +497,20 @@ func TestWave3Lot3C_EffectiveCapabilitiesAll4ScopesAndIDETurn(t *testing.T) {
 			}
 			seen = true
 			for key, want := range map[string]string{
-				"agora/session.metrics.read": "yes",
-				"agora/host.session.spawn":   "yes",
-				"agora/host.fs.browse":       "yes",
-				"agora/account.quota.read":   "yes",
-				"agora/session.wake.push":    "no",
-				"agora/session.effort.set":   "no",
+				"odea/session.metrics.read": "yes",
+				"odea/host.session.spawn":   "yes",
+				"odea/host.fs.browse":       "yes",
+				"odea/account.quota.read":   "yes",
+				"odea/session.wake.push":    "no",
+				"odea/session.effort.set":   "no",
 			} {
 				if got := s.Capabilities[key].State; got != want {
 					t.Errorf("machines capability %s = %q, want %q", key, got, want)
 				}
 			}
 			for key, want := range map[string]string{
-				"agora/session.wake.push":  "receives on the next IDE turn",
-				"agora/session.effort.set": "not declared",
+				"odea/session.wake.push":  "receives on the next IDE turn",
+				"odea/session.effort.set": "not declared",
 			} {
 				if got := s.Capabilities[key].Reason; got == nil || *got != want {
 					t.Errorf("machines capability %s reason = %v, want %q", key, got, want)

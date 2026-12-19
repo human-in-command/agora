@@ -8,9 +8,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 const (

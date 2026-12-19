@@ -6,14 +6,14 @@ package delivery
 // (refusal, unreachable).
 
 import (
-	"agora/connector/internal/v3fake"
+	"odea/connector/internal/v3fake"
 	"strings"
 	"testing"
 	"time"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 const serverSheet = "Odea — tu es demo-ops-claude (Claude Code, dépôt demo-ops), " +

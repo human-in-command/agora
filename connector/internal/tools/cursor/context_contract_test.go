@@ -8,7 +8,7 @@ package cursor
 import (
 	"testing"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 func TestReadContextIsACumulative(t *testing.T) {

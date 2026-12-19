@@ -10,7 +10,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // CodeJournalRefused is the API v3 refusal code returned (HTTP 422) when a

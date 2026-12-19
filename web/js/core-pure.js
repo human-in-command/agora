@@ -137,7 +137,7 @@ export function createReader(tools) {
     const t0 = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     const nowPerf = () => ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - t0;
     const query = { method, credentials: 'same-origin', cache: 'no-store',
-                      headers: { 'X-Agora-Interface': '1' } };
+                      headers: { 'X-Odea-Interface': '1' } };
     // The read is conditioned on the memorized response. A 304 returns this data as is, the
     // SAME object as at the previous tick: views that compare a signature do not redraw,
     // which is intended.

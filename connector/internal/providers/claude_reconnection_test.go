@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // An account whose CLI must run `claude login` again says so in plain words

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // Guest gateway runtime: activation, identity, posting and questions.
@@ -29,7 +29,7 @@ type ActivateGatewayResult struct {
 	View  GuestView
 }
 
-// ActivateGateway exchanges a one-time short code for an X-Agora-Passerelle bearer token.
+// ActivateGateway exchanges a one-time short code for an X-Odea-Passerelle bearer token.
 // All invalid, unknown, expired, revoked, already-used, or closed-thread states return
 // a single uniform 401 refusal to avoid leaking gateway code state.
 func (s *ContentService) ActivateGateway(ctx context.Context, rawCode string) (ActivateGatewayResult, error) {

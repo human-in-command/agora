@@ -19,8 +19,8 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // WindowsDepth: the default depth on Windows (measured on a real

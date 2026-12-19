@@ -223,13 +223,13 @@ def scrape_metrics():
     total = 0
     req_by_class = {}
     for line in text.splitlines():
-        if line.startswith("agora_db_pool_acquired_conns "):
+        if line.startswith("odea_db_pool_acquired_conns "):
             acquired = int(float(line.split()[1]))
-        elif line.startswith("agora_db_pool_idle_conns "):
+        elif line.startswith("odea_db_pool_idle_conns "):
             idle = int(float(line.split()[1]))
-        elif line.startswith("agora_db_pool_total_conns "):
+        elif line.startswith("odea_db_pool_total_conns "):
             total = int(float(line.split()[1]))
-        elif line.startswith("agora_http_requests_total{"):
+        elif line.startswith("odea_http_requests_total{"):
             m = re.search(r'status_class="([^"]+)"\}\s+(\d+)', line)
             if m:
                 cls = m.group(1)
@@ -255,12 +255,12 @@ st, _, setup_hdrs = http_json(
         "organization_name": "Soak Org",
         "personal_code": admin_pass,
     },
-    headers={"X-Agora-Interface": "1"},
+    headers={"X-Odea-Interface": "1"},
 )
 assert st == 201, f"setup failed: {st}"
 op_cookie = extract_cookie(setup_hdrs)
 assert op_cookie, "missing operator cookie"
-op_hdrs = {"Cookie": f"odea_interface={op_cookie}", "X-Agora-Interface": "1"}
+op_hdrs = {"Cookie": f"odea_interface={op_cookie}", "X-Odea-Interface": "1"}
 
 st, enroll_res, _ = http_json("POST", "/api/v3/enroll", body={"machine": "soak-wait-host", "account": "admin"})
 assert st in (200, 201)
@@ -282,7 +282,7 @@ st, s_res, _ = http_json(
         "role": "Soak Listener",
         "session_key": "soak-wait-key-1",
     },
-    headers={"X-Agora-Token": wait_machine_token},
+    headers={"X-Odea-Token": wait_machine_token},
 )
 assert st in (200, 201)
 wait_session_id = int(s_res["session_id"])
@@ -292,7 +292,7 @@ st, _, _ = http_json(
     "POST",
     f"/api/v3/connector/sessions/{wait_session_id}/delivery",
     body={"deliverer": "connector"},
-    headers={"X-Agora-Token": wait_machine_token},
+    headers={"X-Odea-Token": wait_machine_token},
 )
 assert st == 200
 
@@ -341,7 +341,7 @@ def wait_worker(idx):
             base_url + "/api/v3/connector/wait",
             data=payload,
             headers={
-                "X-Agora-Token": wait_machine_token,
+                "X-Odea-Token": wait_machine_token,
                 "Content-Type": "application/json",
                 "Accept": "application/json",
             },

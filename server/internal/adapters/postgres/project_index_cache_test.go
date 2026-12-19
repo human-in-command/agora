@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/dbtrace"
-	"agora/server/internal/reqcache"
-	"agora/server/internal/testpg"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/dbtrace"
+	"odea/server/internal/reqcache"
+	"odea/server/internal/testpg"
 )
 
 // TestPublicNamesProjectIndexCacheKeepsResultsAndBoundsQueries checks that resolving public

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // TestMergeDefaultAccount folds a default account into the identified one:

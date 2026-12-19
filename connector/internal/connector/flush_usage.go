@@ -1,7 +1,7 @@
 package connector
 
 // The final usage flush (#675): before the connector stops a session's
-// process (an agora/session.terminate action — handoff, hibernation or plain
+// process (an odea/session.terminate action — handoff, hibernation or plain
 // terminate), it says the session's tokens one last time. Without it, the
 // last turn is lost: the adapter totals it in memory, and the periodic
 // activity round has not said it yet (ActivityToSend's cadence) when
@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/pyjson"
 )
 
 // FlushUsageS bounds each call of the final flush (the sessions lookup and

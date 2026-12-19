@@ -9,8 +9,8 @@ import (
 	"sort"
 	"time"
 
-	"agora/connector/internal/machine"
-	"agora/connector/internal/state"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/state"
 )
 
 func (z *ZCode) launchedPath() string { return filepath.Join(z.stateDir, launchedFile) }

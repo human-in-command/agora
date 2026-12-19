@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 type overviewRepoAccum struct {
@@ -195,9 +195,9 @@ func collectInstallationDecl(
 	for cid, rawVal := range pres {
 		instCapsOut[cid] = buildPresentCapabilityEntryFromRaw(cid, rawVal)
 		switch cid {
-		case "agora/host.session.spawn":
+		case "odea/host.session.spawn":
 			lvl += 4
-		case "agora/session.terminate":
+		case "odea/session.terminate":
 			lvl += 2
 		}
 	}

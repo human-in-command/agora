@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/shared/apiv3"
+	"odea/shared/apiv3"
 )
 
 // Thread sheet state, published services, exposure and mandates.

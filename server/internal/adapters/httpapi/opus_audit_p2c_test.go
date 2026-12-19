@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func TestOpusAuditP2CFixesIntegration(t *testing.T) {
@@ -129,8 +129,8 @@ func TestOpusAuditP2CFixesIntegration(t *testing.T) {
 		t.Fatalf("seed ui_session: %v", err)
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + ownerTok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + ownerTok,
+		"X-Odea-Interface": "1",
 	}
 
 	var machineID int64
@@ -196,16 +196,16 @@ func TestOpusAuditP2CFixesIntegration(t *testing.T) {
 	}
 
 	alphaHeaders := map[string]string{
-		"X-Agora-Token":   machineTok,
-		"X-Agora-Session": "alp01",
+		"X-Odea-Token":   machineTok,
+		"X-Odea-Session": "alp01",
 	}
 	betaHeaders := map[string]string{
-		"X-Agora-Token":   machineTok,
-		"X-Agora-Session": "bet01",
+		"X-Odea-Token":   machineTok,
+		"X-Odea-Session": "bet01",
 	}
 	gammaHeaders := map[string]string{
-		"X-Agora-Token":   machineTok,
-		"X-Agora-Session": "gam01",
+		"X-Odea-Token":   machineTok,
+		"X-Odea-Session": "gam01",
 	}
 
 	// =========================================================================

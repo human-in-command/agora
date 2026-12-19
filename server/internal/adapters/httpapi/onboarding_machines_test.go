@@ -7,11 +7,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
 )
 
 // A version published for some machines first: each of them reads its own name in the
@@ -51,6 +52,13 @@ func TestManifestMachinesByReader(t *testing.T) {
 		return out.Machines
 	}
 
+	// A connector older than 0.6.0 still sends X-Agora-Token: the header is read
+	// nowhere any more, so it is an anonymous reader (the manifest needs no token).
+	former := map[string]string{}
+	for k, v := range h.machHeaders {
+		former[strings.Replace(k, "X-Odea-", "X-Agora-", 1)] = v
+	}
+
 	readers := []struct {
 		name    string
 		headers map[string]string
@@ -60,7 +68,8 @@ func TestManifestMachinesByReader(t *testing.T) {
 		{"a session of it", h.sessionHeaders(code), "workstation"},
 		{"another machine", laptop, "other machines"},
 		{"nobody", nil, "other machines"},
-		{"an unknown token", map[string]string{"X-Agora-Token": "unknown"}, "other machines"},
+		{"a connector sending the former X-Agora-Token", former, "other machines"},
+		{"an unknown token", map[string]string{"X-Odea-Token": "unknown"}, "other machines"},
 		{"a person in the interface", h.opHeaders, "other machines"},
 	}
 	for _, path := range []string{"/api/v3/onboarding/agora/versions", "/v2/onboarding/agora/versions"} {

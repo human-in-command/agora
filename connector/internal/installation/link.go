@@ -1,6 +1,6 @@
 package installation
 
-import "agora/connector/internal/contract"
+import "odea/connector/internal/contract"
 
 // Pointer 3 (PATH): a single implementation, in `machine`
 // (`contract.Pointer`, `m.InstallPathPointer()`). Before, it was

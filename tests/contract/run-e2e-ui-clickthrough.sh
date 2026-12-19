@@ -225,12 +225,12 @@ st, res, hdrs = call(
         "organization_name": "Test Org",
         "personal_code": admin_pass,
     },
-    headers={"X-Agora-Interface": "1"},
+    headers={"X-Odea-Interface": "1"},
 )
 assert st == 201, f"setup failed: {st} {res}"
 op_cookie = extract_cookie(hdrs)
 assert op_cookie, "missing operator cookie"
-op_hdrs = {"Cookie": f"odea_interface={op_cookie}", "X-Agora-Interface": "1"}
+op_hdrs = {"Cookie": f"odea_interface={op_cookie}", "X-Odea-Interface": "1"}
 
 # 2. Enroll 1 machine.
 st, enroll_res, _ = call("POST", "/api/v3/enroll", body={"machine": "workstation-1", "account": "admin"})
@@ -253,7 +253,7 @@ def declare_session(agent_type, name, repo, role, session_key):
             "role": role,
             "session_key": session_key,
         },
-        headers={"X-Agora-Token": machine_token},
+        headers={"X-Odea-Token": machine_token},
     )
     assert st in (200, 201), f"declare session failed: {st} {r}"
     sid = str(r["session_id"])
@@ -265,7 +265,7 @@ s1_id, s1_handle = declare_session("gemini", "alpha-gemini", "alpha-core", "Lead
 s2_id, s2_handle = declare_session("codex", "beta-codex", "beta-api", "Reviewer", "ui-seed-sess-2")
 
 def sess_hdrs(sid):
-    return {"X-Agora-Token": machine_token, "X-Agora-Session": sid}
+    return {"X-Odea-Token": machine_token, "X-Odea-Session": sid}
 
 # 4. Create 2 projects.
 for pname, mission in [

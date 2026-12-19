@@ -36,9 +36,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 // staleLock: the default `stale` of proper-lockfile. lockWait: how long

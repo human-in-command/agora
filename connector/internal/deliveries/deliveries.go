@@ -7,7 +7,7 @@ package deliveries
 import (
 	"sync"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // Deliveries: the deliveries an adapter has opened, by session key

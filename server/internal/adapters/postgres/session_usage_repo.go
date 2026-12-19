@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 var _ ports.SessionUsageRepository = (*SessionRepo)(nil)
@@ -103,7 +103,7 @@ func (r *SessionRepo) ListSessionSpawnActions(ctx context.Context, sessionIDs []
 	rows, err := q.Query(ctx, `
 		SELECT result, requester_handle, origin_thread_id, parameters
 		FROM actions
-		WHERE type IN ('agora/host.session.spawn', 'spawn')
+		WHERE type IN ('odea/host.session.spawn', 'spawn')
 		  AND result IS NOT NULL
 		  AND (result->>'session_id') ~ '^[0-9]+$'
 		  AND (result->>'session_id')::bigint = ANY($1::bigint[])

@@ -99,7 +99,7 @@ func extractOperatorCookie(hdrs http.Header) string {
 
 func (c *apiClient) ensureOperatorCookie(ctx context.Context, cfg config) (string, error) {
 	status, _, hdrs, _, err := c.doJSON(ctx, c.httpClient, http.MethodPost, "/api/v3/ui/setup",
-		map[string]string{"X-Agora-Interface": "1"},
+		map[string]string{"X-Odea-Interface": "1"},
 		map[string]any{
 			"login":             cfg.AdminLogin,
 			"email":             cfg.AdminLogin + "@example.com",
@@ -119,7 +119,7 @@ func (c *apiClient) ensureOperatorCookie(ctx context.Context, cfg config) (strin
 
 	// Instance already initialized (or setup did not set cookie directly): log in.
 	status, body, hdrs, _, err := c.doJSON(ctx, c.httpClient, http.MethodPost, "/api/v3/ui/login",
-		map[string]string{"X-Agora-Interface": "1"},
+		map[string]string{"X-Odea-Interface": "1"},
 		map[string]any{
 			"login": cfg.AdminLogin,
 			"code":  cfg.AdminCode,

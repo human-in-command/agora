@@ -198,7 +198,7 @@ st, setup_res, setup_hdrs = call(
         "organization_name": "Contract Org",
         "personal_code": "contract-admin-pass-2026",
     },
-    headers={"X-Agora-Interface": "1"},
+    headers={"X-Odea-Interface": "1"},
 )
 if st != 201:
     raise SystemExit(f"setup failed: {st} {setup_res}")
@@ -218,7 +218,7 @@ if not op_cookie:
         "POST",
         "/api/v3/ui/login",
         body={"login": "admin", "code": "contract-admin-pass-2026"},
-        headers={"X-Agora-Interface": "1"},
+        headers={"X-Odea-Interface": "1"},
     )
     if st != 200:
         raise SystemExit(f"login after setup failed: {st} {login_res}")
@@ -243,7 +243,7 @@ st, approve_res, _ = call(
     body={},
     headers={
         "Cookie": f"odea_interface={op_cookie}",
-        "X-Agora-Interface": "1",
+        "X-Odea-Interface": "1",
     },
 )
 if st != 200:

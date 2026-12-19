@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/db/migrations"
+	"odea/server/db/migrations"
 )
 
 func TestTeamContextTagsMigrationEmbedded(t *testing.T) {

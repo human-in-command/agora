@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // attachmentsTables lists the tables attachments through block_proposals.

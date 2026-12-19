@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"agora/server/internal/app"
+	"odea/server/internal/app"
 )
 
 func sanitizeGuestJSONHandle(authorKind, handle, author string) string {
@@ -126,7 +126,7 @@ func guestViewToJSON(v app.GuestView) guestViewResponse {
 		Allowed:        v.Gateway.AllowedActions(),
 		HistoryScope:   v.Gateway.HistoryScope(),
 		Older:          v.Gateway.SinceMessageID != nil,
-		Help:           "Guest gateway: this thread only. Use X-Agora-Passerelle header.",
+		Help:           "Guest gateway: this thread only. Use X-Odea-Passerelle header.",
 		Messages:       msgs,
 		Documents:      docs,
 		DocumentsTotal: len(docs),

@@ -5,7 +5,7 @@
 package zcode
 
 import (
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // notHeld: the reason to refuse the action on the fly — the conversation is not in

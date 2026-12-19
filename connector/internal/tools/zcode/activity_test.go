@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 const t0 = int64(1791824300000) // ms

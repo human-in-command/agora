@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/app"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/app"
 )
 
 func TestWorkflowsBrainHandoffReturnAndIdleHTTPPG17(t *testing.T) {
@@ -71,7 +71,7 @@ func TestWorkflowsBrainHandoffReturnAndIdleHTTPPG17(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Org One",
 		"personal_code":     "owner-secret-code-9999",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -82,8 +82,8 @@ func TestWorkflowsBrainHandoffReturnAndIdleHTTPPG17(t *testing.T) {
 		}
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	var ownerUserID int64
@@ -119,7 +119,7 @@ func TestWorkflowsBrainHandoffReturnAndIdleHTTPPG17(t *testing.T) {
 		MachineID int64  `json:"machine_id"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	// Declare two sessions on host-one.
 	declResp, declBody := rtJSON(t, srv, http.MethodPost, "/api/v3/sessions", map[string]any{
@@ -161,7 +161,7 @@ func TestWorkflowsBrainHandoffReturnAndIdleHTTPPG17(t *testing.T) {
 		var compactID int64
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, parameters, requested_at)
-			VALUES ('agora/session.compact', $1, 'operator', 'owner', 1, 'requested', '{"lane":"human"}'::jsonb, $2)
+			VALUES ('odea/session.compact', $1, 'operator', 'owner', 1, 'requested', '{"lane":"human"}'::jsonb, $2)
 			RETURNING id
 		`, predOut.SessionID, clk.now).Scan(&compactID); err != nil {
 			t.Fatalf("insert compact action: %v", err)
@@ -176,7 +176,7 @@ func TestWorkflowsBrainHandoffReturnAndIdleHTTPPG17(t *testing.T) {
 		}
 		_ = json.Unmarshal(pollBody, &pollOut)
 		for _, a := range pollOut.Actions {
-			if a["type"] == "agora/session.compact" {
+			if a["type"] == "odea/session.compact" {
 				t.Fatalf("connector actions poll claimed compact action: %+v", a)
 			}
 		}

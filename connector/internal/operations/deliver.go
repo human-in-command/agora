@@ -11,9 +11,9 @@ import (
 	"os"
 	"strings"
 
-	"agora/connector/internal/api"
-	"agora/connector/internal/grammar"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/api"
+	"odea/connector/internal/grammar"
+	"odea/connector/internal/pyjson"
 )
 
 // OutputSchemaMaxBytes matches the server's TaskContractMaxBytes limit (32 KiB).

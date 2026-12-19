@@ -12,14 +12,14 @@ import (
 	"sync"
 	"time"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/loginpilot"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/mcpconf"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/state"
-	"agora/connector/internal/tools/turnspine"
-	"agora/shared/toolcompat"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/loginpilot"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/mcpconf"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/state"
+	"odea/connector/internal/tools/turnspine"
+	"odea/shared/toolcompat"
 )
 
 // discardedEnv: what must not leak from the connector into a turn (another Odea
@@ -235,29 +235,29 @@ func (*Agent) ReplyFooter() bool { return true }
 // AllMeans: contract.AllMeans.
 func (*Agent) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/host.session.spawn": {Via: "cursor-agent -p --output-format json --workspace <repo>, declared by the " +
+		"odea/host.session.spawn": {Via: "cursor-agent -p --output-format json --workspace <repo>, declared by the " +
 			"connector before its first turn (key: the spawn job)", Reliability: contract.Observed},
-		"agora/session.wake.push": {Via: "one cursor-agent -p --resume <session_id> turn per batch of messages; during a " +
+		"odea/session.wake.push": {Via: "one cursor-agent -p --resume <session_id> turn per batch of messages; during a " +
 			"turn, between two tools (postToolUse hook → additional_context)",
 			Reliability: contract.Assumed},
-		"agora/session.terminate": {Via: "current turn process tree killed, no more resumes", Reliability: contract.Assumed},
-		"agora/session.model.read": {Via: "\"Auto routed to …\" from a turn result, otherwise the spawn model",
+		"odea/session.terminate": {Via: "current turn process tree killed, no more resumes", Reliability: contract.Assumed},
+		"odea/session.model.read": {Via: "\"Auto routed to …\" from a turn result, otherwise the spawn model",
 			Reliability: contract.Observed},
-		"agora/session.busy.read": {Via: "the cursor-agent turn started by the connector is still running (tracked process)",
+		"odea/session.busy.read": {Via: "the cursor-agent turn started by the connector is still running (tracked process)",
 			Reliability: contract.Observed},
-		"agora/session.activity.read": {Via: "working during a turn started by the connector, idle between turns; " +
+		"odea/session.activity.read": {Via: "working during a turn started by the connector, idle between turns; " +
 			"no permission wait in -p mode", Reliability: contract.Observed},
-		"agora/session.tokens.read": {Via: "usage from each turn result, summed over the conversation; model requests " +
+		"odea/session.tokens.read": {Via: "usage from each turn result, summed over the conversation; model requests " +
 			"not counted", Reliability: contract.Observed},
-		"agora/session.context.read": {Via: "cumulative usage from turn results", Reliability: contract.Observed},
+		"odea/session.context.read": {Via: "cumulative usage from turn results", Reliability: contract.Observed},
 	}
 }
 
 // WhyNot: contract.WhyNot.
 func (*Agent) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/session.compact.trigger": "no on-demand compaction known",
-		"agora/host.sessions.list":      "only conversations spawned by the connector are tracked",
+		"odea/session.compact.trigger": "no on-demand compaction known",
+		"odea/host.sessions.list":      "only conversations spawned by the connector are tracked",
 	}
 }
 

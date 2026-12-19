@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 // A tool listed by version only (Cursor) is known by what the machine declares:

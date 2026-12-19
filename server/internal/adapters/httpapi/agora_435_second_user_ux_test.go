@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T) {
@@ -105,7 +105,7 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 			req.Header.Set("Content-Type", "application/json")
 		}
 		if method != http.MethodGet && strings.HasPrefix(path, "/api/v3/ui/") {
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range headers {
 			req.Header.Set(k, v)
@@ -142,7 +142,7 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 	if ownerCookie == nil {
 		t.Fatalf("expected owner session cookie")
 	}
-	ownerHeaders := map[string]string{"Cookie": ownerCookie.String(), "X-Agora-Interface": "1"}
+	ownerHeaders := map[string]string{"Cookie": ownerCookie.String(), "X-Odea-Interface": "1"}
 
 	var ownerUserID, orgID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE login = 'owner1'`).Scan(&ownerUserID); err != nil {
@@ -202,14 +202,14 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 	if partnerCookie == nil {
 		t.Fatalf("expected partner session cookie")
 	}
-	partnerHeaders := map[string]string{"Cookie": partnerCookie.String(), "X-Agora-Interface": "1"}
+	partnerHeaders := map[string]string{"Cookie": partnerCookie.String(), "X-Odea-Interface": "1"}
 
 	// Enroll User 1's machine and create two sessions:
 	//   - sharedSessID: participates in the shared team thread
 	//   - privateSessID: participates ONLY in User 1's private thread
 	const machineRawToken = "owner-machine-ux-token-secret"
 	machHash := sha256.Sum256([]byte(machineRawToken))
-	machHeaders := map[string]string{"X-Agora-Token": machineRawToken}
+	machHeaders := map[string]string{"X-Odea-Token": machineRawToken}
 
 	var machineID int64
 	if err := pool.QueryRow(ctx, `
@@ -637,7 +637,7 @@ func TestSecondUserDisplayNameLiveActivityAndOverviewIsolationPG17(t *testing.T)
 	}
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, origin_thread_id, depth, parameters)
-		VALUES ('agora/host.session.spawn', $1, 'operator', 'owner', $2, 1, '{"instruction":"PRIVATE-INSTRUCTION"}')
+		VALUES ('odea/host.session.spawn', $1, 'operator', 'owner', $2, 1, '{"instruction":"PRIVATE-INSTRUCTION"}')
 	`, sharedSessID, sharedThreadID); err != nil {
 		t.Fatalf("insert launch: %v", err)
 	}

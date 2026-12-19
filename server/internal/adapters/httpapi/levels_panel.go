@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
 )
 
 // handleGetUILevelsPanel serves GET /api/v3/ui/model-selection/panel: what each

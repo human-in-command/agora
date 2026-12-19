@@ -8,7 +8,7 @@ package delivery
 import (
 	"testing"
 
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/pyjson"
 )
 
 func load(t *testing.T, raw string) *pyjson.Object {

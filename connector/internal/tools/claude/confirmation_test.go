@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"agora/connector/internal/contract"
+	"odea/connector/internal/contract"
 )
 
 // shortConfirmation: the confirmation windows of a test, restored after it.

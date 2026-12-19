@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"agora/server/internal/domain"
-	"agora/shared/apiv3"
+	"odea/server/internal/domain"
+	"odea/shared/apiv3"
 )
 
 // TurnFailureInput is a connector's report of a turn it could not run for one
@@ -37,7 +37,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		return TurnFailureResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may report failed turns.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	key := strings.TrimSpace(in.SessionKey)
@@ -310,7 +310,7 @@ func (s *OrchestrationService) ReportTurnSuccess(ctx context.Context, actor doma
 		return domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may report successful turns.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	key := strings.TrimSpace(sessionKey)

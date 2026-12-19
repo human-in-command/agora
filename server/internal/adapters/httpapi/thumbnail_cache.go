@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 const (

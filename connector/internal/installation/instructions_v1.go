@@ -21,11 +21,11 @@ import (
 	"sort"
 	"strings"
 
-	"agora/connector/internal/connector"
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
-	"agora/connector/internal/stale"
+	"odea/connector/internal/connector"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
+	"odea/connector/internal/stale"
 )
 
 // LinesText: "l. 3, 8, 12" (empty: no line).

@@ -3,7 +3,7 @@ package httpapi
 import (
 	"strings"
 
-	"agora/server/internal/domain"
+	"odea/server/internal/domain"
 )
 
 type pulseResponseJSON struct {

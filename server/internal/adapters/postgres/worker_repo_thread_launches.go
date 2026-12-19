@@ -22,7 +22,7 @@ func (r *WorkerRepo) CountLaterThreadLaunches(
 		SELECT count(*)
 		FROM actions a
 		JOIN threads t ON t.id = a.origin_thread_id
-		WHERE a.type IN ('agora/host.session.spawn', 'launch')
+		WHERE a.type IN ('odea/host.session.spawn', 'launch')
 		  AND a.origin_thread_id = $2
 		  AND t.owner_user_id = $1
 		  AND btrim(a.parameters->>'role') = btrim($3)

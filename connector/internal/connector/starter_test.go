@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"testing"
 
-	"agora/connector/internal/machine"
+	"odea/connector/internal/machine"
 )
 
 // fakeStore: a starter store under a temporary home, whose "git init" only makes the

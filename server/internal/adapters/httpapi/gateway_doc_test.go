@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"agora/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/httpapi"
 )
 
 func TestGatewayDocRoutesPublic(t *testing.T) {
@@ -20,7 +20,7 @@ func TestGatewayDocRoutesPublic(t *testing.T) {
 		"/api/v3/gateway/messages",
 		"/api/v3/gateway/ask",
 		"/api/v3/gateway/documents",
-		"X-Agora-Passerelle",
+		"X-Odea-Passerelle",
 		"author_handle",
 		"gateway_permission_denied",
 		"read_write",
@@ -100,7 +100,7 @@ func TestGatewayDocRoutesPublic(t *testing.T) {
 				t.Fatalf("GET %s (HTML) Content-Type = %q, want text/html", p, ct)
 			}
 			body := rec.Body.String()
-			if !strings.Contains(body, "/api/v3/gateway/activate") || !strings.Contains(body, "X-Agora-Passerelle") {
+			if !strings.Contains(body, "/api/v3/gateway/activate") || !strings.Contains(body, "X-Odea-Passerelle") {
 				t.Fatalf("GET %s (HTML) missing expected API documentation", p)
 			}
 			if strings.Contains(body, "/api/passerelle/") {

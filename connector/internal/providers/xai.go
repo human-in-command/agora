@@ -28,9 +28,9 @@ import (
 	"slices"
 	"strings"
 
-	"agora/connector/internal/contract"
-	"agora/connector/internal/machine"
-	"agora/connector/internal/pyjson"
+	"odea/connector/internal/contract"
+	"odea/connector/internal/machine"
+	"odea/connector/internal/pyjson"
 )
 
 const xaiMaxKeyLen = 256
@@ -53,7 +53,7 @@ func (*XAI) Label() string { return "xAI" }
 
 func (*XAI) WhyNot() map[string]string {
 	return map[string]string{
-		"agora/account.quota.read": "no quota endpoint measured for xAI subscriptions",
+		"odea/account.quota.read": "no quota endpoint measured for xAI subscriptions",
 	}
 }
 

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"agora/connector/internal/contract"
-	"agora/shared/apiv3"
+	"odea/connector/internal/contract"
+	"odea/shared/apiv3"
 )
 
 func openAIJWT(payload string) string {
@@ -83,10 +83,10 @@ func TestOpenAIMachineAccounts(t *testing.T) {
 	if _, ok := any(o).(contract.ReadsQuotas); !ok {
 		t.Fatal("openai must implement ReadsQuotas")
 	}
-	if _, ok := o.AllMeans()["agora/account.quota.read"]; !ok {
+	if _, ok := o.AllMeans()["odea/account.quota.read"]; !ok {
 		t.Fatal("quota capability means missing")
 	}
-	if o.WhyNot()["agora/account.quota.read"] != "" {
+	if o.WhyNot()["odea/account.quota.read"] != "" {
 		t.Fatal("quota must not be listed in WhyNot")
 	}
 

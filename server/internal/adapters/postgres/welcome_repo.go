@@ -9,8 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 var _ ports.WelcomeRepository = (*SessionRepo)(nil)
@@ -108,7 +108,7 @@ func (r *SessionRepo) GetAttachedLaunchAction(ctx context.Context, sessionID, ag
 		FROM actions act
 		LEFT JOIN threads t ON t.id = act.origin_thread_id
 		WHERE act.target_session_id = $1
-		  AND act.type IN ('launch', 'lancement', 'spawn', 'agora/host.session.spawn')
+		  AND act.type IN ('launch', 'lancement', 'spawn', 'odea/host.session.spawn')
 		ORDER BY act.id DESC
 		LIMIT 1
 	`, sessionID, agentID).Scan(

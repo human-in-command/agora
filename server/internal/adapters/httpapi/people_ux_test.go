@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"agora/server/internal/adapters/httpapi"
-	"agora/server/internal/adapters/postgres"
-	"agora/server/internal/adapters/s3"
-	"agora/server/internal/app"
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/adapters/httpapi"
+	"odea/server/internal/adapters/postgres"
+	"odea/server/internal/adapters/s3"
+	"odea/server/internal/app"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 func TestInvitationWithoutEmailFlow(t *testing.T) {
@@ -163,8 +163,8 @@ func TestInvitationWithoutEmailFlow(t *testing.T) {
 		t.Fatalf("insert owner ui session: %v", err)
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + ownerToken,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + ownerToken,
+		"X-Odea-Interface": "1",
 	}
 
 	// 1. Creating an invitation with an invalid email still returns 422.
@@ -190,7 +190,7 @@ func TestInvitationWithoutEmailFlow(t *testing.T) {
 
 	// 3. Preview works cleanly for a link-only invitation.
 	resp, body = doJSON(http.MethodPost, "/api/v3/ui/invitations/preview",
-		map[string]any{"code": invCode}, map[string]string{"X-Agora-Interface": "1"})
+		map[string]any{"code": invCode}, map[string]string{"X-Odea-Interface": "1"})
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("preview email-less invitation: got %d %v", resp.StatusCode, body)
 	}
@@ -201,7 +201,7 @@ func TestInvitationWithoutEmailFlow(t *testing.T) {
 	// 4. Accepting the link-only invitation with display_name + personal_code (no email) creates User 2 in the team.
 	resp, body = doJSON(http.MethodPost, "/api/v3/ui/invitations/accept",
 		map[string]any{"code": invCode, "display_name": "Partner Guest", "personal_code": "shared-secret-99"},
-		map[string]string{"X-Agora-Interface": "1"})
+		map[string]string{"X-Odea-Interface": "1"})
 	if resp.StatusCode != http.StatusOK || body["new_user"] != true || body["authenticated"] != true {
 		t.Fatalf("accept email-less invitation: got %d %v", resp.StatusCode, body)
 	}
@@ -242,7 +242,7 @@ func TestInvitationWithoutEmailFlow(t *testing.T) {
 			"email":         "Third@Example.Test",
 			"personal_code": "another-secret-99",
 		},
-		map[string]string{"X-Agora-Interface": "1"})
+		map[string]string{"X-Odea-Interface": "1"})
 	if resp.StatusCode != http.StatusOK || body["new_user"] != true {
 		t.Fatalf("accept with optional email: got %d %v", resp.StatusCode, body)
 	}
@@ -394,8 +394,8 @@ func TestTeamExplicitInvitationAndSafeDeletion(t *testing.T) {
 		t.Fatalf("insert owner session: %v", err)
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + ownerToken,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + ownerToken,
+		"X-Odea-Interface": "1",
 	}
 
 	// 1. Invite a new member explicitly into the Design team.
@@ -409,7 +409,7 @@ func TestTeamExplicitInvitationAndSafeDeletion(t *testing.T) {
 	// Accept invitation as a new member.
 	resp, body = doJSON(http.MethodPost, "/api/v3/ui/invitations/accept",
 		map[string]any{"code": invCode, "display_name": "Design Member", "personal_code": "design-passphrase-99"},
-		map[string]string{"X-Agora-Interface": "1"})
+		map[string]string{"X-Odea-Interface": "1"})
 	if resp.StatusCode != http.StatusOK || body["new_user"] != true {
 		t.Fatalf("accept design invitation: got %d %v", resp.StatusCode, body)
 	}
@@ -424,8 +424,8 @@ func TestTeamExplicitInvitationAndSafeDeletion(t *testing.T) {
 		t.Fatalf("expected session cookie for invited member")
 	}
 	memberHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + memberCookie,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + memberCookie,
+		"X-Odea-Interface": "1",
 	}
 
 	// Member must be in Design ONLY, never silently added to General (is_default = TRUE).

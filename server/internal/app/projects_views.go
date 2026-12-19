@@ -3,8 +3,8 @@ package app
 import (
 	"context"
 
-	"agora/server/internal/domain"
-	"agora/server/internal/ports"
+	"odea/server/internal/domain"
+	"odea/server/internal/ports"
 )
 
 // ProjectMachineItem carries a machine summary with its computed online status.
