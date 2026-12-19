@@ -56,13 +56,11 @@ type uiPeopleMember struct {
 	IsMe        bool   `json:"is_me"`
 }
 
-// uiPeopleTeam is one team of a People organization. IsDefault stays an
-// untyped 0/1 on the wire: the context filter's bool assertion never
-// matched the production int payload, and it must keep not matching.
+// uiPeopleTeam is one team of a People organization.
 type uiPeopleTeam struct {
 	ID          int64    `json:"id"`
 	Name        string   `json:"name"`
-	IsDefault   any      `json:"is_default"`
+	IsDefault   bool     `json:"is_default"`
 	ThreadCount int64    `json:"thread_count"`
 	ContextTags []string `json:"context_tags"`
 	Members     []string `json:"members"`

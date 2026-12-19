@@ -177,16 +177,12 @@ func (rt *Router) loadOrgTeams(ctx context.Context, orgID int64) ([]uiPeopleTeam
 			tRows.Close()
 			return nil, err
 		}
-		isDefInt := 0
-		if isDef {
-			isDefInt = 1
-		}
 		teamIdx[tid] = len(teams)
 		teamIDs = append(teamIDs, tid)
 		teams = append(teams, uiPeopleTeam{
 			ID:          tid,
 			Name:        tname,
-			IsDefault:   isDefInt,
+			IsDefault:   isDef,
 			ThreadCount: threadCount,
 			ContextTags: []string{},
 			Members:     make([]string, 0),

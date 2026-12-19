@@ -51,8 +51,8 @@ func TestUIPeoplePayloadJSONParity(t *testing.T) {
 					{"login": "ann", "display_name": "Ann", "email": "ann@example.com", "state": "active", "role": "member", "since": "2026-02-03T04:05:06Z", "is_me": false},
 				},
 				"teams": []map[string]any{
-					{"id": int64(10), "name": "Général", "is_default": 1, "thread_count": int64(7), "context_tags": []string{"pro"}, "members": []string{"owner", "ann"}, "created_at": "2026-01-01T00:00:00Z"},
-					{"id": int64(11), "name": "Secret", "is_default": 0, "thread_count": int64(0), "context_tags": []string{}, "members": []string{}, "created_at": "2026-03-01T00:00:00Z"},
+					{"id": int64(10), "name": "Général", "is_default": true, "thread_count": int64(7), "context_tags": []string{"pro"}, "members": []string{"owner", "ann"}, "created_at": "2026-01-01T00:00:00Z"},
+					{"id": int64(11), "name": "Secret", "is_default": false, "thread_count": int64(0), "context_tags": []string{}, "members": []string{}, "created_at": "2026-03-01T00:00:00Z"},
 				},
 				"invitations": []map[string]any{
 					{"id": int64(20), "team_id": int64(10), "team": "Général", "role": "member", "label": "eq", "email": "bob@example.com", "created_at": "2026-04-01T00:00:00Z", "expires_at": "2026-05-01T00:00:00Z", "used_at": usedAt, "revoked_at": nil, "state": "used", "created_by": "owner", "used_by": "ann"},
@@ -82,8 +82,8 @@ func TestUIPeoplePayloadJSONParity(t *testing.T) {
 					{Login: "ann", DisplayName: "Ann", Email: "ann@example.com", State: "active", Role: "member", Since: "2026-02-03T04:05:06Z", IsMe: false},
 				},
 				Teams: []uiPeopleTeam{
-					{ID: 10, Name: "Général", IsDefault: 1, ThreadCount: 7, ContextTags: []string{"pro"}, Members: []string{"owner", "ann"}, CreatedAt: "2026-01-01T00:00:00Z"},
-					{ID: 11, Name: "Secret", IsDefault: 0, ThreadCount: 0, ContextTags: []string{}, Members: []string{}, CreatedAt: "2026-03-01T00:00:00Z"},
+					{ID: 10, Name: "Général", IsDefault: true, ThreadCount: 7, ContextTags: []string{"pro"}, Members: []string{"owner", "ann"}, CreatedAt: "2026-01-01T00:00:00Z"},
+					{ID: 11, Name: "Secret", IsDefault: false, ThreadCount: 0, ContextTags: []string{}, Members: []string{}, CreatedAt: "2026-03-01T00:00:00Z"},
 				},
 				Invitations: []uiPeopleInvitation{
 					{ID: 20, TeamID: &teamID, Team: "Général", Role: "member", Label: "eq", Email: "bob@example.com", CreatedAt: "2026-04-01T00:00:00Z", ExpiresAt: "2026-05-01T00:00:00Z", UsedAt: &usedAt, RevokedAt: nil, State: "used", CreatedBy: strPtr("owner"), UsedBy: strPtr("ann")},
@@ -104,7 +104,7 @@ func TestUIPeoplePayloadJSONParity(t *testing.T) {
 
 // TestUIPeoplePayloadWireDetails pins the distinctions the screen relies on:
 // null versus "" versus [], the admin org's my_role null, the team's is_default
-// staying an integer, and a missing profile encoding me as null.
+// as a boolean, and a missing profile encoding me as null.
 func TestUIPeoplePayloadWireDetails(t *testing.T) {
 	empty := uiPeopleResponse{
 		Me:            nil,
@@ -138,12 +138,12 @@ func TestUIPeoplePayloadWireDetails(t *testing.T) {
 		t.Errorf("admin org must keep my_role null, got: %s", body)
 	}
 
-	team := uiPeopleTeam{ID: 10, Name: "Général", IsDefault: 1, ThreadCount: 0, ContextTags: []string{}, Members: []string{}, CreatedAt: "2026-01-01T00:00:00Z"}
+	team := uiPeopleTeam{ID: 10, Name: "Général", IsDefault: true, ThreadCount: 0, ContextTags: []string{}, Members: []string{}, CreatedAt: "2026-01-01T00:00:00Z"}
 	raw, err = json.Marshal(team)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	if body := string(raw); !strings.Contains(body, `"is_default":1`) {
-		t.Errorf("is_default must stay an integer 1, got: %s", body)
+	if body := string(raw); !strings.Contains(body, `"is_default":true`) {
+		t.Errorf("is_default must be a boolean true, got: %s", body)
 	}
 }
