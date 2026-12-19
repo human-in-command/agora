@@ -31,6 +31,7 @@ import (
 	"agora/connector/internal/operations"
 	"agora/connector/internal/shim"
 	"agora/connector/internal/state"
+	"agora/connector/internal/tools/opencode"
 	"agora/connector/internal/tools/zcode"
 	"agora/connector/internal/update"
 	"agora/connector/internal/version"
@@ -109,6 +110,10 @@ func launch(m contract.Machine, argv []string, entry *os.File, output, errs io.W
 			// acp) — all the generic logic lives in tools/zcode/relay.go,
 			// limited to this dispatch.
 			return zcode.RelayMain(m, argv[1:])
+		case "__relais-opencode":
+			// the detached helper of an OpenCode turn (its server and its run);
+			// everything lives in tools/opencode/serverturn.go.
+			return opencode.ServerTurnMain(argv[1:])
 		case "version", "--version", "-v":
 			return runVersion(argv[1:], output)
 		case "state":

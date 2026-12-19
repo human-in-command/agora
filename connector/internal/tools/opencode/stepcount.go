@@ -116,6 +116,13 @@ func readTail(path string, offset int64) (string, int64, bool) {
 func (a *Agent) noteSettling(c *conversation, ev *persistedTurn) {
 	a.Mu.Lock()
 	c.settling = turnKey(ev)
+	c.settlingSteered = nil
+	if ev != nil && len(ev.Steered) > 0 {
+		c.settlingSteered = map[string][]string{}
+		for h, ids := range ev.Steered {
+			c.settlingSteered[h] = append([]string(nil), ids...)
+		}
+	}
 	a.Mu.Unlock()
 }
 
