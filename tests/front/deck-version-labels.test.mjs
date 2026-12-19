@@ -1,5 +1,6 @@
 // Review decks: versions are labelled "Version N" (never "Tour"/"Round"), and the
 // per-block diff is collapsed until the user turns it on.
+import { deckScreenSource } from './decks-screen-source.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -22,7 +23,7 @@ test('version labels read "Version N" in both languages', () => {
 });
 
 test('diff is hidden by default and the toggle starts off', () => {
-  const src = read('decks-screen.js');
+  const src = deckScreenSource()   // the screen and the factories cut out of it;
   assert.match(src, /masquerDiff: true/);
   assert.doesNotMatch(src, /masquerDiff: false/);
   assert.match(src, /'trv-toggle-b trv-diff-btn'/);
