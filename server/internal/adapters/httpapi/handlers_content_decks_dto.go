@@ -252,7 +252,7 @@ type deckDetailResponse struct {
 	ToReview      int                 `json:"to_review"`
 	HumanState    deckHumanState      `json:"human_state"`
 	Feedback      *deckFeedbackLookup `json:"feedback,omitempty"`
-	Refs          map[string]any      `json:"refs,omitempty"`
+	Refs          *textRefsResponse   `json:"refs,omitempty"`
 }
 
 type deckReadyResponse struct {

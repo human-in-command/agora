@@ -43,45 +43,24 @@ func (rt *Router) handleListDeckRemarks(w http.ResponseWriter, r *http.Request) 
 			afterID = parsed
 		}
 	}
-	if rt.deps.DB == nil {
-		// In-memory fallback without direct DB pool.
-		items := inMemoryDeckRemarkItems(deck, afterID)
-		WriteJSON(w, http.StatusOK, map[string]any{
-			"items":       items,
-			"total":       len(items),
-			"has_more":    false,
-			"next_cursor": nil,
-		})
-		return
-	}
-
 	items, total, err := rt.loadDeckRemarkPage(r.Context(), actor, threadID, deck.ID, afterID, limit)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	hasMore := len(items) > limit
-	var nextCursor any
-	if hasMore {
-		items = items[:limit]
-		nextCursor = strconv.FormatInt(items[len(items)-1]["id"].(int64), 10)
+	resp := deckRemarkListResponse{Items: items, Total: total, HasMore: len(items) > limit}
+	if resp.HasMore {
+		resp.Items = items[:limit]
+		resp.NextCursor = ptrOf(strconv.FormatInt(resp.Items[len(resp.Items)-1].ID, 10))
 	}
-	resp := map[string]any{
-		"items":       items,
-		"total":       total,
-		"has_more":    hasMore,
-		"next_cursor": nextCursor,
-	}
-	if len(items) > 0 {
-		refTexts := make([]string, 0, len(items))
-		for _, it := range items {
-			if b, ok := it["body"].(string); ok && b != "" {
-				refTexts = append(refTexts, b)
+	if len(resp.Items) > 0 {
+		refTexts := make([]string, 0, len(resp.Items))
+		for _, it := range resp.Items {
+			if it.Body != "" {
+				refTexts = append(refTexts, it.Body)
 			}
 		}
-		if refs := rt.resolveTextRefs(r.Context(), actor, refTexts...); refs != nil {
-			resp["refs"] = refs
-		}
+		resp.Refs = rt.resolveTextRefs(r.Context(), actor, refTexts...)
 	}
 	WriteJSON(w, http.StatusOK, resp)
 }
@@ -89,7 +68,7 @@ func (rt *Router) handleListDeckRemarks(w http.ResponseWriter, r *http.Request) 
 // loadDeckRemarkPage reads one page of the remarks of a deck, in id order, from the
 // threads the actor can read. It returns the page, which holds one more row than
 // the limit when there is a next page, and the total number of remarks readable.
-func (rt *Router) loadDeckRemarkPage(ctx context.Context, actor domain.Actor, threadID, deckID, afterID int64, limit int) ([]map[string]any, int, error) {
+func (rt *Router) loadDeckRemarkPage(ctx context.Context, actor domain.Actor, threadID, deckID, afterID int64, limit int) ([]deckRemarkItem, int, error) {
 	candidateTIDs, err := rt.loadDeckRemarkThreadIDs(ctx, deckID)
 	if err != nil {
 		return nil, 0, err
@@ -146,7 +125,7 @@ func (rt *Router) readableRemarkThreadIDs(ctx context.Context, actor domain.Acto
 
 // loadDeckRemarkItems reads the remarks of a deck after afterID, in id order, up to
 // limit+1 rows, and shapes each one as a list item.
-func (rt *Router) loadDeckRemarkItems(ctx context.Context, actor domain.Actor, deckID int64, readableTIDs []int64, afterID int64, limit int) ([]map[string]any, error) {
+func (rt *Router) loadDeckRemarkItems(ctx context.Context, actor domain.Actor, deckID int64, readableTIDs []int64, afterID int64, limit int) ([]deckRemarkItem, error) {
 	rows, err := rt.deps.DB.Query(ctx, `
 		SELECT
 			br.id, br.block_id, br.thread_id, br.body, br.at, br.anchor, br.anchor_version,
@@ -168,7 +147,7 @@ func (rt *Router) loadDeckRemarkItems(ctx context.Context, actor domain.Actor, d
 	}
 	defer rows.Close()
 
-	items := make([]map[string]any, 0)
+	items := make([]deckRemarkItem, 0)
 	for rows.Next() {
 		var (
 			id             int64
@@ -200,89 +179,27 @@ func (rt *Router) loadDeckRemarkItems(ctx context.Context, actor domain.Actor, d
 		if sessionRole != nil {
 			author.SessionRole = *sessionRole
 		}
-		anchorObj, anchorState := deckRemarkAnchor(anchorRaw, anchorVer, blockVersion)
+		anchor, anchorState := deckRemarkAnchor(anchorRaw, anchorVer, blockVersion)
 		rt.maskActorIdentitiesForViewer(ctx, actor.UserID, &author)
-		items = append(items, map[string]any{
-			"id":             id,
-			"block":          blockID,
-			"block_id":       blockID,
-			"thread_id":      remarkThreadID,
-			"body":           body,
-			"author":         actorIdentityToJSON(author),
-			"created_at":     at.UTC().Format(time.RFC3339Nano),
-			"anchor":         anchorObj,
-			"anchor_version": anchorVer,
-			"anchor_state":   anchorState,
-			"resolved_at":    formatTimePtr(resolvedAt),
-			"resolved_by":    derefStrPtr(resolvedBy),
+		items = append(items, deckRemarkItem{
+			ID:            id,
+			Block:         blockID,
+			BlockID:       blockID,
+			ThreadID:      remarkThreadID,
+			Body:          body,
+			Author:        actorIdentityToJSON(author),
+			CreatedAt:     at.UTC().Format(time.RFC3339Nano),
+			Anchor:        anchor,
+			AnchorVersion: anchorVer,
+			AnchorState:   anchorState,
+			ResolvedAt:    timeTextOrNil(resolvedAt),
+			ResolvedBy:    derefStrPtr(resolvedBy),
 		})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate deck remarks: %w", err)
 	}
 	return items, nil
-}
-
-// deckRemarkAnchor reads the stored anchor of a remark. Its state is "modified" when
-// the block moved on from the version the anchor was made on, "intact" otherwise.
-// Without a parsable, non-empty anchor both are nil.
-func deckRemarkAnchor(anchorRaw []byte, anchorVer, blockVersion *int) (any, any) {
-	if len(anchorRaw) == 0 {
-		return nil, nil
-	}
-	var parsed map[string]any
-	if json.Unmarshal(anchorRaw, &parsed) != nil || len(parsed) == 0 {
-		return nil, nil
-	}
-	if anchorVer != nil && blockVersion != nil && *anchorVer != *blockVersion {
-		return parsed, "modified"
-	}
-	return parsed, "intact"
-}
-
-// inMemoryDeckRemarkItems lists the remarks of a deck from its loaded state, for a
-// server without a database pool: the deck's global remarks, then each block's.
-func inMemoryDeckRemarkItems(deck domain.Deck, afterID int64) []map[string]any {
-	items := make([]map[string]any, 0)
-	for _, rm := range deck.GlobalRemarks {
-		if rm.ID <= afterID {
-			continue
-		}
-		items = append(items, map[string]any{
-			"id":             rm.ID,
-			"block":          nil,
-			"block_id":       nil,
-			"body":           rm.Body,
-			"author":         actorIdentityToJSON(rm.Author),
-			"created_at":     rm.At.UTC().Format(time.RFC3339Nano),
-			"anchor":         parseRawJSONOrNil(rm.Anchor),
-			"anchor_version": rm.AnchorVersion,
-			"anchor_state":   nil,
-			"resolved_at":    formatTimePtr(rm.ResolvedAt),
-			"resolved_by":    emptyToNil(rm.ResolvedBy),
-		})
-	}
-	for _, b := range deck.Blocks {
-		for _, rm := range b.Remarks {
-			if rm.ID <= afterID {
-				continue
-			}
-			items = append(items, map[string]any{
-				"id":             rm.ID,
-				"block":          rm.BlockID,
-				"block_id":       rm.BlockID,
-				"body":           rm.Body,
-				"author":         actorIdentityToJSON(rm.Author),
-				"created_at":     rm.At.UTC().Format(time.RFC3339Nano),
-				"anchor":         parseRawJSONOrNil(rm.Anchor),
-				"anchor_version": rm.AnchorVersion,
-				"anchor_state":   nil,
-				"resolved_at":    formatTimePtr(rm.ResolvedAt),
-				"resolved_by":    emptyToNil(rm.ResolvedBy),
-			})
-		}
-	}
-	return items
 }
 
 func (rt *Router) handleAddDeckRemark(w http.ResponseWriter, r *http.Request) {
@@ -323,11 +240,6 @@ func (rt *Router) handleAddDeckRemark(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, domain.Conflict(apiv3.CodeDocumentArchived, "Cannot remark on an archived document.", "Restore the document first."))
 		return
 	}
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("database pool not configured"))
-		return
-	}
-
 	var (
 		byAgent   int64
 		bySession *int64
@@ -373,39 +285,37 @@ func (rt *Router) handleAddDeckRemark(w http.ResponseWriter, r *http.Request) {
 	`, byAgent).Scan(&author.AgentID, &author.Name, &author.Machine, &author.AgentType, &author.Repo)
 	author.SessionID = bySession
 
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"remark": map[string]any{
-			"id":             remarkID,
-			"block":          nil,
-			"block_id":       nil,
-			"round":          remarkRound,
-			"body":           text,
-			"by":             actorIdentityToJSON(author),
-			"author":         actorIdentityToJSON(author),
-			"at":             now.Format(time.RFC3339Nano),
-			"created_at":     now.Format(time.RFC3339Nano),
-			"anchor":         nil,
-			"anchor_version": nil,
-			"anchor_state":   nil,
-			"resolved_at":    nil,
-			"resolved_by":    nil,
+	at := now.Format(time.RFC3339Nano)
+	WriteJSON(w, http.StatusCreated, globalRemarkCreatedResponse{
+		DocumentID: deckID,
+		Remark: globalRemarkResponse{
+			ID:        remarkID,
+			Round:     remarkRound,
+			Body:      text,
+			By:        actorIdentityToJSON(author),
+			Author:    actorIdentityToJSON(author),
+			At:        at,
+			CreatedAt: at,
 		},
-		"document_id": deckID,
-		"woken": func() []string {
-			out := []string{}
-			// Do not wake agents mid-review while the human is annotating a
-			// human-targeted deck; the agent is woken once on final feedback.
-			if actor.Kind == domain.ActorOperator && strings.EqualFold(strings.TrimSpace(deck.Audience), "human") {
-				return out
-			}
-			if name, werr := rt.deps.Content.WarnAgent(r.Context(), actor, threadID, deck.OwnerAgent, deck.CreatedSession, func(who, subject string) string {
-				return domain.LineDeckRemark(who, deckID, threadID, subject)
-			}); werr == nil && name != "" {
-				out = append(out, name)
-			}
-			return out
-		}(),
+		Woken: rt.warnDeckOwnerOfRemark(r.Context(), actor, threadID, deck),
 	})
+}
+
+// warnDeckOwnerOfRemark wakes the deck's owner about a global remark and returns
+// the woken names, [] when none. A human annotating a human-targeted deck wakes
+// nobody mid-review: the agent is woken once on final feedback.
+func (rt *Router) warnDeckOwnerOfRemark(ctx context.Context, actor domain.Actor, threadID int64, deck domain.Deck) []string {
+	woken := []string{}
+	if actor.Kind == domain.ActorOperator && strings.EqualFold(strings.TrimSpace(deck.Audience), "human") {
+		return woken
+	}
+	name, err := rt.deps.Content.WarnAgent(ctx, actor, threadID, deck.OwnerAgent, deck.CreatedSession, func(who, subject string) string {
+		return domain.LineDeckRemark(who, deck.ID, threadID, subject)
+	})
+	if err == nil && name != "" {
+		woken = append(woken, name)
+	}
+	return woken
 }
 
 func (rt *Router) handleAddBlockRemark(w http.ResponseWriter, r *http.Request) {
@@ -450,7 +360,7 @@ func (rt *Router) handleAddBlockRemark(w http.ResponseWriter, r *http.Request) {
 	}
 	anchorVersion := body.AnchorVersion
 	anchorResumed := false
-	if replyTo != nil && len(anchorBytes) == 0 && rt.deps.DB != nil {
+	if replyTo != nil && len(anchorBytes) == 0 {
 		var (
 			parentAnchor        []byte
 			parentAnchorVersion *int
@@ -486,20 +396,16 @@ func (rt *Router) handleAddBlockRemark(w http.ResponseWriter, r *http.Request) {
 			return domain.LineBlockRemark(who, bid, threadID, subject)
 		})
 	}
-	resp := map[string]any{
-		"block_id": blockID,
-		"remark":   remarkToJSON(rm),
-		"woken":    woken,
-	}
+	resp := blockRemarkCreatedResponse{BlockID: blockID, Remark: remarkToJSON(rm), Woken: woken}
 	if replyTo != nil {
-		resp["replies_to"] = *replyTo
-		resp["anchor_resumed"] = anchorResumed
+		resp.RepliesTo = replyTo
+		resp.AnchorResumed = &anchorResumed
 	}
 	WriteJSON(w, http.StatusCreated, resp)
 }
 
 func (rt *Router) loadOpenHumanDeckRemarks(ctx context.Context, deckID, threadID int64, humanIDs []int64, sinceRemID *int64) ([]domain.BlockRemark, error) {
-	if rt.deps.DB == nil || len(humanIDs) == 0 {
+	if len(humanIDs) == 0 {
 		return nil, nil
 	}
 	allMyRemarks := make([]domain.BlockRemark, 0)
@@ -549,10 +455,6 @@ func (rt *Router) handleReopenRemark(w http.ResponseWriter, r *http.Request) {
 
 func (rt *Router) handleRemarkResolution(w http.ResponseWriter, r *http.Request, resolve bool) {
 	actor, _ := ActorFromContext(r.Context())
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
-		return
-	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -568,8 +470,5 @@ func (rt *Router) handleRemarkResolution(w http.ResponseWriter, r *http.Request,
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"remark":  remarkToJSON(rm),
-		"already": already,
-	})
+	WriteJSON(w, http.StatusOK, remarkResolutionResponse{Remark: remarkToJSON(rm), Already: already})
 }

@@ -58,7 +58,7 @@ type documentListResponse struct {
 type documentDetailResponse struct {
 	documentResponse
 	HumanState documentHumanState `json:"human_state"`
-	Refs       map[string]any     `json:"refs,omitempty"`
+	Refs       *textRefsResponse  `json:"refs,omitempty"`
 }
 
 type documentReplaceResponse struct {

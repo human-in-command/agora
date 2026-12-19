@@ -8,6 +8,36 @@ import (
 	"odea/server/internal/domain"
 )
 
+// textRefsResponse is the refs object of a response: the visible targets named
+// in its texts, by kind, keyed by id (a deck also by "thread/id"). A kind with
+// no target is absent; the object itself is absent when nothing resolved.
+type textRefsResponse struct {
+	Decks     map[string]textRefDocument `json:"decks,omitempty"`
+	Documents map[string]textRefDocument `json:"documents,omitempty"`
+	Messages  map[string]textRefMessage  `json:"messages,omitempty"`
+	Threads   map[string]textRefThread   `json:"threads,omitempty"`
+}
+
+// textRefThread is a referenced thread.
+type textRefThread struct {
+	Title string `json:"title"`
+}
+
+// textRefMessage is a referenced message; created_at is absent when unknown.
+type textRefMessage struct {
+	Author      string  `json:"author"`
+	CreatedAt   *string `json:"created_at,omitempty"`
+	ThreadID    int64   `json:"thread_id"`
+	ThreadTitle string  `json:"thread_title"`
+}
+
+// textRefDocument is a referenced document or deck.
+type textRefDocument struct {
+	ThreadID    int64  `json:"thread_id"`
+	ThreadTitle string `json:"thread_title"`
+	Title       string `json:"title"`
+}
+
 // resolveTextRefs scans rendered texts for candidate Odea references and resolves
 // all visible targets in a single batched SQL query scoped by userSeesThreadSQL on
 // each target's owning thread. Anything unknown or belonging to an invisible thread
@@ -15,7 +45,7 @@ import (
 //
 // Returns nil when there are no references, no resolved targets, or the caller is a
 // non-UI session (CLI agents do not render HTML links).
-func (rt *Router) resolveTextRefs(ctx context.Context, actor domain.Actor, texts ...string) map[string]any {
+func (rt *Router) resolveTextRefs(ctx context.Context, actor domain.Actor, texts ...string) *textRefsResponse {
 	if rt.deps.DB == nil || actor.UserID <= 0 || actor.Kind == domain.ActorSession {
 		return nil
 	}
@@ -108,85 +138,74 @@ func (rt *Router) resolveTextRefs(ctx context.Context, actor domain.Actor, texts
 	}
 	defer rows.Close()
 
-	threadsMap := make(map[string]map[string]any)
-	messagesMap := make(map[string]map[string]any)
-	documentsMap := make(map[string]map[string]any)
-	decksMap := make(map[string]map[string]any)
-
+	refs := newTextRefs()
 	for rows.Next() {
-		var (
-			kind, title, threadTitle, authorName, agentType, ownerDisplayName string
-			id, threadID, ownerUserID                                         int64
-			createdAt                                                         *time.Time
-		)
+		var row textRefRow
 		if err := rows.Scan(
-			&kind, &id, &threadID, &title, &threadTitle,
-			&authorName, &agentType, &ownerUserID, &ownerDisplayName, &createdAt,
+			&row.kind, &row.id, &row.threadID, &row.title, &row.threadTitle,
+			&row.authorName, &row.agentType, &row.ownerUserID, &row.ownerDisplayName, &row.createdAt,
 		); err != nil {
 			continue
 		}
-		key := strconv.FormatInt(id, 10)
-		switch kind {
-		case "thread":
-			threadsMap[key] = map[string]any{
-				"title": title,
-			}
-		case "msg":
-			displayAuthor := authorName
-			if isForeignOwner(actor.UserID, ownerUserID) && !isHumanAgentType(agentType) {
-				displayAuthor = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
-					OwnerDisplayName: ownerDisplayName,
-					AgentType:        agentType,
-				}).Name
-			}
-			entry := map[string]any{
-				"thread_id":    threadID,
-				"thread_title": threadTitle,
-				"author":       displayAuthor,
-			}
-			if createdAt != nil {
-				entry["created_at"] = createdAt.UTC().Format(time.RFC3339Nano)
-			}
-			messagesMap[key] = entry
-		case "doc":
-			documentsMap[key] = map[string]any{
-				"thread_id":    threadID,
-				"thread_title": threadTitle,
-				"title":        title,
-			}
-		case "deck_origin", "deck":
-			entry := map[string]any{
-				"thread_id":    threadID,
-				"thread_title": threadTitle,
-				"title":        title,
-			}
-			scopedKey := strconv.FormatInt(threadID, 10) + "/" + key
-			decksMap[scopedKey] = entry
-			if kind == "deck_origin" {
-				decksMap[key] = entry
-			} else if _, exists := decksMap[key]; !exists {
-				decksMap[key] = entry
-			}
-		}
+		refs.add(actor.UserID, row)
 	}
-
-	if len(threadsMap) == 0 && len(messagesMap) == 0 && len(documentsMap) == 0 && len(decksMap) == 0 {
+	if refs.empty() {
 		return nil
 	}
-	out := make(map[string]any, 4)
-	if len(threadsMap) > 0 {
-		out["threads"] = threadsMap
+	return refs
+}
+
+// textRefRow is one resolved target, as the resolver query returns it.
+type textRefRow struct {
+	kind, title, threadTitle, authorName, agentType, ownerDisplayName string
+	id, threadID, ownerUserID                                         int64
+	createdAt                                                         *time.Time
+}
+
+func newTextRefs() *textRefsResponse {
+	return &textRefsResponse{
+		Threads:   map[string]textRefThread{},
+		Messages:  map[string]textRefMessage{},
+		Documents: map[string]textRefDocument{},
+		Decks:     map[string]textRefDocument{},
 	}
-	if len(messagesMap) > 0 {
-		out["messages"] = messagesMap
+}
+
+func (refs *textRefsResponse) empty() bool {
+	return len(refs.Threads) == 0 && len(refs.Messages) == 0 && len(refs.Documents) == 0 && len(refs.Decks) == 0
+}
+
+// add files one resolved target under its kind. A message by another owner's
+// agent shows the public agent name. A deck is keyed by its thread-scoped key
+// and by its id, which its origin thread wins.
+func (refs *textRefsResponse) add(viewerUserID int64, row textRefRow) {
+	key := strconv.FormatInt(row.id, 10)
+	switch row.kind {
+	case "thread":
+		refs.Threads[key] = textRefThread{Title: row.title}
+	case "msg":
+		displayAuthor := row.authorName
+		if isForeignOwner(viewerUserID, row.ownerUserID) && !isHumanAgentType(row.agentType) {
+			displayAuthor = domain.ResolvePublicAgentName(domain.PublicAgentNameInput{
+				OwnerDisplayName: row.ownerDisplayName,
+				AgentType:        row.agentType,
+			}).Name
+		}
+		refs.Messages[key] = textRefMessage{
+			ThreadID:    row.threadID,
+			ThreadTitle: row.threadTitle,
+			Author:      displayAuthor,
+			CreatedAt:   timeTextOrNil(row.createdAt),
+		}
+	case "doc":
+		refs.Documents[key] = textRefDocument{ThreadID: row.threadID, ThreadTitle: row.threadTitle, Title: row.title}
+	case "deck_origin", "deck":
+		entry := textRefDocument{ThreadID: row.threadID, ThreadTitle: row.threadTitle, Title: row.title}
+		refs.Decks[strconv.FormatInt(row.threadID, 10)+"/"+key] = entry
+		if _, exists := refs.Decks[key]; row.kind == "deck_origin" || !exists {
+			refs.Decks[key] = entry
+		}
 	}
-	if len(documentsMap) > 0 {
-		out["documents"] = documentsMap
-	}
-	if len(decksMap) > 0 {
-		out["decks"] = decksMap
-	}
-	return out
 }
 
 // appendOptionRefTexts collects option labels from a JSON-unmarshaled question options
