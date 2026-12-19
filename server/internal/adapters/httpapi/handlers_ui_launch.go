@@ -189,6 +189,10 @@ type launchModelJSON struct {
 	object map[string]json.RawMessage
 }
 
+// WebContractType declares the TypeScript shape MarshalJSON writes: a bare name
+// or the object the tool declared.
+func (launchModelJSON) WebContractType() string { return "string | Record<string, Untyped>" }
+
 func (m launchModelJSON) MarshalJSON() ([]byte, error) {
 	if m.object != nil {
 		return unescapedJSON(m.object), nil

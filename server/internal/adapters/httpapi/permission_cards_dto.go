@@ -83,6 +83,9 @@ type permissionCard struct {
 	wait    *permissionWaitCard
 }
 
+// WebContractType declares the TypeScript shape MarshalJSON writes.
+func (permissionCard) WebContractType() string { return "PermissionRequestCard | PermissionWaitCard" }
+
 func (c permissionCard) MarshalJSON() ([]byte, error) {
 	if c.wait != nil {
 		return json.Marshal(c.wait)
