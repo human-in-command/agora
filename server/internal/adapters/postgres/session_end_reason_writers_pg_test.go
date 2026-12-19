@@ -47,13 +47,13 @@ func TestResumeClosedSessionByKeyEndReasonsPG(t *testing.T) {
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at, ended_at, end_reason)
 			VALUES ($1, $2, $3, 'gemini', 'poll', $4, $4, $4, $5) RETURNING id
-		`, agentID, fmt.Sprintf("o%03d", i), key, now, string(reason)).Scan(&oldID); err != nil {
+		`, agentID, fmt.Sprintf("o%04d", i), key, now, string(reason)).Scan(&oldID); err != nil {
 			t.Fatalf("seed old %s: %v", reason, err)
 		}
 		if err := pool.QueryRow(ctx, `
 			INSERT INTO sessions (agent_id, code, session_key, adapter, wake_mode, started_at, last_seen_at)
 			VALUES ($1, $2, $3, 'gemini', 'poll', $4, $4) RETURNING id
-		`, agentID, fmt.Sprintf("n%03d", i), key, now).Scan(&newID); err != nil {
+		`, agentID, fmt.Sprintf("n%04d", i), key, now).Scan(&newID); err != nil {
 			t.Fatalf("seed new %s: %v", reason, err)
 		}
 		prev, err := sessRepo.ResumeClosedSessionByKey(ctx, agentID, key, newID, now)
@@ -108,7 +108,7 @@ func TestDeleteObservedEndAndEndSleepingSessionPG(t *testing.T) {
 	if err := pool.QueryRow(ctx, `INSERT INTO agents (machine_id, agent_type, name, repo) VALUES ($1, 'gemini', 'peer', 'demo') RETURNING id`, machineID).Scan(&peerAgentID); err != nil {
 		t.Fatalf("seed peer agent: %v", err)
 	}
-	if err := pool.QueryRow(ctx, `INSERT INTO threads (owner_user_id, subject, state, created_by) VALUES ($1, 'Close test', 'open', $2) RETURNING id`, userID, peerAgentID).Scan(&threadID); err != nil {
+	if err := pool.QueryRow(ctx, `INSERT INTO threads (owner_user_id, subject, state, created_by, scope) VALUES ($1, 'Close test', 'open', $2, 'personal') RETURNING id`, userID, peerAgentID).Scan(&threadID); err != nil {
 		t.Fatalf("seed thread: %v", err)
 	}
 
