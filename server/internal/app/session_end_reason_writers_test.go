@@ -293,6 +293,9 @@ func TestCloseTerminatedSessionAfterResult(t *testing.T) {
 			if _, err := svc.ReportActionResult(ctx, actor, 10, ActionResultInput{State: "done"}); err == nil {
 				t.Fatalf("ReportActionResult with %s succeeded, want error", params)
 			}
+			if orchStub.actions[10].State != domain.ActionStateInProgress {
+				t.Fatalf("action state = %q after invalid end_reason %s, want %q (must not complete)", orchStub.actions[10].State, params, domain.ActionStateInProgress)
+			}
 			if len(sessStub.closedReasons) != 0 {
 				t.Fatalf("CloseSession must not be called on invalid end_reason %s, got %v", params, sessStub.closedReasons)
 			}

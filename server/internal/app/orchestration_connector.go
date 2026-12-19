@@ -202,9 +202,6 @@ func (s *OrchestrationService) ReportActionResult(ctx context.Context, actor dom
 	}
 	s.publishPostedActionFailures(ctx, updated, postedFailures, now)
 	updated = s.attachSpawnedSessionByKeyAfterResult(ctx, actor, updated, payload)
-	if err := s.closeTerminatedSessionAfterResult(ctx, updated, now); err != nil {
-		return domain.Action{}, err
-	}
 	s.updateFreeAccountBackoffAfterAction(ctx, actor, updated, in, payload, now)
 	return updated, nil
 }
@@ -294,6 +291,10 @@ func (s *OrchestrationService) completeActionResultTx(ctx context.Context, exist
 }
 
 func (s *OrchestrationService) completeActionResultInTx(txCtx context.Context, existing domain.Action, state string, rawResult []byte, in ActionResultInput, payload map[string]any, now time.Time) (domain.Action, []postedActionFailure, error) {
+	termEndReason, err := s.validatedTerminateEndReason(existing, state)
+	if err != nil {
+		return domain.Action{}, nil, err
+	}
 	updated, txErr := s.repo.CompleteAction(txCtx, existing.ID, state, rawResult, now)
 	if errors.Is(txErr, domain.ErrConflict) {
 		return domain.Action{}, nil, domain.Conflict(
@@ -306,6 +307,9 @@ func (s *OrchestrationService) completeActionResultInTx(txCtx context.Context, e
 		return domain.Action{}, nil, txErr
 	}
 	if txErr = s.applyConfirmedSessionEffortInTx(txCtx, updated, now); txErr != nil {
+		return domain.Action{}, nil, txErr
+	}
+	if txErr = s.closeTerminatedSessionInTx(txCtx, updated, termEndReason, now); txErr != nil {
 		return domain.Action{}, nil, txErr
 	}
 	postedFailures, txErr := s.postSpawnFailureMessagesInTx(txCtx, updated, in, payload, now)
@@ -414,24 +418,38 @@ func (s *OrchestrationService) attachSpawnedSessionByKeyAfterResult(ctx context.
 	return updated
 }
 
-// closeTerminatedSessionAfterResult marks the target session as ended when a
-// terminate action finishes cleanly, using the written end_reason stored on the
-// action's parameters. Missing or invalid reasons return an error without
-// falling back to a default.
-func (s *OrchestrationService) closeTerminatedSessionAfterResult(ctx context.Context, updated domain.Action, now time.Time) error {
-	if !isTerminateActionType(updated.Type) || updated.State != domain.ActionStateDone || s.sessions == nil {
+// validatedTerminateEndReason verifies before state transition that a
+// completing terminate action carries a valid written end_reason so a bad
+// action is refused without marking it done.
+func (s *OrchestrationService) validatedTerminateEndReason(act domain.Action, state string) (apiv3.SessionEndReason, error) {
+	if !isTerminateActionType(act.Type) || state != domain.ActionStateDone || s.sessions == nil {
+		return "", nil
+	}
+	if terminateResultSessionID(act) <= 0 {
+		return "", nil
+	}
+	return terminateActionEndReason(act)
+}
+
+// closeTerminatedSessionInTx marks the target session as ended inside the
+// action-completion transaction when a terminate action finishes cleanly.
+func (s *OrchestrationService) closeTerminatedSessionInTx(txCtx context.Context, updated domain.Action, endReason apiv3.SessionEndReason, now time.Time) error {
+	if !endReason.IsWritten() || s.sessions == nil {
 		return nil
 	}
 	targetSessionID := terminateResultSessionID(updated)
 	if targetSessionID <= 0 {
 		return nil
 	}
-	endReason, err := terminateActionEndReason(updated)
-	if err != nil {
-		return err
+	sess, sErr := s.sessions.GetSessionByID(txCtx, targetSessionID)
+	if sErr != nil {
+		if errors.Is(sErr, domain.ErrNotFound) {
+			return nil
+		}
+		return sErr
 	}
-	if sess, sErr := s.sessions.GetSessionByID(ctx, targetSessionID); sErr == nil && sess.EndedAt == nil {
-		if _, cErr := s.sessions.CloseSession(ctx, targetSessionID, endReason, now); cErr != nil {
+	if sess.EndedAt == nil {
+		if _, cErr := s.sessions.CloseSession(txCtx, targetSessionID, endReason, now); cErr != nil {
 			return cErr
 		}
 	}
