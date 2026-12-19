@@ -48,6 +48,26 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
   fails too until its ceiling is lowered in the same change. Never raise a ceiling, never use `@ts-nocheck`.
   Fix with JSDoc annotations or casts only; a real defect goes in a separate PR.
 
+## Generated API Types
+
+- `tests/front/types/api.generated.d.ts` is written from the Go response types by
+  `cd server && go run ./cmd/odea-webcontract`: one interface per Go type a route writes, and `Routes`,
+  the response of each JSON route keyed by its Go pattern. Never edit it by hand: CI runs
+  `go run ./cmd/odea-webcontract -check` and fails when the file differs from the Go types.
+- A screen names the route it reads on its `api()` call: `/** @type {Reply<'GET /api/v3/ui/usage'>} */`,
+  with a `Reply` typedef importing the generated file. `tests/front/web-contract.test.mjs` checks that
+  the named route is the one the call reads. A response kept in a module variable carries the type of its
+  route too: `/** @type {Reply<'GET /api/v3/ui/usage'> | null} */ let usage = null;`.
+- Mapping: a pointer, slice or map may encode as `null` (`T | null`, `T[] | null`); `omitempty` and
+  `omitzero` make the key optional; `time.Time` is a `string`; a named string type with constants is the
+  union of its values; an interface with an unexported method is the union of the package types that
+  implement it; `any`, `map[string]any` and `json.RawMessage` are `Untyped`. A type with its own
+  `MarshalJSON` declares its shape with a `WebContractType() string` method returning a constant,
+  otherwise the generator fails.
+- The `Untyped` count has a descending ceiling in `tests/front/types/api-untyped-ceiling.json`: type the
+  Go response, regenerate, and lower the ceiling in the same change.
+- The hand-written types of `tests/front/types/api.d.ts` give way to the generated ones, screen by screen.
+
 ## SSOT Shared Helpers
 
 - `web/js/outils.js` (shared utilities), `web/js/plan-metering.js` (plan metering),

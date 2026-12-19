@@ -74,7 +74,7 @@ func TestUIPeoplePayloadJSONParity(t *testing.T) {
 		Me:            &uiPeopleMe{Login: "owner", DisplayName: "Owner", Email: "owner@example.com"},
 		PlatformAdmin: true,
 		Roles:         []string{"owner", "admin", "member", "guest"},
-		Organizations: []any{
+		Organizations: []uiPeopleOrgEntry{
 			uiPeopleOrg{
 				ID: 1, Name: "Acme", State: "active", MyRole: "owner", CanManage: true,
 				Members: []uiPeopleMember{
@@ -110,7 +110,7 @@ func TestUIPeoplePayloadWireDetails(t *testing.T) {
 		Me:            nil,
 		PlatformAdmin: false,
 		Roles:         []string{"owner", "admin", "member", "guest"},
-		Organizations: []any{
+		Organizations: []uiPeopleOrgEntry{
 			uiPeopleOrg{ID: 1, Name: "Acme", State: "active", MyRole: "member", CanManage: false,
 				Members: []uiPeopleMember{}, Teams: []uiPeopleTeam{}, Invitations: []uiPeopleInvitation{}, Former: []uiPeopleFormer{}, Suspended: []uiPeopleFormer{}},
 		},
@@ -129,7 +129,7 @@ func TestUIPeoplePayloadWireDetails(t *testing.T) {
 		}
 	}
 
-	admin := uiPeopleResponse{Organizations: []any{uiPeopleOrgAdmin{ID: 2, Name: "Beta", State: "active", MyRole: nil, CanManage: false, MemberCount: 3, TeamCount: 1}}}
+	admin := uiPeopleResponse{Organizations: []uiPeopleOrgEntry{uiPeopleOrgAdmin{ID: 2, Name: "Beta", State: "active", MyRole: nil, CanManage: false, MemberCount: 3, TeamCount: 1}}}
 	raw, err = json.Marshal(admin)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)

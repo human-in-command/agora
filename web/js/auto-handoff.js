@@ -15,6 +15,7 @@
  * module load.
  */
 
+/** @template {keyof import('../../tests/front/types/api.generated.js').Routes} R @typedef {import('../../tests/front/types/api.generated.js').Reply<R>} Reply */
 import { $, api, appendAll, clear, h } from './core.js';
 import { registerPoll } from './poll.js';
 import { t as tr } from './i18n.js';
@@ -30,6 +31,7 @@ import {
 const POLL_MS = 60000;
 const PATH = '/api/v3/ui/settings/auto-handoff';
 
+/** @type {Reply<'GET /api/v3/ui/settings/auto-handoff'> | null} */
 let setting = null;     // the last response read
 let error = null;      // the last failure of an action, said in the menu
 let whError = null;    // inline validation error for the warm hibernation form
@@ -354,7 +356,7 @@ function arm() {
  */
 export async function readSuccessorAuto(opts) {
   try {
-    setting = await api('GET', PATH, undefined, opts);
+    setting = /** @type {Reply<'GET /api/v3/ui/settings/auto-handoff'>} */ (await api('GET', PATH, undefined, opts));
   } catch (e) { /* keeps the display */ }
   render();
   return setting;

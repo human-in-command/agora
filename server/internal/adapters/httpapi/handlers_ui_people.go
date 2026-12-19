@@ -20,7 +20,7 @@ func (rt *Router) handleUIPeople(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	orgs := make([]any, 0)
+	orgs := make([]uiPeopleOrgEntry, 0)
 	var mePayload *uiPeopleMe
 	if rt.deps.UI != nil {
 		if profile, err := rt.deps.UI.GetMe(r.Context(), actor); err == nil {
@@ -354,7 +354,7 @@ func (rt *Router) loadOrgInvitations(ctx context.Context, orgID int64, logins ma
 
 // loadOtherOrgs lists every organization for the platform admin, skipping the
 // caller's own (already listed).
-func (rt *Router) loadOtherOrgs(ctx context.Context, seen map[int64]struct{}) ([]any, error) {
+func (rt *Router) loadOtherOrgs(ctx context.Context, seen map[int64]struct{}) ([]uiPeopleOrgEntry, error) {
 	oRows, err := rt.deps.DB.Query(ctx, `
 		SELECT o.id, o.name, o.state,
 		       (SELECT COUNT(*) FROM memberships mb WHERE mb.organization_id = o.id),
@@ -365,7 +365,7 @@ func (rt *Router) loadOtherOrgs(ctx context.Context, seen map[int64]struct{}) ([
 	if err != nil {
 		return nil, err
 	}
-	orgs := make([]any, 0)
+	orgs := make([]uiPeopleOrgEntry, 0)
 	for oRows.Next() {
 		var (
 			id                     int64
@@ -415,12 +415,12 @@ func ownOrgEntry(o peopleOrg, manager bool, members []uiPeopleMember, teams []ui
 // loadPeopleOrganizations builds the People screen: the caller's organizations
 // with their members, teams and invitations, plus every organization for the
 // platform admin.
-func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, platformAdmin bool, now time.Time) ([]any, error) {
+func (rt *Router) loadPeopleOrganizations(ctx context.Context, userID int64, platformAdmin bool, now time.Time) ([]uiPeopleOrgEntry, error) {
 	mine, err := rt.loadMyPeopleOrgs(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	orgs := make([]any, 0, len(mine))
+	orgs := make([]uiPeopleOrgEntry, 0, len(mine))
 	seen := make(map[int64]struct{}, len(mine))
 	for _, o := range mine {
 		seen[o.id] = struct{}{}

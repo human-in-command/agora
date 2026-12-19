@@ -21,6 +21,10 @@ func textNull() optionalText { return optionalText{set: true} }
 
 func (o optionalText) IsZero() bool { return !o.set }
 
+// WebContractType declares the TypeScript shape MarshalJSON writes, for the
+// generated screen types (odea-webcontract).
+func (optionalText) WebContractType() string { return "string | null" }
+
 func (o optionalText) MarshalJSON() ([]byte, error) {
 	if o.text == nil {
 		return []byte("null"), nil

@@ -192,7 +192,7 @@ func TestFilterOverviewByContextHiddenTeam(t *testing.T) {
 func ptrInt64(v int64) *int64 { return &v }
 
 func TestFilterPeopleByContext(t *testing.T) {
-	orgs := []any{uiPeopleOrg{
+	orgs := []uiPeopleOrgEntry{uiPeopleOrg{
 		Teams: []uiPeopleTeam{
 			{ID: 1, Name: "pro", Members: []string{"me", "ann", "bob"}},
 			{ID: 2, Name: "perso", Members: []string{"me", "bob", "cid"}},

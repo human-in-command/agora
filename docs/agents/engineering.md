@@ -49,6 +49,7 @@ Do not run test suites locally; CI runs them on the pull request ([development-w
 | `connector/` | `cd connector && go vet ./... && go test -count=1 ./...` |
 | `connector/` OS-specific code | `cd connector && GOOS=darwin GOARCH=arm64 go vet ./... && GOOS=windows GOARCH=amd64 go vet ./...` |
 | `web/`, `tests/front/` | `node --test tests/front/*.test.mjs` (Node 22, no install) |
+| a Go response type of `/api/v3` | `cd server && go run ./cmd/odea-webcontract`, then commit `tests/front/types/api.generated.d.ts` (CI checks it; see [web-engineering](web-engineering.md#generated-api-types)) |
 | anything, before a push | `python3 tools/leak_gate.py check` |
 
 Testing rules: a pure function gets a unit test in milliseconds; inject clocks and fixtures instead of sleeping; a bug fix comes with the test that would have caught it. More in [go-engineering §8](go-engineering.md).

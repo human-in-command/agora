@@ -80,7 +80,7 @@ func (rt *Router) teamsVisibleUnder(ctx context.Context, userID int64, teamIDs [
 // the teams hidden under the filter. The default team, which holds everyone, always stays;
 // members and invitations are access management and are never filtered. No-op without a
 // filter.
-func filterPeopleByContext(orgs []any, teamVisible map[int64]bool) {
+func filterPeopleByContext(orgs []uiPeopleOrgEntry, teamVisible map[int64]bool) {
 	if teamVisible == nil {
 		return
 	}
@@ -109,7 +109,7 @@ func filterPeopleByContext(orgs []any, teamVisible map[int64]bool) {
 }
 
 // peopleTeamIDs lists the team ids of a /ui/people payload.
-func peopleTeamIDs(orgs []any) []int64 {
+func peopleTeamIDs(orgs []uiPeopleOrgEntry) []int64 {
 	ids := make([]int64, 0)
 	for _, o := range orgs {
 		if org, ok := o.(uiPeopleOrg); ok {

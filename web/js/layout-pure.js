@@ -112,16 +112,18 @@ export function teamAgentOptions(items, alreadyAgents) {
  * (`alreadyNames`: the names of the participating human rows). The reference is the address:
  * the server resolves it within the team's scope.
  */
+/** @param {import('../../tests/front/types/api.generated.js').Reply<'GET /api/v3/ui/people'> | null} people @param {number} teamId @param {Iterable<string>} [alreadyNames] */
 export function teamHumanOptions(people, teamId, alreadyNames) {
   const already = new Set([...(alreadyNames || [])].map((n) => String(n).toLowerCase()));
   for (const o of (people && people.organizations) || []) {
+    if (!('teams' in o)) continue; // an organization reduced to its counts lists no team
     const t = (o.teams || []).find((x) => x.id === teamId);
     if (!t) continue;
     const byLogin = new Map((o.members || []).map((m) => [m.login, m]));
     return (t.members || [])
       .filter((login) => !(byLogin.get(login) || {}).is_me && !already.has(String(login).toLowerCase()))
       .map((login) => {
-        const m = byLogin.get(login) || {};
+        const m = byLogin.get(login) || /** @type {Partial<import('../../tests/front/types/api.generated.js').UiPeopleMember>} */ ({});
         return { ref: `${login}@agora`, actif: true, humain: true,
           libelle: m.display_name && m.display_name.toLowerCase() !== login ? `${m.display_name} (${login})` : login };
       });

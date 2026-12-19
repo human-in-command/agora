@@ -9,14 +9,21 @@ type uiPeopleMe struct {
 
 // uiPeopleResponse is the top-level GET /api/v3/ui/people payload. Me is a
 // pointer: nil when no UI profile answered, which still encodes to null.
-// Organizations mixes own organizations (uiPeopleOrg) and, for the platform
-// admin, count-only ones (uiPeopleOrgAdmin).
 type uiPeopleResponse struct {
-	Me            *uiPeopleMe `json:"me"`
-	PlatformAdmin bool        `json:"platform_admin"`
-	Roles         []string    `json:"roles"`
-	Organizations []any       `json:"organizations"`
+	Me            *uiPeopleMe        `json:"me"`
+	PlatformAdmin bool               `json:"platform_admin"`
+	Roles         []string           `json:"roles"`
+	Organizations []uiPeopleOrgEntry `json:"organizations"`
 }
+
+// uiPeopleOrgEntry is one entry of "organizations": an organization the caller
+// belongs to (uiPeopleOrg) or, for the platform admin, one reduced to its counts
+// (uiPeopleOrgAdmin). Its unexported method closes the list to this package, so
+// the generated screen types read it as the union of both.
+type uiPeopleOrgEntry interface{ peopleOrgEntry() }
+
+func (uiPeopleOrg) peopleOrgEntry()      {}
+func (uiPeopleOrgAdmin) peopleOrgEntry() {}
 
 // uiPeopleOrg is one organization the caller belongs to. All slices are
 // always present, [] when empty.
