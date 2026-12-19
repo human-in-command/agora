@@ -102,3 +102,90 @@ export function alertText(l) {
   const nav = String(a.browser || '').trim() ? `, ${x.navigateur}` : '';
   return tp('connex.alert_new_ip', { ip: x.ip || tp('connex.unknown_address'), ou, nav });
 }
+
+/**
+ * @typedef {object} PrefillSelectionState
+ * @property {boolean} prefilled
+ * @property {boolean} enteringByMouse
+ */
+
+/**
+ * Derives a short identifier from an e-mail address.
+ * @param {string} email
+ * @returns {string}
+ */
+export function suggestShortLogin(email) {
+  if (!email || !email.includes('@')) return '';
+  return email.split('@')[0].toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '').slice(0, 63);
+}
+
+/** @returns {PrefillSelectionState} */
+export function createPrefillSelection() {
+  return { prefilled: false, enteringByMouse: false };
+}
+
+/**
+ * Prefills the short identifier when the e-mail field is left and the identifier is empty.
+ * @param {PrefillSelectionState} state
+ * @param {string} email
+ * @param {string} currentLogin
+ * @returns {{ value: string|null, state: PrefillSelectionState }}
+ */
+export function prefillShortLoginOnEmailBlur(state, email, currentLogin) {
+  if (currentLogin.trim()) return { value: null, state };
+  const suggested = suggestShortLogin(email);
+  if (!suggested) return { value: null, state };
+  return { value: suggested, state: { ...state, prefilled: true } };
+}
+
+/**
+ * Records whether a mouse press is entering the short identifier field for the first time.
+ * @param {PrefillSelectionState} state
+ * @param {boolean} isAlreadyFocused
+ * @returns {PrefillSelectionState}
+ */
+export function onShortLoginMouseDown(state, isAlreadyFocused) {
+  return { ...state, enteringByMouse: !isAlreadyFocused && state.prefilled };
+}
+
+/**
+ * Decides whether entering the short identifier field should select all prefilled text.
+ * @param {PrefillSelectionState} state
+ * @param {string} currentValue
+ * @returns {{ select: boolean }}
+ */
+export function onShortLoginFocus(state, currentValue) {
+  return { select: Boolean(state.prefilled && currentValue) };
+}
+
+/**
+ * Preserves the focus selection on the mouseup that completes a click into the field.
+ * @param {PrefillSelectionState} state
+ * @param {string} currentValue
+ * @returns {{ preventDefault: boolean, state: PrefillSelectionState }}
+ */
+export function onShortLoginMouseUp(state, currentValue) {
+  if (!state.enteringByMouse) return { preventDefault: false, state };
+  return {
+    preventDefault: Boolean(state.prefilled && currentValue),
+    state: { ...state, enteringByMouse: false },
+  };
+}
+
+/**
+ * Clears the prefilled marker once the user edits the short identifier.
+ * @param {PrefillSelectionState} state
+ * @returns {PrefillSelectionState}
+ */
+export function onShortLoginInput(state) {
+  return { ...state, prefilled: false, enteringByMouse: false };
+}
+
+/**
+ * Clears any pending mouse-entry flag when focus leaves the short identifier field.
+ * @param {PrefillSelectionState} state
+ * @returns {PrefillSelectionState}
+ */
+export function onShortLoginBlur(state) {
+  return { ...state, enteringByMouse: false };
+}
