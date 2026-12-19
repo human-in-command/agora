@@ -52,8 +52,9 @@ for (const f of factories) {
     for (const w of wanted) assert.ok(returned.has(w), `${f.name} returns ${w}, which the screen reads`);
     // what it returns is defined in it or received
     for (const r of returned) {
-      const defined = new RegExp(`(?:function\\*?|const|let|class)\\s+${r.replace('$', '\\$')}\\b|\\b${r.replace('$', '\\$')}\\s*=>`).test(f.src)
-        || f.params.includes(r) || new RegExp(`[\\{,]\\s*${r.replace('$', '\\$')}\\s*[,}]\\s*=\\s*`).test(f.src);
+      const esc = r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // every special character, every occurrence
+      const defined = new RegExp(`(?:function\\*?|const|let|class)\\s+${esc}\\b|\\b${esc}\\s*=>`).test(f.src)
+        || f.params.includes(r) || new RegExp(`[\\{,]\\s*${esc}\\s*[,}]\\s*=\\s*`).test(f.src);
       assert.ok(defined, `${f.name} defines or receives ${r}`);
     }
   });
