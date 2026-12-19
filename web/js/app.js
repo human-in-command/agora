@@ -1,4 +1,3 @@
-// typecheck-ceiling: 26
 /*
  * Odea v2 — the user's interface, app.js:
  * Application entry point: SPA router, lazy dynamic screen loaders (keeping heavy secondary
@@ -83,7 +82,8 @@ forbidOpeningFile();
 
 document.addEventListener('click', (ev) => {
   if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-  const a = ev.target.closest && ev.target.closest('a[href]');
+  const target = /** @type {Element} */ (ev.target);
+  const a = /** @type {HTMLAnchorElement|null} */ (target.closest && target.closest('a[href]'));
   if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
   const filePath = innerPath(a.href, location.origin);
   if (filePath === null) return;
@@ -407,15 +407,22 @@ function invitationCode() {
   return decodeURIComponent(m[1] || '');
 }
 
+/**
+ * @typedef {import('./startup-pure.js').SessionAnswer & {user?: any, lang?: string,
+ *   passkeys?: any, login_required?: boolean, setup_required?: boolean,
+ *   code_defined?: boolean, locked_for_s?: number}} StartAnswer
+ */
+
 async function start() {
   const converti = pathFromHash(location.hash);
   if (converti !== null && location.pathname === '/') history.replaceState(null, '', converti);
   const invitationData = invitationCode();
+  /** @type {StartAnswer} */
   let s;
   try {
     s = await startUp(() => call('GET', '/api/v3/ui/session'),
       () => call('GET', '/api/v3/ui/for-you'),
-      invitationData === null ? (answer, ready) => showApp(answer.user, ready) : null);
+      invitationData === null ? (answer, ready) => showApp(/** @type {StartAnswer} */ (answer).user, ready) : null);
   } catch (e) {
     auth.lock.hidden = false;
     auth.setLockMsg(e.body.why || tp('lock.unreachable'), true);
