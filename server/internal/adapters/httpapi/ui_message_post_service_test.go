@@ -251,10 +251,10 @@ func TestUIPostMessageThroughMessagingServicePG17(t *testing.T) {
 		t.Fatalf("insert owner team membership: %v", err)
 	}
 	if err := pool.QueryRow(ctx, `
-		INSERT INTO threads (subject, created_by, created_at, state, last_activity_at, scope, owner_user_id, team_id)
-		VALUES ('Post Service Team Thread', $1, $2, 'open', $2, 'team', $3, $4)
+		INSERT INTO threads (subject, created_by, created_at, state, last_activity_at, scope, team_id)
+		VALUES ('Post Service Team Thread', $1, $2, 'open', $2, 'team', $3)
 		RETURNING id
-	`, workerAgentID, clk.Now(), owner.ID, teamID).Scan(&teamThreadID); err != nil {
+	`, workerAgentID, clk.Now(), teamID).Scan(&teamThreadID); err != nil {
 		t.Fatalf("insert team thread: %v", err)
 	}
 
