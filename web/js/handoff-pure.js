@@ -216,39 +216,27 @@ function pathMatchesRepo(pathNorm, repoNorm) {
   return pathNorm === repoNorm || pathNorm.endsWith(`/${repoNorm}`);
 }
 
-/** @param {string} pathNorm @param {string} cwdNorm @returns {boolean} */
-function pathContainsCwd(pathNorm, cwdNorm) {
-  if (!pathNorm || !cwdNorm) return false;
-  if (cwdNorm === pathNorm) return true;
-  const prefix = pathNorm.endsWith('/') ? pathNorm : `${pathNorm}/`;
-  return cwdNorm.startsWith(prefix);
-}
-
 /**
  * @param {string|{name?: unknown, path?: unknown}|null|undefined} entry
  * @param {string} repoNorm
- * @param {string} cwdNorm
  * @returns {boolean}
  */
-function offerRepoMatches(entry, repoNorm, cwdNorm) {
+function offerRepoMatches(entry, repoNorm) {
+  if (!repoNorm) return false;
   if (typeof entry === 'string') {
-    const rawNorm = normalizePath(entry);
-    if (!rawNorm) return false;
-    return pathMatchesRepo(rawNorm, repoNorm) || pathContainsCwd(rawNorm, cwdNorm);
+    return pathMatchesRepo(normalizePath(entry), repoNorm);
   }
   if (!entry || typeof entry !== 'object') return false;
   const nameNorm = typeof entry.name === 'string' ? normalizePath(entry.name) : '';
   const pathNorm = typeof entry.path === 'string' ? normalizePath(entry.path) : '';
-  if (repoNorm && (nameNorm === repoNorm || pathMatchesRepo(pathNorm, repoNorm))) return true;
-  if (pathContainsCwd(pathNorm, cwdNorm)) return true;
-  return false;
+  return nameNorm === repoNorm || pathMatchesRepo(pathNorm, repoNorm);
 }
 
 /**
- * The spawn offers of the session's machine that can take over from it (its repository or
- * `cwd` matches an offer repository entry — string or `{name, path}`, including nested
- * repository slugs by path-segment suffix and worktree/subfolder `cwd` — or the offer allows
- * folder-spawn when the session has a folder). Pure.
+ * The spawn offers of the session's machine that can take over from it (its repository
+ * matches an offer repository entry — string or `{name, path}`, including nested
+ * repository slugs by path-segment suffix — or the offer allows folder-spawn when the
+ * session has a folder via `has_folder`). Pure.
  */
 /**
  * @param {SpawnOffer[]|null|undefined} offers
@@ -259,14 +247,12 @@ export function sessionHandoffOffers(offers, s) {
   if (!s || !s.machine) return [];
   const repoRaw = typeof s.repo === 'string' ? s.repo.trim() : '';
   const repoNorm = repoRaw && repoRaw !== 'aucun' ? normalizePath(repoRaw) : '';
-  const cwd = typeof s.cwd === 'string' ? s.cwd.trim() : '';
-  const cwdNorm = normalizePath(cwd);
-  const hasFolder = !!(s.has_folder || cwd);
+  const hasFolder = !!s.has_folder;
   return (offers || []).filter((o) => {
     if (!o || o.machine !== s.machine || !o.tool) return false;
     if (hasFolder && (o.browse || o.capabilities?.browse)) return true;
     if (!Array.isArray(o.repositories)) return false;
-    return o.repositories.some((entry) => offerRepoMatches(entry, repoNorm, cwdNorm));
+    return o.repositories.some((entry) => offerRepoMatches(entry, repoNorm));
   });
 }
 

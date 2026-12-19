@@ -153,8 +153,7 @@ export interface UISessionRow {
   last_seen_at: string;
   ended_at: string | null;
   end_reason: string | null;
-  /** The folder the session works in, when its machine reports one. */
-  cwd?: string | null;
+  /** Whether the session's machine reported a working folder. */
   has_folder?: boolean;
   /** The end policy of the session: how "end" behaves on it. */
   end?: { mode: string; via?: string; reason_code?: string } | null;
