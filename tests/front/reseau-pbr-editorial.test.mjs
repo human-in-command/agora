@@ -8,12 +8,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
-// the PBR foundation lives in network-metal.js; the scene calls it
-const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8')
-  + readFileSync(STATIC + 'js/network-metal.js', 'utf8');
+const SCENE = sceneSource();   // the PBR foundation and the scene that calls it
 
 test('Editorial PBR exposes all 5 CSS variable hooks with safe defaults', () => {
   for (const cssVar of [

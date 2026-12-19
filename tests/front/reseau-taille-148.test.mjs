@@ -3,8 +3,9 @@
 // column, scrollbar. The WebGL scene is not tested here: source guard.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 
-const src = readFileSync(new URL('../../web/js/network-scene.js', import.meta.url), 'utf8');
+const src = sceneSource();   // the scene start (network-init.js) and the modules cut out of it
 
 let echecs = 0;
 function cas(nom, f) {
