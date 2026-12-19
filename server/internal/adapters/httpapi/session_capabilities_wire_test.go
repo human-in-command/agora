@@ -18,7 +18,6 @@ import (
 // capabilityEntryJSON.Modes, buildInstallationCapsMap fields (present, missing,
 // models, repositories, stale, gaps), and machineDeclarationCaps fields
 // (contract, connector, machine, present, missing, roots, inventory).
-
 func stringFromAnyMap(m map[string]any, keys ...string) string {
 	for _, k := range keys {
 		if v, ok := m[k]; ok {

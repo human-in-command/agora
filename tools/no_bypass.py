@@ -43,9 +43,11 @@ CEILING_JSONS = (
     "server/internal/architecture_baseline.json",
     "tests/front/architecture-ceilings.json",
     "tests/front/types/api-untyped-ceiling.json",
+    "tools/tool_name_ceilings.json",
 )
 EXCEPTION_LIST_FILES = ("tools/leak-gate-allow.txt",)
 PROTECTED = ("tools/no_bypass*.py", "tools/pr_title.py", "tools/leak_gate.py", "tools/screens_typecheck.py",
+             "tools/tool_name_guard.py",
              ".github/workflows/no-bypass.yml", ".github/workflows/ci.yml",
              ".golangci.yml")
 CHECK_NAME = "Checks Not Bypassed"

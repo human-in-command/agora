@@ -38,6 +38,14 @@ class CeilingTests(unittest.TestCase):
     def test_raised_existing_ceiling_refused(self) -> None:
         self.assertEqual(len(nb.check_json_ceiling(CEIL, js({"a": {"x.js": 3}}), js({"a": {"x.js": 4}}))), 1)
 
+    def test_tool_name_ceiling_raised_refused_and_lowered_accepted(self) -> None:
+        tnc = "tools/tool_name_ceilings.json"
+        self.assertIn(tnc, nb.CEILING_JSONS)
+        self.assertIn("tools/tool_name_guard.py", nb.PROTECTED)
+        base = js({"server/internal/domain/conduct.go": 1})
+        self.assertEqual(nb.check_json_ceiling(tnc, base, js({"server/internal/domain/conduct.go": 0})), [])
+        self.assertEqual(len(nb.check_json_ceiling(tnc, base, js({"server/internal/domain/conduct.go": 2}))), 1)
+
     def test_split_file_new_entries_within_category_total_accepted(self) -> None:
         base, head = js({"a": {"big.js": 10}}), js({"a": {"big.js": 6, "part.js": 4}})
         self.assertEqual(nb.check_json_ceiling(CEIL, base, head), [])

@@ -23,6 +23,7 @@
  */
 import { tp } from './i18n-pure.js';
 import { formatDateTime } from './formats-pure.js';
+import { pollZoneOf } from './screens-pure.js';
 
 export const POLL_DELAY_MS = 20000;
 
@@ -234,7 +235,7 @@ export function createReader(tools) {
  * not appear while one is writing or has not reloaded. Other views: the view.
  */
 export function pollZone(view) {
-  return view === 'threads' ? '.thread-side' : null;
+  return pollZoneOf(view);
 }
 
 /**

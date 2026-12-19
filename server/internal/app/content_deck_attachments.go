@@ -329,8 +329,12 @@ func (s *ContentService) announceDeckAttachment(ctx context.Context, targetThrea
 	if effectiveMode == domain.DeckAccessModeRead {
 		content += " [read-only]"
 	}
+	rawEventData, err := marshalEventDataMap(eventData)
+	if err != nil {
+		return 0, err
+	}
 	return s.repo.AppendThreadSystemMessage(
-		ctx, targetSummary, actorAgentID, actorSessionID, content, "document", eventData, now,
+		ctx, targetSummary, actorAgentID, actorSessionID, content, "document", rawEventData, now,
 	)
 }
 
@@ -373,8 +377,12 @@ func (s *ContentService) announceDeckDetachment(ctx context.Context, actor domai
 		"travail":          true,
 	}
 	content := fmt.Sprintf("%s detached document #%d %q from this thread", whoName, deckID, info.Title)
+	rawEventData, err := marshalEventDataMap(eventData)
+	if err != nil {
+		return 0, err
+	}
 	return s.repo.AppendThreadSystemMessage(
-		ctx, targetSummary, actorAgentID, actorSessionID, content, "document", eventData, now,
+		ctx, targetSummary, actorAgentID, actorSessionID, content, "document", rawEventData, now,
 	)
 }
 

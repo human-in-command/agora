@@ -1306,13 +1306,13 @@ export interface DeckInboxItemJSON {
   seen_at: Untyped;
   news: DeckNewsJSON;
   state: string;
-  comment: Untyped;
+  comment: string | null;
   opened_at: Untyped;
   filed_at: Untyped;
   archived_at: Untyped;
   pinned: boolean;
   pinned_at: Untyped;
-  pinned_by: Untyped;
+  pinned_by: string | null;
   author: string;
   author_role: Untyped;
   thread_state: string;
@@ -5181,6 +5181,26 @@ export interface SessionCapabilitiesResponse {
   wakeup: SessionWakeupSummaryJSON;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.sessionCapabilitiesResponse */
+export interface SessionCapabilitiesResponse {
+  agent_type: string;
+  capabilities: Record<string, CapabilityEntryJSON> | null;
+  code: string;
+  declaration: CapabilityDeclarationJSON | null;
+  effort: SessionEffortSummaryJSON | null;
+  handle: string;
+  launched: SessionLaunchedItemJSON[] | null;
+  metrics: SessionMetricsView;
+  quota: SessionQuotaSummaryJSON | null;
+  session_id: number;
+  source: string | null;
+  usage: SessionUsageSummaryJSON | null;
+  vocabulary_version: number;
+  waiting: string | null;
+  wake_mode: string;
+  wakeup: SessionWakeupSummaryJSON;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.sessionCapabilitiesSummaryJSON */
 export interface SessionCapabilitiesSummaryJSON {
   no: Record<string, string> | null;
@@ -6170,6 +6190,12 @@ export interface UiCloseActionSeenResponse {
   seen: boolean;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.uiDeckThreadResponse */
+export interface UiDeckThreadResponse {
+  deck_id: number;
+  thread_id: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.uiDetachToolAccountResponse */
 export interface UiDetachToolAccountResponse {
   ok: boolean;
@@ -6307,6 +6333,12 @@ export interface UiMeUser {
   platform_admin: boolean;
   state: string;
   created_at: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiMessageThreadResponse */
+export interface UiMessageThreadResponse {
+  message_id: number;
+  thread_id: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiNetworkLink */
@@ -7712,7 +7744,7 @@ export interface Routes {
   'GET /api/v3/ui/availabilities': AvailabilitiesListJSON;
   'GET /api/v3/ui/availabilities/{availability_id}/activity': UiAvailabilityActivityJSON;
   'GET /api/v3/ui/candidates': CandidatesResponse;
-  'GET /api/v3/ui/decks/{deck_id}/thread': Record<string, Untyped> | null;
+  'GET /api/v3/ui/decks/{deck_id}/thread': UiDeckThreadResponse;
   'GET /api/v3/ui/documents': DeckInboxPageJSON;
   'GET /api/v3/ui/documents/{document_id}': Record<string, Untyped> | null;
   'GET /api/v3/ui/for-you': ForYouPayloadJSON;
@@ -7726,7 +7758,7 @@ export interface Routes {
   'GET /api/v3/ui/machines/choices': Record<string, Untyped> | null;
   'GET /api/v3/ui/me': UiMeResponse;
   'GET /api/v3/ui/me/display': Record<string, Untyped> | null;
-  'GET /api/v3/ui/messages/{message_id}/thread': Record<string, Untyped> | null;
+  'GET /api/v3/ui/messages/{message_id}/thread': UiMessageThreadResponse;
   'GET /api/v3/ui/model-selection': ModelSelectionViewJSON;
   'GET /api/v3/ui/model-selection/panel': LevelsPanelJSON;
   'GET /api/v3/ui/network': UiNetworkResponse;
