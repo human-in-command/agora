@@ -299,13 +299,15 @@ func sortDeckInboxItems(items []deckInboxItem) {
 }
 
 func (it deckInboxItem) toJSON() deckInboxItemJSON {
-	var commentVal any
+	var commentVal *string
 	if it.comment != nil && *it.comment != "" {
-		commentVal = *it.comment
+		v := *it.comment
+		commentVal = &v
 	}
-	var pinnedByVal any
+	var pinnedByVal *string
 	if it.row.PinnedBy != nil && *it.row.PinnedBy != "" {
-		pinnedByVal = *it.row.PinnedBy
+		v := *it.row.PinnedBy
+		pinnedByVal = &v
 	}
 	versionMax := it.row.VersionMax
 	if versionMax < 1 {
@@ -453,18 +455,6 @@ func buildDeckExcerpt(content string) string {
 		return truncated + "…"
 	}
 	return joined
-}
-
-func applyDeckPreview(item map[string]any, p deckPreview) {
-	ids := p.PreviewAttachmentIDs
-	if ids == nil {
-		ids = []int64{}
-	}
-	item["preview_attachment_ids"] = ids
-	item["excerpt"] = p.Excerpt
-	item["has_images"] = p.HasImages
-	item["has_text"] = p.HasText
-	item["has_files"] = p.HasFiles
 }
 
 func applyDeckPreviewToItemJSON(item *deckInboxItemJSON, p deckPreview) {

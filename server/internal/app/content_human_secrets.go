@@ -178,14 +178,17 @@ func (s *ContentService) entrustSecretForHuman(ctx context.Context, actor domain
 			return err
 		}
 
-		evData := map[string]any{
+		rawEventData, err := marshalEventDataMap(map[string]any{
 			"secret_id":   rec.ID,
 			"label":       label,
 			"qui":         authorHandle,
 			"expires_at":  expiresAt.UTC().Format(time.RFC3339Nano),
 			"ttl_minutes": ttlMin,
+		})
+		if err != nil {
+			return err
 		}
-		if err := s.repo.UpdateMessageEventData(txCtx, msgID, evData); err != nil {
+		if err := s.repo.UpdateMessageEventData(txCtx, msgID, rawEventData); err != nil {
 			return err
 		}
 

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -12,12 +13,22 @@ import (
 	"odea/shared/apiv3"
 )
 
+// deckLifecycleEvent is the event data of a thread system message that records
+// archiving, restoring, pinning or unpinning a deck. Exactly one of
+// archive_doc or epingle_doc is set depending on the gesture.
+type deckLifecycleEvent struct {
+	ArchiveDoc string `json:"archive_doc,omitempty"`
+	Document   int64  `json:"document"`
+	PinDoc     string `json:"epingle_doc,omitempty"`
+	ThreadID   int64  `json:"fil"`
+	By         string `json:"par"`
+	ActorName  string `json:"qui"`
+	Title      string `json:"titre"`
+	Work       bool   `json:"travail"`
+}
+
 func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
-		return
-	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -98,10 +109,6 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 
 func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
-		return
-	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -137,19 +144,23 @@ func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := rt.deps.Clock.Now().UTC()
-	eventData := map[string]any{
-		"par":         "humain",
-		"qui":         whoName,
-		"titre":       deck.Title,
-		"document":    deckID,
-		"fil":         threadID,
-		"travail":     true,
-		"archive_doc": "restaurer",
+	rawEventData, err := json.Marshal(deckLifecycleEvent{
+		ArchiveDoc: "restaurer",
+		Document:   deckID,
+		ThreadID:   threadID,
+		By:         "humain",
+		ActorName:  whoName,
+		Title:      deck.Title,
+		Work:       true,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("marshal deck restore event: %w", err))
+		return
 	}
 	mid, err := rt.deps.Content.ArchiveDeck(r.Context(), threadID, deckID, nil, nil, app.DeckSystemEvent{
 		CausedByAgent: actorAgentID,
 		Content:       fmt.Sprintf("%s restored %q", whoName, deck.Title),
-		EventData:     eventData,
+		EventData:     rawEventData,
 		Now:           now,
 	})
 	if err != nil {
@@ -176,10 +187,6 @@ func (rt *Router) handleUnpinDeck(w http.ResponseWriter, r *http.Request) {
 
 func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pin bool) {
 	actor, _ := ActorFromContext(r.Context())
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
-		return
-	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -225,19 +232,23 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 		epingleVal = "epingler"
 		msgText = fmt.Sprintf("%s pinned %q", whoName, deck.Title)
 	}
-	eventData := map[string]any{
-		"par":         "humain",
-		"qui":         whoName,
-		"titre":       deck.Title,
-		"document":    deckID,
-		"fil":         threadID,
-		"travail":     true,
-		"epingle_doc": epingleVal,
+	rawEventData, err := json.Marshal(deckLifecycleEvent{
+		Document:  deckID,
+		PinDoc:    epingleVal,
+		ThreadID:  threadID,
+		By:        "humain",
+		ActorName: whoName,
+		Title:     deck.Title,
+		Work:      true,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("marshal deck pin event: %w", err))
+		return
 	}
 	mid, err := rt.deps.Content.PinDeck(r.Context(), deckID, threadID, pinAt, pinBy, app.DeckSystemEvent{
 		CausedByAgent: actorAgentID,
 		Content:       msgText,
-		EventData:     eventData,
+		EventData:     rawEventData,
 		Now:           now,
 	})
 	if err != nil {
@@ -258,10 +269,6 @@ func (rt *Router) handleSetDeckAudience(w http.ResponseWriter, r *http.Request) 
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
 		return
 	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
@@ -372,19 +379,22 @@ func (rt *Router) applyDeckArchive(ctx context.Context, p deckArchiveParams) (*i
 	if err := rt.deps.Content.CanEditDeck(ctx, p.Actor, p.Deck.OwnerAgent); err != nil {
 		return nil, err
 	}
-	eventData := map[string]any{
-		"par":         "humain",
-		"qui":         p.WhoName,
-		"titre":       p.Deck.Title,
-		"document":    p.DeckID,
-		"fil":         p.ThreadID,
-		"travail":     true,
-		"archive_doc": "archiver",
+	rawEventData, err := json.Marshal(deckLifecycleEvent{
+		ArchiveDoc: "archiver",
+		Document:   p.DeckID,
+		ThreadID:   p.ThreadID,
+		By:         "humain",
+		ActorName:  p.WhoName,
+		Title:      p.Deck.Title,
+		Work:       true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal deck archive event: %w", err)
 	}
 	mid, err := rt.deps.Content.ArchiveDeck(ctx, p.ThreadID, p.DeckID, &p.Now, &p.WhoName, app.DeckSystemEvent{
 		CausedByAgent: p.ActorAgentID,
 		Content:       fmt.Sprintf("%s archived %q", p.WhoName, p.Deck.Title),
-		EventData:     eventData,
+		EventData:     rawEventData,
 		Now:           p.Now,
 	})
 	if err != nil {

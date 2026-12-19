@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -50,7 +51,7 @@ func (r *docLifecycleRepo) GetThreadSummary(_ context.Context, threadID int64) (
 	return domain.ThreadSummary{ID: threadID}, nil
 }
 
-func (r *docLifecycleRepo) AppendThreadSystemMessage(_ context.Context, _ domain.ThreadSummary, _ *int64, _ *int64, _ string, _ string, _ map[string]any, _ time.Time) (int64, error) {
+func (r *docLifecycleRepo) AppendThreadSystemMessage(_ context.Context, _ domain.ThreadSummary, _ *int64, _ *int64, _ string, _ string, _ json.RawMessage, _ time.Time) (int64, error) {
 	r.messageCalls++
 	return r.nextMsgID, r.messageErr
 }
@@ -127,7 +128,7 @@ func TestArchiveDocumentWritesMarkersAndMessageTogether(t *testing.T) {
 	msgID, err := svc.ArchiveDocument(context.Background(), 3, 9, &now, &who, DocumentSystemEvent{
 		CausedByAgent: 5,
 		Content:       `operator archived "Deck"`,
-		EventData:     map[string]any{"archive_doc": "archiver"},
+		EventData:     json.RawMessage(`{"archive_doc":"archiver"}`),
 		Now:           now,
 	})
 
