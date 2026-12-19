@@ -15,6 +15,8 @@
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
+/** @template {keyof import('../../tests/front/types/api.generated.js').Routes} R @typedef {import('../../tests/front/types/api.generated.js').Reply<R>} Reply */
+/** @typedef {import('../../tests/front/types/api.generated.js').UiPeopleOrg} UiPeopleOrg */
 import { $, api, clear, errorBox, h, navigate, tag } from './core.js';
 import { stamp } from './state.js';
 import { isFiltering, unfilteredPath } from './context-filter-pure.js';
@@ -45,8 +47,10 @@ let activeTab = 'teams';     // 'teams' | 'members'
 let openDrawer = null;       // null | 'new-team' | 'invite'
 let managingTeamId = null;   // team id currently expanded for Level 2 management
 let showsCode = null;        // { org, code, lien, role, label, email, expires_at, autoCopied }
+/** @type {Reply<'GET /api/v3/ui/people'> | null} */
 let lastPayload = null;      // last GET /api/v3/ui/people payload for instant local UI toggles
 let shownTeamIds = null;     // org id -> Set of team ids the filtered read kept; null without a filter
+/** @type {NonNullable<Reply<'GET /api/v3/ui/availabilities'>['items']>} */
 let lastLoans = [];          // the user's availabilities (GET /api/v3/ui/availabilities), read once
 const recentInviteLinks = new Map(); // invitation id -> one-time link created in this session
 
@@ -65,8 +69,10 @@ export async function loadPeople(opts) {
     // Members, invitations, leaving and inviting are access management: never filtered. Under
     // a filter, a second read gives the team cards the server keeps (agora#111).
     [v, scoped, loans] = await Promise.all([
-      api('GET', unfilteredPath('/api/v3/ui/people'), undefined, opts),
-      isFiltering(currentContextFilter()) ? api('GET', '/api/v3/ui/people', undefined, opts) : null,
+      /** @type {Promise<Reply<'GET /api/v3/ui/people'>>} */ (api('GET', unfilteredPath('/api/v3/ui/people'), undefined, opts)),
+      isFiltering(currentContextFilter())
+        ? /** @type {Promise<Reply<'GET /api/v3/ui/people'>>} */ (api('GET', '/api/v3/ui/people', undefined, opts))
+        : null,
       readDispositions(opts),   // never refuses: without the loans the drawer shows the rest
     ]);
   } catch (e) {
@@ -77,7 +83,7 @@ export async function loadPeople(opts) {
   lastPayload = v;
   lastLoans = (loans && loans.items) || [];
   shownTeamIds = scoped
-    ? new Map((scoped.organizations || []).map((o) => [o.id, new Set((o.teams || []).map((team) => team.id))]))
+    ? new Map((scoped.organizations || []).map((o) => [o.id, new Set((/** @type {UiPeopleOrg} */ (o).teams || []).map((team) => team.id))]))
     : null;
   renderPeople(v, lastLoans);
 }
@@ -97,7 +103,7 @@ async function invite(o, body, button, msg, clearValue, opts = {}) {
   button.disabled = true;
   clear(msg);
   try {
-    const r = await api('POST', `/api/v3/ui/organizations/${o.id}/invitations`, body);
+    const r = /** @type {Reply<'POST /api/v3/ui/organizations/{org_id}/invitations'>} */ (await api('POST', `/api/v3/ui/organizations/${o.id}/invitations`, body));
     const lien = `${location.origin}/#invitation=${r.code}`;
     if (r.id != null) recentInviteLinks.set(r.id, lien);
     let autoCopied = false;
@@ -135,12 +141,13 @@ const screenCtx = {
   recentInviteLinks,
 };
 
+/** @param {Reply<'GET /api/v3/ui/people'>} v */
 function renderPeople(v, loans) {
   ensureMenuDismissListeners();
   const el = $('#view-personnes');
   // The Work / Personal filter applies on the server and only to the team cards; members
   // and invitations are access management and stay whole.
-  const mine = (v.organizations || []).filter((o) => o.my_role);
+  const mine = /** @type {UiPeopleOrg[]} */ ((v.organizations || []).filter((o) => o.my_role));
   const others = (v.organizations || []).filter((o) => !o.my_role);
   if (!mine.some((o) => o.id === chosen)) {
     chosen = (defaultOrganization(mine) || {}).id ?? null;
