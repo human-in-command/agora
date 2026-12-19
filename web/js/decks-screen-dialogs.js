@@ -12,7 +12,7 @@ import {
   afterForSection, movePath, sectionsPath, sectionBlocks, sectionContent, moveBody,
   SECTION_DESCRIPTION_MAX, SECTION_TITLE_MAX, targetsList, isSection, isLiveSection,
   mergeConflict, CAPTION_MAX, filingRefusal, replaceBlock, headerTitle, staleNotice,
-  diffSummary, correctedField, correctPath, decidePath, proposalPath, correctionBody,
+  diffSummary, isCaptionCorrection, correctPath, decidePath, proposalPath, correctionBody,
   decidableItem, staleState, proposalsLabel, diffLines, REASON_MAX, openOnesOf,
   proposalRefusal, textToCorrect, proposalTitle, agentView,
 } from './decks-pure.js';
@@ -188,7 +188,7 @@ export function createDeckDialogs({
     const b0 = block(id);
     if (!b0 || !canCorrect(b0)) return;
     let base = b0;
-    const caption = /** @type {string} */ (correctedField(b0)) === 'legende';
+    const caption = isCaptionCorrection(b0);
     openWindow(tp('te.edit_dlg_title', { nom: windowName(b0) }), (box, say) => {
       const input = caption
         ? h('input', { type: 'text', maxlength: String(CAPTION_MAX), autocomplete: 'off', placeholder: tp('te.caption_ph') })
