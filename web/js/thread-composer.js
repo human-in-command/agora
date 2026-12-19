@@ -1,4 +1,3 @@
-// typecheck-ceiling: 4
 /*
  * Odea v2 — thread-composer.js:
  * Bottom message composer for an open thread: draft persistence, local-first posting with
@@ -77,7 +76,7 @@ function messageZone(msg) {
 }
 
 addEventListener('odea:citer', (ev) => {
-  const { el, tid, mid, message, passage: crossing } = ev.detail || {};
+  const { el, tid, mid, message, passage: crossing } = /** @type {CustomEvent} */ (ev).detail || {};
   if (tid != null && mid != null && crossing) {
     prepareQuote(Number(tid), Number(mid), crossing, message || null);
     return;
@@ -150,11 +149,11 @@ addEventListener('scroll', () => { if (quoteButton && !quoteButton.hidden) place
   { capture: true, passive: true });
 addEventListener('resize', followSelection);
 addEventListener('odea:reponse-image', (ev) => {
-  const { tid, piece: attachment } = ev.detail || {};
+  const { tid, piece: attachment } = /** @type {CustomEvent} */ (ev).detail || {};
   if (tid && attachment) prepareAnswerImage(tid, attachment);
 });
 addEventListener('odea:repondre-message', (ev) => {
-  const { tid, message } = ev.detail || {};
+  const { tid, message } = /** @type {CustomEvent} */ (ev).detail || {};
   if (tid && message) prepareReplyMessage(tid, message);
 });
 
@@ -382,7 +381,7 @@ export function compose(t, { getTrackingThread, goAtBottom }) {
       const b = h('button', { class: 'btn small cmp-rac', type: 'button',
         text: it.libelle,
         title: tp('fil.send_preset_tip') });
-      b.addEventListener('click', () => post(it.contenu, b, !clearDraftAfter(it)));
+      b.addEventListener('click', () => post(it.contenu, b, !/** @type {any} */ (clearDraftAfter)(it)));
       row.appendChild(b);
     }
   }

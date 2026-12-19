@@ -1,4 +1,3 @@
-// typecheck-ceiling: 2
 /*
  * Odea v2 — thread-rail.js:
  * Right column / mobile drawer of an open thread: rail open/close/scroll helpers, phone
@@ -260,7 +259,7 @@ export function threadFacts(t) {
   const { historique: historyList } = splitThreadDecisions(t.decisions);
   const journal = historyList.length ? h('div', { class: 'facts-journal' },
     h('div', { class: 'facts-journal-t', text: tp('fil.journal_of', { n: historyList.length }) }),
-    historyList.map((d) => h('div', { class: 'facts-journal-i' },
+    historyList.map((/** @type {any} */ d) => h('div', { class: 'facts-journal-i' },
       h('span', { class: 'facts-journal-m', text: `${DECISION_KIND[d.kind] || d.kind} · ${when(d.created_at)}` }),
       h('span', { text: d.text })))) : null;
 
