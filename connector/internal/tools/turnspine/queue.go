@@ -131,6 +131,17 @@ type handedEntry struct {
 type InTurnHandoff interface {
 	TakeInTurn(confirmWait time.Duration) (batch []Entry, hand string)
 	ConfirmInTurn(hand string)
+	// ReleaseInTurn: the batch was not seen entering the turn — back at the
+	// head of the queue at once.
+	ReleaseInTurn(hand string)
+}
+
+// MidTurnSteerer: optional on the adapter — a message that arrives while a turn
+// runs is first offered to the tool's open input channel. True: the adapter took
+// charge (it handed the waiting messages to the turn in flight); false: the
+// normal queue goes on.
+type MidTurnSteerer interface {
+	SteerWaiting(key string) bool
 }
 
 // NewQueue: an empty queue for `key`.
@@ -187,6 +198,9 @@ func (q *Queue[C]) Deliver(text string, msg map[string]any) error {
 	}
 	q.file = append(q.file, Entry{ID: id, Thread: thread, Text: text})
 	q.mu.Unlock()
+	if s, ok := q.hooks.(MidTurnSteerer); ok && s.SteerWaiting(q.key) {
+		return nil
+	}
 	q.Restart()
 	return nil
 }
@@ -335,6 +349,41 @@ func (q *Queue[C]) ConfirmInTurn(hand string) {
 	}
 	q.mu.Unlock()
 	q.hooks.SpineJournal("conversation %s: %d message(s) delivered during the turn (mid-turn hook)", q.key, len(batch))
+}
+
+// DropSeen: the waiting entries whose message the turn's recorded events already
+// show entered (a restart lost the hand): out of the queue, their ids returned —
+// the caller acknowledges them. Nothing is sent twice.
+func (q *Queue[C]) DropSeen(seen map[string]bool) []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	var ids []string
+	rest := q.file[:0:0]
+	for _, e := range q.file {
+		if e.ID != "" && seen[e.ID] {
+			ids = append(ids, e.ID)
+			continue
+		}
+		rest = append(rest, e)
+	}
+	q.file = rest
+	return ids
+}
+
+// ReleaseInTurn: a handed batch the turn never showed it received goes back at
+// the head of the queue now, and the queue is pushed again.
+func (q *Queue[C]) ReleaseInTurn(hand string) {
+	q.mu.Lock()
+	for i, h := range q.handed {
+		if h.name == hand {
+			q.file = append(append([]Entry(nil), h.batch...), q.file...)
+			q.handed = append(q.handed[:i], q.handed[i+1:]...)
+			q.mu.Unlock()
+			q.Restart()
+			return
+		}
+	}
+	q.mu.Unlock()
 }
 
 // reclaimLocked: the batches never confirmed, back at the head of the queue.

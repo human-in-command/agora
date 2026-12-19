@@ -33,9 +33,13 @@ type Persisted struct {
 	OutputDir  string   `json:"output_dir,omitempty"`
 	PromptFile string   `json:"prompt_file,omitempty"` // the turn's prompt file, deleted with the outputs
 	StartedAt  string   `json:"started_at,omitempty"`
+	Socket     string   `json:"socket,omitempty"` // a relay's socket: the turn's input channel, plugged again after a restart
 	Detached   bool     `json:"detached,omitempty"`
 	First      bool     `json:"first,omitempty"`
 	Messages   []string `json:"messages,omitempty"`
+	// Steered: messages handed to the running turn (hand → Odea message ids) and not yet
+	// seen entering; kept so a restarted connector never hands them over again.
+	Steered map[string][]string `json:"steered,omitempty"`
 }
 
 // Tail: what the persisted record of a turn says at connector startup.

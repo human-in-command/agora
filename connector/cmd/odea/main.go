@@ -104,7 +104,7 @@ func launch(m contract.Machine, argv []string, entry *os.File, output, errs io.W
 	}
 	if len(argv) > 0 {
 		switch systemName(argv[0]) {
-		case "__relais-zcode", "__relais-gemini":
+		case "__relais-zcode", "__relais-gemini", "__relais-pi":
 			// the detached relay of a stdio engine (zcode app-server or agy
 			// acp) — all the generic logic lives in tools/zcode/relay.go,
 			// limited to this dispatch.

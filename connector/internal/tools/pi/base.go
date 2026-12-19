@@ -83,7 +83,7 @@ func (a *Agent) prepareTurn(key string, batch []turnspine.Entry) (turnspine.Turn
 	for _, e := range batch {
 		parts = append(parts, e.Text)
 	}
-	argv, err := PiCommand(a.Goos, bin, Turn{
+	argv, promptFile, err := a.turnArgvAndPrompt(a.Goos, bin, Turn{
 		Invite:     strings.Join(parts, "\n\n"),
 		Folder:     folder,
 		SessionID:  id.Key,
@@ -91,12 +91,12 @@ func (a *Agent) prepareTurn(key string, batch []turnspine.Entry) (turnspine.Turn
 		Args:       turnspine.ConfArgs(&a.Core),
 		Model:      id.Model,
 		Thinking:   id.Thinking,
-	})
+	}, id.Key)
 	if err != nil {
 		return empty, turnspine.TurnRefused(&a.Core, key, err), false
 	}
 	env := turnspine.TurnEnv(&a.Core, turnspine.ConfEnv(&a.Core), id.Role, turnspine.Identity(&id)...)
-	return turnspine.TurnPrep[*conversation]{Conv: c, Folder: folder, Argv: argv, Env: env}, 0, true
+	return turnspine.TurnPrep[*conversation]{Conv: c, Folder: folder, Argv: argv, Env: env, PromptFile: promptFile}, 0, true
 }
 
 // renderFirstTurn: folds the first turn in — the shared base, under the pi name.

@@ -15,6 +15,10 @@ func (a *Agent) OpenDelivery(s *contract.LocalSession, sig contract.Signal) (con
 
 // DetailText: how pi delivers, one line without secret.
 func (a *Agent) DetailText() string {
+	if a.relaysTurns() {
+		return "by the machine connector: each message batch is one pi --mode rpc turn resuming the session " +
+			"(--session-id); a message posted during a turn is steered into it before Pi's next model call"
+	}
 	return "by the machine connector: each message batch is one pi --mode json turn resuming the session (--session-id)"
 }
 

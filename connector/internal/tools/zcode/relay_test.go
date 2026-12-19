@@ -42,3 +42,14 @@ func TestShortHash(t *testing.T) {
 		t.Fatal("stable")
 	}
 }
+
+// --first-line: the file the relay writes to the engine itself, as it starts.
+func TestReadRelayArgsFirstLine(t *testing.T) {
+	o, _, err := readRelayArgs([]string{"--socket", "/a/s.sock", "--erreurs", "/a/s.err", "--first-line", "/a/p.prompt", "--", "/bin/echo"})
+	if err != nil || o.firstLine != "/a/p.prompt" {
+		t.Fatalf("%+v %v", o, err)
+	}
+	if _, _, err := readRelayArgs([]string{"--socket", "/a/s.sock", "--erreurs", "/a/s.err", "--first-line"}); err == nil {
+		t.Fatal("a missing path is refused")
+	}
+}

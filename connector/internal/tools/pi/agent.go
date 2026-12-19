@@ -9,6 +9,7 @@ package pi
 // file keeps the tool's own names over the shared base.
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"sync"
@@ -45,6 +46,12 @@ type Agent struct {
 
 	mmu   sync.Mutex
 	cache modelsCache
+
+	tmu   sync.Mutex
+	turns map[string]*relayTurn // relay turns open on this connector, by output file
+
+	terminate func(pid int) error                   // nil: SIGTERM (tests set their own)
+	dial      func(socket string) (net.Conn, error) // nil: the Unix socket (tests set an in-memory pipe)
 }
 
 // New: creates the Pi adapter.
@@ -81,6 +88,8 @@ func (a *Agent) wire() {
 	a.CollectFacts = a.collectFacts
 	a.Resumable = a.resumable
 	a.PrepareTurn = a.prepareTurn
+	a.LaunchFile = a.launchTurnFile
+	a.Watch = a.SpineWatch // records a turn's relay socket, plugs a found turn back
 }
 
 func (*Agent) Name() string      { return Tool }
@@ -177,8 +186,9 @@ func (*Agent) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
 		"agora/host.session.spawn": {Via: "pi --mode json --no-approve --session-dir <state>/pi-sessions " +
 			"--session-id <job> [--model <provider/id>] -- <prompt>, declared by the connector before its first turn", Reliability: contract.Observed},
-		"agora/session.wake.push": {Via: "one pi --mode json --session-id <job> turn per batch of messages; " +
-			"batches arriving during a turn wait for the next one", Reliability: contract.Observed},
+		"agora/session.wake.push": {Via: "one pi --session-id <job> turn per batch of messages (--mode rpc behind a detached relay " +
+			"outside Windows: a message arriving during a turn is steered into it and counts as received once the turn's events show it; " +
+			"--mode json on Windows: it waits for the next turn)", Reliability: contract.Observed},
 		"agora/session.terminate":  {Via: "current turn process tree killed, no more turns (the session file stays)", Reliability: contract.Assumed},
 		"agora/session.model.read": {Via: "model_change entry / assistant message of the session file (provider/modelId)", Reliability: contract.Observed},
 		"agora/session.busy.read":  {Via: "the pi turn started by the connector is still running (tracked process)", Reliability: contract.Observed},

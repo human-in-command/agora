@@ -7,6 +7,7 @@ package pi
 import (
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -85,17 +86,18 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 		a.SpineJournal("launch %s: %s (session %d)", job, note, c.SID)
 	}
 	turn.Invite = prompt
-	argv, _ := PiCommand(a.Goos, bin, turn)
+	argv, promptFile, _ := a.turnArgvAndPrompt(a.Goos, bin, turn, job)
 	sup := append(turnspine.Identity(c), [2]string{"ODEA_PI_JOB", job})
 	env := l.Env
 	if len(env) == 0 {
 		env = turnspine.ConfEnv(&a.Core)
 	}
-	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, turnspine.TurnEnv(&a.Core, env, l.Role, sup...), ""); err != nil {
+	if _, err := turnspine.LaunchTurn(&a.Core, c, argv, root, turnspine.TurnEnv(&a.Core, env, l.Role, sup...), promptFile); err != nil {
 		return nil, err
 	}
+	a.acknowledgeBrief(job, l.BriefMsg)
 	a.SpineJournal("spawn %s: turn started in %s (session %d, model %s)", job, root, c.SID, model)
-	return &contract.LaunchedSession{Job: job, Name: l.Name, Via: "pi --mode json", SessionKey: job}, nil
+	return &contract.LaunchedSession{Job: job, Name: l.Name, Via: a.launchVia(), SessionKey: job}, nil
 }
 
 // readSessionFile: parses the session file of `key` in the connector's
@@ -136,4 +138,23 @@ func (a *Agent) noteSession(c *conversation, info SessionInfo) {
 // Terminate: contract.Terminates — the shared base, under the pi name.
 func (a *Agent) Terminate(launched map[string]any) (string, error) {
 	return turnspine.Terminate(&a.Core, launched)
+}
+
+// launchVia: how the first turn runs, for the spawn's report.
+func (a *Agent) launchVia() string {
+	if a.relaysTurns() {
+		return "pi --mode rpc (detached relay)"
+	}
+	return "pi --mode json"
+}
+
+// acknowledgeBrief: the brief the launch prompt carries in full is delivered by that
+// very prompt — its message is marked delivered, so the queue never hands it to the
+// turn again (a steer would repeat it). The messages deposited after the prompt was
+// written (the "joined" line) are not in it and stay queued.
+func (a *Agent) acknowledgeBrief(job string, brief int64) {
+	if brief <= 0 {
+		return
+	}
+	turnspine.Acknowledge(&a.Core, job, []string{strconv.FormatInt(brief, 10)})
 }

@@ -92,6 +92,10 @@ func RelayMain(m contract.Machine, argv []string) int {
 // relayOptions: the relay files, under the connector state.
 type relayOptions struct {
 	socket, errs, journal string
+	// firstLine: a file whose content is written to the engine as soon as it
+	// starts (one protocol line: the turn's prompt) — the relay delivers it
+	// itself, so a turn started by a connector that dies at once still runs.
+	firstLine string
 }
 
 // readRelayArgs: --socket, --erreurs, --journal, then "--" and the engine argv
@@ -101,7 +105,7 @@ func readRelayArgs(argv []string) (relayOptions, []string, error) {
 	var engine []string
 	for i := 0; i < len(argv); i++ {
 		switch argv[i] {
-		case "--socket", "--erreurs", "--journal":
+		case "--socket", "--erreurs", "--journal", "--first-line":
 			if i+1 >= len(argv) {
 				return o, nil, errors.New(argv[i] + ": missing path")
 			}
@@ -113,6 +117,8 @@ func readRelayArgs(argv []string) (relayOptions, []string, error) {
 				o.errs = argv[i]
 			case "--journal":
 				o.journal = argv[i]
+			case "--first-line":
+				o.firstLine = argv[i]
 			}
 		case "--":
 			engine = argv[i+1:]
@@ -194,6 +200,9 @@ func setRelay(m contract.Machine, o relayOptions, engine []string) (*relay, erro
 		return nil, err
 	}
 	r.proc, r.pid, r.ln = cmd, cmd.Process.Pid, ln
+	if o.firstLine != "" {
+		r.writeFirstLine(o.firstLine)
+	}
 	r.start, _ = m.ProcessStart(r.pid)
 	if r.start == "" {
 		r.noteDown("unreadable engine start time (pid %d): adoption will treat it as dead", r.pid)
@@ -216,6 +225,25 @@ func setRelay(m contract.Machine, o relayOptions, engine []string) (*relay, erro
 		}
 	}()
 	return r, nil
+}
+
+// writeFirstLine: the engine's first protocol line, from its file (one line,
+// newline added when missing). A failure is logged: the engine then idles and the
+// connector, which sees no event, ends the turn.
+func (r *relay) writeFirstLine(path string) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		r.noteDown("first line unreadable (%v)", err)
+		return
+	}
+	if len(b) == 0 || b[len(b)-1] != '\n' {
+		b = append(b, '\n')
+	}
+	r.muE.Lock()
+	defer r.muE.Unlock()
+	if _, err := r.stdin.Write(b); err != nil {
+		r.noteDown("first line not written (%v)", err)
+	}
 }
 
 // hold: the main loop — until the engine exits, a signal arrives, patience runs out
