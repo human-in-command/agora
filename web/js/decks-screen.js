@@ -102,12 +102,11 @@
 
 import { api, clear, h } from './core.js';
 import { registerPoll } from './poll.js';
-import { authorName } from './messages.js';
 import { icon } from './attachments.js';
 import { ACCEPT, readableSize, SIZE_MAX } from './attachments-pure.js';
-import { whatsNewLabel, archivedDocumentMessage } from './documents-pure.js';
+import { whatsNewLabel } from './documents-pure.js';
 import { recordVisitDocument } from './documents.js';
-import { blockChoices, conflict, isHeader, focusAfterDecision, mergeConflict, choiceShortcut, fileable, replaceBlock, mergeBlockUpdate, visitOnOpen, clickStatus, nextAfter, keyStroke, neighbor } from './decks-pure.js';
+import { blockChoices, isHeader, choiceShortcut, fileable, visitOnOpen, keyStroke } from './decks-pure.js';
 import { tp } from './i18n-pure.js';
 import { proposable } from './decks-pure.js';
 import { keepBoardColumns, gridNeighbor, keptView } from './decks-pure.js';
@@ -119,6 +118,7 @@ import { createDeckDialogs } from './decks-screen-dialogs.js';
 import { createCardPassages } from './decks-screen-card-passages.js';
 import { createDeckGrid } from './decks-screen-grid.js';
 import { createDeckMobile } from './decks-screen-mobile.js';
+import { createDeckDecide } from './decks-screen-decide.js';
 import { createDeckRemarks } from './decks-screen-remarks.js';
 import { createDeckCard } from './decks-screen-card.js';
 import { createDeckCardHead } from './decks-screen-card-head.js';
@@ -399,13 +399,13 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     agentDialog, correctDialog, propositionDialog,
   } = createDeckDialogs({
     state, tid, docId, win, canWrite, canFile, canCorrect, block, words, reading,
-    draw: (...a) => draw(...a), read, showBlock: (id) => showBlock(id), doSignal,
+    draw: (...a) => draw(...a), read, showBlock: (id) => showBlock(id), doSignal: (...a) => doSignal(...a),
   });
   const {
     chooseFiles, addFiles, closeRepo, canEscapeUpload, placeTray, stopUpload,
   } = createUploadTray({
     state, tid, docId, hostName, frameCenter, center, box, tray, veil, entry,
-    canWrite, draw: (...a) => draw(...a), choose, read,
+    canWrite, draw: (...a) => draw(...a), choose: (...a) => choose(...a), read,
   });
   const {
     drawRoundTabs, setReviewMore, reopenThread, drawReviewBar,
@@ -422,19 +422,19 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const {
     syncLiveDrafts, renders, renderedText, draw, banner, draftBanner, drawMenu, pill,
   } = createDeckDraw({
-    local, isPastRound, state, modeDoc, boardCols, laidOut, choice, brs, left, center, stack, actionsM, mSom, bModal, hostName, composition, docId, signalDoc, drawActions, drawReviewBar, reading, grid, visible, drawBack, updateHelp, drawLeft: (...a) => drawLeft(...a), drawCenter: (...a) => drawCenter(...a), drawMobile: (...a) => drawMobile(...a), paintCardPassages: (...a) => paintCardPassages(...a), drawRemarks: (...a) => drawRemarks(...a), title, onTitle, words, thread, toggle, mToggle, colsBar, sizeBar, bDiff, isNatureReading, seg, aShow, segG, choose, openSheet: (...a) => openSheet(...a), focusInput: (...a) => focusInput(...a), bMenu, menu, read, canWrite, chooseFiles, detachAction, confirmArchiver, canFile, sectionDialog, openThread, togglePin, listAction, goNext, reclassify,
+    local, isPastRound, state, modeDoc, boardCols, laidOut, choice, brs, left, center, stack, actionsM, mSom, bModal, hostName, composition, docId, signalDoc, drawActions, drawReviewBar, reading, grid, visible, drawBack, updateHelp, drawLeft: (...a) => drawLeft(...a), drawCenter: (...a) => drawCenter(...a), drawMobile: (...a) => drawMobile(...a), paintCardPassages: (...a) => paintCardPassages(...a), drawRemarks: (...a) => drawRemarks(...a), title, onTitle, words, thread, toggle, mToggle, colsBar, sizeBar, bDiff, isNatureReading, seg, aShow, segG, choose: (...a) => choose(...a), openSheet: (...a) => openSheet(...a), focusInput: (...a) => focusInput(...a), bMenu, menu, read, canWrite, chooseFiles, detachAction, confirmArchiver, canFile, sectionDialog, openThread, togglePin, listAction, goNext, reclassify,
   });
 
   const {
     drawLeft,
   } = createDeckLeft({
-    reading, visible, hostName, left, docId, words, state, brs, choose, grid, choice, pill, showBlock: (...a) => showBlock(...a), canFile, file, doSignal,
+    reading, visible, hostName, left, docId, words, state, brs, choose: (...a) => choose(...a), grid, choice, pill, showBlock: (...a) => showBlock(...a), canFile, file, doSignal: (...a) => doSignal(...a),
   });
 
   const {
     keepReading, drawPage, readingZone, light, onScroll, textSelection, hideFlow, updateSelection, openInput, closeInput,
   } = createDeckPage({
-    state, mToggle, brs, choose, openSheet: (...a) => openSheet(...a), focusInput: (...a) => focusInput(...a), visible, previousVerdictAndDiff: (...a) => previousVerdictAndDiff(...a), blockBody: (...a) => blockBody(...a), versionsButton: (...a) => versionsButton(...a), blockActions: (...a) => blockActions(...a), note: (...a) => note(...a), words, center, textCol, wasRead, paintPassages: (...a) => paintPassages(...a), drawMargin: (...a) => drawMargin(...a), place: (...a) => place(...a), setReading, stack, reading, local, left, mSom, hostName, textModel: (...a) => textModel(...a), docId, canWrite, block, flow,
+    state, mToggle, brs, choose: (...a) => choose(...a), openSheet: (...a) => openSheet(...a), focusInput: (...a) => focusInput(...a), visible, previousVerdictAndDiff: (...a) => previousVerdictAndDiff(...a), blockBody: (...a) => blockBody(...a), versionsButton: (...a) => versionsButton(...a), blockActions: (...a) => blockActions(...a), note: (...a) => note(...a), words, center, textCol, wasRead, paintPassages: (...a) => paintPassages(...a), drawMargin: (...a) => drawMargin(...a), place: (...a) => place(...a), setReading, stack, reading, local, left, mSom, hostName, textModel: (...a) => textModel(...a), docId, canWrite, block, flow,
   });
   for (const z of [center, stack]) {
     z.addEventListener('scroll', onScroll, { passive: true });
@@ -451,15 +451,15 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     state, center, stack, sheet, selBar, mProg, mSom, mSec, filterM, actionsM, mToggle,
     brs, block, panelOf, choice, words, canWrite, reading, grid, drawPage, openView: (...a) => openView(...a),
     drawMobileGrid: (v) => drawMobileGrid(v), banner, draftBanner, readOnlyReasonFor,
-    chooseHeader: (...a) => chooseHeader(...a), blockActions: (...a) => blockActions(...a), sectionAttachment: (...a) => sectionAttachment(...a), card: (...a) => card(...a), decide, doLater, readingNote,
-    decidable, turnCard, aShow, ids, visible, choose, draw, closeInput, drawRemarks: (...a) => drawRemarks(...a),
+    chooseHeader: (...a) => chooseHeader(...a), blockActions: (...a) => blockActions(...a), sectionAttachment: (...a) => sectionAttachment(...a), card: (...a) => card(...a), decide: (...a) => decide(...a), doLater: (...a) => doLater(...a), readingNote,
+    decidable, turnCard: (...a) => turnCard(...a), aShow, ids, visible, choose: (...a) => choose(...a), draw, closeInput, drawRemarks: (...a) => drawRemarks(...a),
     focusInput: (...a) => focusInput(...a), syncBack,
   });
   const {
     setView, openInList, gridGroups, viewsColumns, drawMobileGrid,
   } = createDeckGrid({
     state, tid, center, stack, mToggle, mProg, mSom, mSec, filterM, actionsM,
-    brs, renders, choice, words, isNatureReading, modeDoc, setCurrent, choose,
+    brs, renders, choice, words, isNatureReading, modeDoc, setCurrent, choose: (...a) => choose(...a),
     draw, updateHelp, banner, draftBanner, header: (...a) => header(...a), pill, note: (...a) => note(...a), decision: (...a) => decision(...a),
     propositionsMark: (...a) => propositionsMark(...a), visible, aShow, openSheet,
   });
@@ -468,7 +468,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     passageQuote, pendingPassage, paintCardPassages, stopCardPassages,
   } = createCardPassages({
     state, center, stack, cardFlow, selBar, canWrite, block, readOnlyReasonFor,
-    reading, textModel, openSheet, choose, draw, openBlockModal: (...a) => openBlockModal(...a), showBar: (...a) => showBar(...a),
+    reading, textModel, openSheet, choose: (...a) => choose(...a), draw, openBlockModal: (...a) => openBlockModal(...a), showBar: (...a) => showBar(...a),
   });
 
   const passageTargeted = (ev) => ev.target.closest && ev.target.closest('mark.trv-pas[data-p], .trv-pc[data-p]');
@@ -530,13 +530,13 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const {
     drawCenter, header, chooseHeader, sectionAttachment, sectionBody, blockActions, propositionsMark, previousVerdictAndDiff, versionsButton, historyDialog, videoWorkshop,
   } = createDeckCardHead({
-    boardCols, keepReading, center, state, words, isNatureReading, seg, banner, draftBanner, laidOut, card: (...a) => card(...a), renderBlockModal, readOnlyReasonFor, brs, openBlockModal, focusInput: (...a) => focusInput(...a), renderedText, draw, openSheet, renders, tid, reading, canFile, moveDialog, canCorrect, correctDialog, propositionDialog, block, openWindow, closeWindow, canWrite, panelOf, decide, sendRemark,
+    boardCols, keepReading, center, state, words, isNatureReading, seg, banner, draftBanner, laidOut, card: (...a) => card(...a), renderBlockModal, readOnlyReasonFor, brs, openBlockModal, focusInput: (...a) => focusInput(...a), renderedText, draw, openSheet, renders, tid, reading, canFile, moveDialog, canCorrect, correctDialog, propositionDialog, block, openWindow, closeWindow, canWrite, panelOf, decide: (...a) => decide(...a), sendRemark,
   });
 
   const {
     blockBody, card, note, decision,
   } = createDeckCard({
-    sectionBody, reading, renderedText, tid, state, videoWorkshop, renders, isNatureReading, pill, previousVerdictAndDiff, versionsButton, blockActions, openPassageDiscussion, choose, brs, passageQuote, openBlockModal, draw, canWrite, pendingPassage, sendRemark, showRefusal, readOnlyReasonFor, grid, center, openSheet, focusInput: (...a) => focusInput(...a), decide,
+    sectionBody, reading, renderedText, tid, state, videoWorkshop, renders, isNatureReading, pill, previousVerdictAndDiff, versionsButton, blockActions, openPassageDiscussion, choose: (...a) => choose(...a), brs, passageQuote, openBlockModal, draw, canWrite, pendingPassage, sendRemark, showRefusal, readOnlyReasonFor, grid, center, openSheet, focusInput: (...a) => focusInput(...a), decide: (...a) => decide(...a),
   });
 
   const {
@@ -545,147 +545,11 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     state, sheet, openSheet, headRem, listRem, composition, reading, footerMargin, right, block, canWrite, threadCard, words, order, blockLink, passageQuote, readingNote, blockChip, pendingPassage, brs, docId, draw, tid, viewRemarkSent, read, sendRemark, showRefusal,
   });
 
-  /**
-   * A brief status line (a deposit refused in the contents); `ok`: a successful action
-   * (correction applied, proposal decided).
-   */
-  let signalTimer = 0;
-  function doSignal(m, tone = '') {
-    clearTimeout(signalTimer);
-    signal.classList.toggle('ok', tone === 'ok');
-    signal.textContent = m;
-    signal.hidden = false;
-    signalTimer = setTimeout(() => { signal.hidden = true; }, 6000);
-  }
-
-  // -- actions
-  function choose(id, scroll) {
-    if (id === null || id === undefined) return;
-    setCurrent(panelOf(id));
-    // a document to read: the chosen block lights in the contents; chosen in contents, it
-    // goes up to the top of the page and stays lit during smooth scrolling
-    if (reading()) light(id);
-    if (scroll && reading()) {
-      local.upToTargeted = Date.now() + 1200;
-      draw();
-      const el = readingZone().querySelector(`.trv-bl[data-bloc="${id}"]`);
-      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
-      return;
-    }
-    draw();
-    if (scroll && state.mode === 'bureau') {
-      const el = center.querySelector(`[data-bloc="${id}"]`);
-      if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-  }
-
-  function go(direction) {
-    const v = neighbor(ids(), reading() && state.lu !== null ? state.lu : state.courant, direction);
-    if (v !== null) { stack.dataset.sens = direction > 0 ? 'suivant' : 'precedent'; choose(v, true); }
-  }
-
-  /** Go to the next card; at the end, on phones, the end of the pile. */
-  function nextOrEnd(id) {
-    const v = neighbor(ids(), id, 1);
-    if (v !== null) { stack.dataset.sens = 'suivant'; setCurrent(v); } else if (state.mode === 'mobile') state.fin = true;
-  }
-
-  /** Phones: turn to the next card (the end of the pile after the last) or the previous. */
-  function turnCard(direction) {
-    if (state.fin) { // swiping back from the end returns to the last card
-      if (direction > 0) return;
-      state.fin = false;
-      stack.dataset.sens = 'precedent';
-    } else if (direction < 0) { go(-1); return; } else if (state.courant !== null) nextOrEnd(state.courant);
-    state.sig = '';
-    draw();
-  }
-
-  function doLater() {
-    if (state.courant === null) return;
-    state.plusTard.add(state.courant);
-    nextOrEnd(state.courant);
-    state.sig = '';
-    draw();
-  }
-
-  /**
-   * Sets status `clique` on the block (the already set button puts back "to see").
-   * `avancer`: then go to the next card (shortcut, phone). `souris`: focus follows without
-   * scrolling.
-   */
-  async function decide(id, clicked, advance, mouse = false) {
-    const b = block(id);
-    if (!b || b.archived || !canWrite() || state.envoi.has(id)) return;
-    const status = clickStatus(b.status, clicked);
-    if (!status) return;
-    const before = ids();
-    syncLiveDrafts();
-    state.envoi.add(id);
-    state.notes.delete(id);
-    draw();
-    try {
-      const r = await api('POST', `/api/v3/ui/threads/${tid}/blocks/${id}/status`, { status, version: b.version, silent: true });
-      if (r && r.block) {
-        state.blocs = replaceBlock(state.blocs, mergeBlockUpdate(block(id), r.block, { preserveProposals: true }));
-      }
-      state.passeChoix = (state.passeChoix || 0) + 1;
-      state.plusTard.delete(id);
-      state.envoi.delete(id);
-      if (advance && status !== 'to_review') { // putting back to see keeps the card in sight
-        const after = ids();
-        const next = nextAfter(before, id, after);
-        // at the end of the pile (nothing after): the end, on phones
-        if (next === null || before.indexOf(next) < before.indexOf(id)) {
-          if (state.mode === 'mobile') state.fin = true; else if (next !== null) setCurrent(next);
-        } else if (next === id) nextOrEnd(id);
-        else { setCurrent(next); stack.dataset.sens = 'suivant'; }
-      }
-      state.focus = focusDecision(before, id, clicked, advance);
-      if (mouse && state.focus) state.focus.defiler = false;
-    } catch (e) {
-      state.envoi.delete(id);
-      const c = conflict(e, authorName, blockChoices(e.body && e.body.block));
-      let reread = false;
-      if (c) {
-        // the refusal brings no remarks: keep the known ones and reread right away
-        state.blocs = replaceBlock(state.blocs, mergeConflict(block(id), c.bloc));
-        state.notes.set(id, c.message);
-        reread = true;
-      } else {
-        const light = archivedDocumentMessage(e, words());
-        // an invalid verdict is explained in English, for agents: say it in the interface's words
-        const invalid = e.body && e.body.error === 'invalid_field';
-        state.notes.set(id, light || (invalid && tp('te.status_failed')) || (e.body && e.body.why) || e.message || tp('te.status_failed'));
-        if (light) read();
-      }
-      state.focus = { ...decisionButton(id, clicked), defiler: !mouse };
-      draw();
-      if (reread) read();
-      return;
-    }
-    draw();
-  }
-
-  /**
-   * The decision button `clique` of the block (on the card on desktop, at the bottom of the
-   * screen on phones), the card failing that.
-   */
-  function decisionButton(id, clicked) {
-    return { f: state.mode === 'mobile' ? `o-st-${clicked}` : `s${id}-${clicked}`, repli: `c${id}` };
-  }
-
-  /**
-   * Where focus goes after a successful decision: the next card; without a next, the button
-   * itself (it used to fall back onto the page).
-   */
-  function focusDecision(before, id, clicked, advance) {
-    if (state.fin) return { f: 'fin' };
-    if (advance) return state.courant !== id ? { f: `c${state.courant}` } : decisionButton(id, clicked);
-    const x = focusAfterDecision(before, id, ids(), clicked);
-    if (!x) return null;
-    return x.quoi === 'carte' ? { f: `c${x.bloc}` } : decisionButton(x.bloc, clicked);
-  }
+  const {
+    doSignal, choose, go, turnCard, doLater, decide,
+  } = createDeckDecide({
+    signal, setCurrent, panelOf, reading, light, local, draw, readingZone, state, center, ids, stack, block, canWrite, syncLiveDrafts, tid, words, read,
+  });
 
   // -- keyboard (desktop)
   function takeKey(ev) {
