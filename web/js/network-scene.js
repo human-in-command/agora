@@ -6,12 +6,10 @@
  * Native ES module, no build tool; entry point and loading rules: app.js.
  */
 
-import { localizeServerText, tn, tp } from './i18n-pure.js';
-import { presenceLine } from './guest-presence-pure.js';
-import { $, sessionAddress, ago, all, api, appendAll, clear, errorBox, sessionState, agoView, h, navigate, HUMAN_TYPE, doSessionName, statePill, textPresence, toolLabel } from './core.js';
+import { tn, tp } from './i18n-pure.js';
+import { $, appendAll, clear, sessionState, h, navigate, doSessionName } from './core.js';
 import { current } from './state.js';
-import { unfilteredPath } from './context-filter-pure.js';
-import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, fmtNum, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, getNetworkLayers, periodLabel, REDUCED, renderNetwork, SLOT_COLORS, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
+import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, getNetworkLayers, REDUCED, renderNetwork, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
 import { measureAge, GAUGE_THRESHOLD } from './participants.js';
 import { measureState, contextText } from './sessions-pure.js';
 import { readActivity, markGraph, activitySession } from './activity.js';
@@ -19,28 +17,30 @@ import { createFilterBar, filterKinds, networkFilter } from './network-filter.js
 import { fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptForState, keptNodes, scheduledThreads, seatedCodes } from './network-filter-pure.js';
 import { t as tr } from './i18n.js';
 import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
-import { collectB2SharingModel, hasActiveSharing, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, teamLabel, threadLinks, who } from './share-pure.js';
+import { collectB2SharingModel, hasActiveSharing, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, threadLinks } from './share-pure.js';
 import { hoverNeighborhood } from './neighborhood-pure.js';
 import { liveContextMetrics, showsHibernatedBadge } from './warm-hibernate-pure.js';
-import { sessionAnswerLine } from './session-answer-pure.js';
 import { modelPill } from './model-pure.js';
-import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, sessionFactsText, drawnThreadSessions, drawnSessionThreadCount, drawnHumanThreads, drawnHumanThreadCount, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, TOKENS_CURVE, DAY_CURVE, lastActivity, layoutIslets, machineOf, tokenSeries, curvePath, toolOf, fogDensity, tierAge, livelinessState, threadDressing, strokeTint, LIVELINESS, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
-import { formatAgentAddress } from './agent-address-pure.js';
-import { repoBase, freeColor } from './tints-pure.js';
+import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, livelinessState, threadDressing, strokeTint, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
 import { dressBands, LABEL_K } from './network-bands.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
 import { DA, drawFramePlate, drawEngraving, drawSlice, drawGlass, makeIsland, vault } from './network-style.js';
 import { G5, GLIDE, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
-import { humanPresenceLine, humanLastMessageText, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
-import { clockIcon } from './wakeups-display.js';
-import { dateOrTime, wakeupTip } from './wakeups-display-pure.js';
+import { humanPresenceLine, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
 import { themeGroup } from './theme.js';
 import { graph } from './network-graph.js';
 import { gleamTexture, backgroundTexture } from './network-textures.js';
 import { forgetMetalConfig, disposeEditorialPbr, editorialMetalConfig, editorialSilverMat, syncEditorialPbr } from './network-metal.js';
 import { mat, mix } from './network-render-kit.js';
 import { OFFERED_RENDERS, RENDERS, renderedName, selectRendered, rendered } from './network-renders.js';
+import { humKey, sessKey } from './network-facts.js';
+import { detailSig, readCurves, readCurvesDay, tokensCurve } from './network-curves.js';
+import { updateCaption } from './network-caption.js';
+import { guestTag, humLabel, threadTag } from './network-names.js';
+import { detailsSession, hideTip, placeTip, showTipLink, showTipNode } from './network-tips.js';
+import { oneProposeForOne } from './network-one-to-one.js';
+export { closeDialogOneForOne } from './network-one-to-one.js';   // read by app.js, which loads the scene lazily
 export { graph };
 
 // -- the 3D graph ------------------------------------------------------------------
@@ -2988,167 +2988,6 @@ function clearBeams() {
 }
 
 /**
- * The label of a human: "emma · humain". No code nor repository: they have none; the name
- * is enough, the type says the rest. The machine lives in the tooltip (handle name@machine).
- */
-export function humLabel(x) {
-  return x ? x.name.charAt(0).toUpperCase() + x.name.slice(1) : '';
-}
-
-/**
- * the label of a guest, "Jean" then "INVITÉ" in amber (redone only if the name changes).
- */
-const SHORT_STATE = { ecoute: 'en écoute', actif: 'actif', vu: 'vu récemment', muet: 'muet' };
-
-function guestTag(el, x) {
-  const name = x.display_name || humLabel(x);
-  // their presence ("listening", "silent for 40 min") reads there.
-  const near = x.active ? presenceLine({ presence: x.presence }) : null;
-  const sig = `${name}|${x.active ? 1 : 0}|${near ? near.etat : ''}`;
-  if (!el || el.dataset.inv === sig) return;
-  el.dataset.inv = sig;
-  // closed access, pale (they spoke in the period).
-  el.classList.toggle('clos', !x.active);
-  el.replaceChildren(...[document.createTextNode(name),
-    h('span', { class: 'gl-inv', text: x.active ? tr('net.guest') : tr('net.guest_closed') }),
-    near ? h('span', { class: `gl-pres ${near.etat}`, text: tr('net.guest_' + near.etat) || SHORT_STATE[near.etat] || '' }) : null].filter(Boolean));
-  el.title = near ? `${name} — ${near.texte}` : '';
-}
-
-/**
- * The subject of a thread, cut at 40 characters, then its number of messages over the
- * period, on hover only.
- */
-function labelThread(t) {
-  return t.subject.length > 34 ? t.subject.slice(0, 33) + '…' : t.subject;
-}
-
-/**
- * the label of a thread, and before its subject, if it has a coming wake-up, the clock and
- * its time ("13:01", or "16/11" another day), before the subject, so the ellipsis never cuts
- * it. No mark in 3D: a thread whose label is hidden (overlap) does not show it. Rebuilt only
- * when the time or subject changes.
- */
-function threadTag(el, t) {
-  const pr = armedWakeup(t);
-  const whenAt = pr ? dateOrTime(pr.at) : '';
-  const subject = labelThread(t);
-  const sig = `${whenAt}|${subject}`;
-  if (el.dataset.sig === sig) return;
-  el.dataset.sig = sig;
-  el.textContent = subject;
-  if (whenAt) {
-    el.prepend(h('span', { class: 'gl-wakeup', title: wakeupTip(pr) },
-      clockIcon(), whenAt));
-  }
-}
-
-/**
- * Recenters the legend: the real thresholds of window.thresholds, and the dots of
- * repositories present in the period.
- */
-function updateCaption(sessions, ov = graph.dernierOv) {
-  if (!graph.legendAct) return;
-  if (sessions) graph.dernieresSessions = sessions;
-  const thr = graph.thr || {};
-  const fmt = (m) => (m != null && m >= 60 && m % 60 === 0)
-    ? `≤ ${m / 60} h` : `≤ ${m != null ? m : '?'} min`;
-  // the age at which recency alone passes each liveliness threshold.
-  const act = thr.thread_active_min != null ? thr.thread_active_min : 10;
-  const idle = thr.thread_idle_min != null ? thr.thread_idle_min : 60;
-  graph.legendAct.textContent = fmt(Math.round(tierAge(LIVELINESS.actif, act, idle)));
-  graph.legendPause.textContent = fmt(Math.round(tierAge(LIVELINESS.pause, act, idle)));
-  updateCaptionRepos(sessions || []);
-  if (graph.legendEquipe) graph.legendEquipe.hidden = !hasActiveSharing(ov);
-}
-
-/**
- * The "color = repository" dots: one per present repository, in its scene color. A click
- * opens (or closes) the choice of its color, under the line (before, a click moved to the
- * next palette slot).
- */
-function updateCaptionRepos(sessions) {
-  if (!graph.legendDepots) return;
-  const byRepo = new Map();
-  for (const s of sessions) {
-    if (!s.repo || byRepo.has(s.repo)) continue;
-    byRepo.set(s.repo, { slot: s.color_slot, hex: freeColor(s.color_hex) });
-  }
-  const repos = [...byRepo.keys()].sort();
-  if (graph.legendChoix && !byRepo.has(graph.legendChoix)) graph.legendChoix = null;
-  const sig = [graph.legendChoix || '',
-    ...repos.map((r) => `${r}:${byRepo.get(r).slot}:${byRepo.get(r).hex}`)].join('|');
-  if (sig === graph.legendDepotsSig) return;
-  graph.legendDepotsSig = sig;
-  const toggle = (repo) => {
-    graph.legendChoix = graph.legendChoix === repo ? null : repo;
-    updateCaptionRepos(graph.dernieresSessions || []);
-  };
-  appendAll(clear(graph.legendDepots), repos.map((repo) => {
-    const { slot, hex } = byRepo.get(repo);
-    const b = h('button', { class: 'lg-repo', type: 'button', title: tp('net.repo_color_tip', { repo }),
-      'aria-expanded': graph.legendChoix === repo ? 'true' : 'false' },
-      h('span', { class: 'lg-dot', 'aria-hidden': 'true', style: `background:${repoColor(slot, hex)}` }),
-      repo);
-    b.addEventListener('click', () => toggle(repo));
-    return b;
-  }));
-  const el = graph.legendChoixEl;
-  el.hidden = !graph.legendChoix;
-  clear(el);
-  if (graph.legendChoix) {
-    el.setAttribute('aria-label', tp('net.repo_color_aria', { repo: graph.legendChoix }));
-    appendAll(el, colorChoice(graph.legendChoix, byRepo.get(graph.legendChoix), toggle));
-  }
-}
-
-/**
- * The choice of a repository color: palette slots, then "other…", which opens the native
- * color picker. A slot sets `slot` (and erases the free color: back to the palette),
- * "other…" sets `color`: the interface route; the view rereads through the action signal
- * and repaints everything. The choice closes once set.
- */
-function colorChoice(repo, { slot, hex }, toggle) {
-  const n = SLOT_COLORS.length;
-  const putDown = async (body, b) => {
-    try {
-      await api('PUT', '/api/v3/ui/network/color', { repo, ...body });
-      toggle(repo);
-    } catch (e) {
-      if (e.status === 401) return;   // the code screen is already there
-      const title = b.title;
-      b.classList.add('err');
-      b.title = (e.body && e.body.why) || e.message || tp('net.color_err');
-      setTimeout(() => { b.classList.remove('err'); b.title = title; }, 1600);
-    }
-  };
-  const slots = SLOT_COLORS.map((_, i) => {
-    const b = h('button', { class: 'lg-slot', type: 'button', title: tp('net.swatch_tip', { n: i + 1 }),
-      'aria-pressed': !hex && Number.isInteger(slot) && ((slot % n) + n) % n === i ? 'true' : 'false',
-      style: `background:${repoSlot(i)}` });
-    b.addEventListener('click', () => putDown({ slot: i }, b));
-    return b;
-  });
-  // The native picker: an invisible field, opened by "other…"; it starts from the current
-  // color of the repository (its free color, or that of its slot).
-  const entry = h('input', { class: 'lg-other-in', type: 'color', tabindex: '-1', 'aria-hidden': 'true',
-    value: hex || repoBase({ slot }) || SLOT_COLORS[0] });
-  const other = h('button', { class: 'lg-other', type: 'button', 'aria-pressed': hex ? 'true' : 'false',
-    title: hex ? tp('net.custom_color_tip', { hex }) : tp('net.color_other_tip') },
-    h('span', { class: `lg-other-dot${hex ? '' : ' arc'}`, 'aria-hidden': 'true',
-      style: hex ? `background:${repoColor(slot, hex)}` : null }),
-    tp('net.color_other'));
-  other.addEventListener('click', () => {
-    try { entry.showPicker(); } catch (e) { entry.click(); }
-  });
-  entry.addEventListener('change', () => {
-    const c = freeColor(entry.value);
-    if (c && c !== hex) putDown({ color: c }, other);
-  });
-  return [h('span', { class: 'lg-choice-name', text: `${repo} :` }), ...slots, other, entry];
-}
-
-/**
  * Projects a label of the .glabels layer onto the screen, at the raw position (fixed pixel
  * size, just above the node); none is permanent, hidden behind the camera. `pv` is
  * destructive: it contains the projected position on output. The final placement (within
@@ -3394,74 +3233,6 @@ function sessionTag(el, s) {
     h('span', { class: 'gl-more' }, detailsSession(s))]);
 }
 
-/** Drawn threads currently linked to session `s` in the active scene. */
-function sessionDrawnThreads(s) {
-  return drawnSessionThreadCount(s, graph.sceneThreads, replayCut() !== null);
-}
-
-/** Threads currently linked to human `x` in the active scene. */
-function humanDrawnThreads(x) {
-  return drawnHumanThreadCount(x, graph.sceneThreads, replayCut() !== null);
-}
-
-/** What `detailsSession` reads, for the card signature. */
-function detailSig(s) {
-  return [formatAgentAddress(s, { shortModel: false }) || sessionAddress(s), textPresence(s), agoView(s), s.waiting, s.warning,
-    (s.liaisons || []).join(','), s.handed_off ? relayedText(s) : '', s.messages, s.recent,
-    sessionDrawnThreads(s), s.state, periodLabel(), recentMin()].join('~');
-}
-
-/**
- * The curve of tokens produced over the last hour, in 5 min slices: real data, where an
- * animation used to beat. Nothing while the session produced nothing.
- */
-function tokensCurve(seriesEntry, title = tp('net.curve_1h')) {
-  const L = 64, H = 16;
-  const t = curvePath(seriesEntry, L, H);
-  if (!t) return null;
-  const el = h('span', { class: 'gl-curve', title: title });
-  el.innerHTML = `<svg width="${L}" height="${H}" viewBox="0 0 ${L} ${H}" aria-hidden="true">`
-    + `<path d="${t.aire}" class="aire"/><path d="${t.ligne}" class="ligne"/>`
-    + `<circle cx="${t.fin[0]}" cy="${t.fin[1]}" r="2" class="fin"/></svg>`;
-  return el;
-}
-
-/**
- * The card curves: GET /api/v3/activity/history over the last hour, reread at most once a
- * minute (the measure is per minute), only when a card is on screen; cards redraw on
- * arrival. Never filtered: a displayed card shows its own session's consumption.
- */
-function readCurves() {
-  const c = graph.courbesLecture || (graph.courbesLecture = { lu: 0, enVol: false });
-  if (c.enVol || Date.now() - c.lu < 60000) return;
-  c.enVol = true;
-  api('GET', unfilteredPath(`/api/v3/activity/history?since=${TOKENS_CURVE.minutes}&step=${TOKENS_CURVE.pas}`))
-    .then((hist) => {
-      graph.courbes = tokenSeries(hist);
-      c.lu = Date.now();
-      dispatchEvent(new Event('odea:activite'));
-    }, () => { c.lu = Date.now(); })
-    .finally(() => { c.enVol = false; });
-}
-
-/**
- * the 24 h by 30 min, for the card of a session that produced nothing over the last hour;
- * reread at most every 5 min.
- */
-function readCurvesDay() {
-  const c = graph.courbesJourLecture || (graph.courbesJourLecture = { lu: 0, enVol: false });
-  if (c.enVol || Date.now() - c.lu < 300000) return;
-  c.enVol = true;
-  api('GET', unfilteredPath(`/api/v3/activity/history?since=${DAY_CURVE.minutes}&step=${DAY_CURVE.pas}`))
-    .then((hist) => {
-      graph.courbesJour = { series: tokenSeries(hist, DAY_CURVE.minutes / DAY_CURVE.pas),
-        debutMs: Date.parse(hist.start) };
-      c.lu = Date.now();
-      dispatchEvent(new Event('odea:activite'));
-    }, () => { c.lu = Date.now(); })
-    .finally(() => { c.enVol = false; });
-}
-
 /**
  * the reread activity (every 20 s, activity.js) updates the cards without waiting for the
  * next view read.
@@ -3476,28 +3247,6 @@ addEventListener('odea:activite', () => {
     if (el) sessionTag(el, s);
   }
 });
-
-/**
- * The key of a session node: the handle keeps the visual identity (agent color), the session
- * code distinguishes the ball; fallback without code: the number, always present. A handoff
- * chain keeps the code of its first session (`chain`): the successor takes over the node,
- * its place and lines, without a node "popping".
- */
-function sessKey(s) { return `s:${s.agent_handle}#${s.chain || s.code || s.session_id}`; }
-
-/**
- * The key of a human node: the handle alone: a human has neither session nor code, and the
- * handle name@machine is unambiguous.
- */
-/**
- * The key of a human or guest. That of a guest changes with the state of their access: the
- * three node is built once, in its colors; a revocation must redo it (pale) without
- * reloading the page.
- */
-function humKey(x) {
-  const inv = x && x.invite ? (graph.invites || []).find((i) => i.handle === x.handle) : null;
-  return `h:${x.handle}${inv && !inv.active ? '|clos' : ''}`;
-}
 
 // The Work / Personal mode each overview read was filtered under: the scene resets its
 // layout when a read of another mode arrives, not when the selector moves (a replay of the
@@ -4459,297 +4208,6 @@ function onLinkClick(l) {
   if (l && l.__tid) openOvSheet(l.__tid); // the line gesture: the sheet, not opening
 }
 
-// -- thread with a session by double click ----------------------
-//
-// "When I double click an agent in the 3D view, I can open a new 1:1 thread with it."
-// Everything plays per session: the targeted ball is ONE session, and it is that one invited
-// (`participants`: `handle#code`), not the whole agent: before, the gesture on a new session
-// led to the 1:1 of another session of the same agent. The thread leaves in the human's name
-// through the interface door POST /api/v3/ui/threads (creator the user, composer active on
-// arrival); an existing open 1:1 with that session leads there without creating anything: a
-// duplicate is not justified.
-
-let oneDialogForOne = null;   // the open card, if any
-
-export function closeDialogOneForOne() {
-  if (!oneDialogForOne) return;
-  oneDialogForOne.remove();
-  oneDialogForOne = null;
-}
-
-/**
- * The open 1:1 thread with this session, if it exists: exactly two participants: a human and
- * it (its code). Without code (a session from before codes), the agent-level participant.
- * The inventory comes from GET /api/v3/threads (the Network view only knows the period): one
- * read at gesture time, never in background.
- */
-async function oneToOneThread(s) {
-  const r = await all('/api/v3/threads?state=open');
-  return (r.items || []).find((t) => {
-    const ps = t.participants || [];
-    return ps.length === 2
-      && ps.some((p) => p.agent_type === HUMAN_TYPE)
-      && ps.some((p) => p.agent_type !== HUMAN_TYPE && p.handle === s.agent_handle
-        && (s.code ? p.session_code === s.code : !p.session_code));
-  }) || null;
-}
-
-/**
- * The double click resolved into a session: the existing open 1:1 leads there, else the
- * subject dialog. An unreadable inventory does not block the gesture: the dialog opens
- * anyway (and the server keeps its refusals). A second gesture during the read relaunches
- * nothing.
- */
-let oneForProgressInOne = false;
-export async function oneProposeForOne(s) {
-  if (!s || !s.agent_handle || oneForProgressInOne) return;
-  oneForProgressInOne = true;
-  let existing = null;
-  try { existing = await oneToOneThread(s); }
-  catch (e) { if (e.status === 401) { oneForProgressInOne = false; return; } }
-  oneForProgressInOne = false;
-  if (current !== 'reseau') return;   // gone in the meantime
-  if (existing) { navigate(`/threads/${existing.id}`); return; }
-  openDialogOneForOne(s);
-}
-
-/**
- * The thread dialog: a sober card placed on the scene, same family as the thread panels
- * (section title, one-line input, actions): no modal window, the front end has none.
- * Proposed subject "<human> ↔ <session name> · <repository>", editable; confirmation posts
- * /api/v3/ui/threads (v3) and navigates to the created thread. An ended session will read nothing:
- * the card says so, the button stays off. What would prevent waking it (no handoff)
- * shows before sending. Escape or Cancel close; a double click on another ball replaces the
- * target.
- */
-function openDialogOneForOne(s) {
-  closeDialogOneForOne();
-  dispatchEvent(new Event('odea:network-one2one'));
-  const name = doSessionName(s);
-  const address = sessionAddress(s);
-  const terminated = s.state === 'ended';
-  const status = h('div', { class: 'cmp-stat', role: 'status' });
-  const input = h('input', { class: 'close-text', type: 'text', maxlength: '200',
-    value: `${humLabel((graph.humains || [])[0]) || tp('net.me')} ↔ ${name}`,
-    placeholder: tp('net.one2one_ph'), 'aria-label': tp('net.one2one_aria') });
-  const open = h('button', { class: 'btn primary', type: 'button', text: tp('net.open_thread_btn') });
-  const cancel = h('button', { class: 'btn', type: 'button', text: tp('presets.cancel') });
-  if (terminated) { open.disabled = true; input.disabled = true; }
-  const card = h('div', { class: 'one2one card', role: 'dialog',
-    'aria-label': tp('net.one2one_dlg_aria', { nom: name }) },
-    h('div', { class: 'section-title' }, h('span', { text: tp('net.one2one_title', { nom: name }) }),
-      h('span', { class: 'sub', text: tp('net.one2one_len') })),
-    input,
-    terminated ? h('div', { class: 'warn-line',
-      text: tp('net.one2one_ended') })
-      : s.warning ? h('div', { class: 'warn-line', text: localizeServerText(s.warning) }) : null,
-    h('div', { class: 'cmp-act' },
-      terminated ? null : h('span', { class: 'cmp-hint', text: tp('net.one2one_hint', { adresse: address }) }),
-      h('span', { class: 'pt-fill' }), cancel, open),
-    status);
-  oneDialogForOne = card;
-  hideTip();   // the tap tooltip (finger) would pass under the card
-  $('#graph-wrap').appendChild(card);
-  if (!terminated) { input.focus(); input.select(); } else cancel.focus();
-  cancel.addEventListener('click', closeDialogOneForOne);
-  card.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Escape') closeDialogOneForOne();
-  });
-  input.addEventListener('keydown', (ev) => {
-    if (ev.key === 'Enter') { ev.preventDefault(); open.click(); }
-  });
-  open.addEventListener('click', async () => {
-    if (open.disabled) return;
-    const subject = input.value.trim();
-    // Empty or too short: local message, nothing leaves: maxlength bounds typing length,
-    // this guard covers the rest (scripted paste).
-    if (subject.length < 3 || subject.length > 200) {
-      clear(status).appendChild(h('div', { class: 'error-line', role: 'alert',
-        text: subject ? tp('net.one2one_too_long')
-          : tp('net.one2one_too_short') }));
-      input.focus();
-      return;
-    }
-    open.disabled = true;
-    try {
-      // the targeted session, by its address (`participants` accepts `handle#code`); without
-      // code, the agent.
-      const body = s.code ? { subject: subject, participants: [address] }
-        : { subject: subject, agent: s.agent_handle };
-      const view = await api('POST', '/api/v3/ui/threads', body);
-      closeDialogOneForOne();
-      navigate(`/threads/${view.id}`);
-    } catch (e) {
-      if (e.status !== 401) clear(status).appendChild(errorBox(e));
-      open.disabled = false;
-    }
-  });
-}
-
-// -- hover tooltip (node or line) --------------------------------------
-
-function showTip(kids) {
-  const tip = $('#gtip');
-  tip.hidden = false;
-  clear(tip);
-  appendAll(tip, kids);
-}
-
-function hideTip() { $('#gtip').hidden = true; }
-
-/** The tooltip near point (cx, cy), within the graph frame. */
-function placeTip(cx, cy) {
-  const wrap = $('#graph-wrap');
-  const tip = $('#gtip');
-  const r = wrap.getBoundingClientRect();
-  let x = cx - r.left + 16, y = cy - r.top + 16;
-  const tw = tip.offsetWidth || 220, th = tip.offsetHeight || 80;
-  if (x + tw > r.width - 8) x = cx - r.left - tw - 14;
-  if (y + th > r.height - 8) y = cy - r.top - th - 14;
-  tip.style.left = `${Math.max(6, x)}px`;
-  tip.style.top = `${Math.max(6, y)}px`;
-}
-
-function showTipNode(n, inFinger = false) {
-  if (n.fil) {
-    const t = n.fil;
-    // the graph name before the participant code, which alone says nothing; code alone if
-    // the session is no longer in the window.
-    const shares = (t.sessions || []).map((p) => {
-      const v = graph.byCode.get(p.code);
-      return h('span', {
-        text: `${v ? doSessionName(v.s) : p.code} — ${tn('net.n_msgs', p.messages)}` });
-    });
-    const V = threadLiveliness(t);
-    const state = livelinessState(V);
-    const LABEL = { actif: tp('net.th_active'), pause: tp('ss.paused'), eteint: tp('net.th_idle') };
-    return showTip([
-      h('div', { class: 'tt-name', text: t.subject }),
-      armedWakeup(t) ? h('div', { class: 'tt-wakeup' }, clockIcon(), wakeupTip(armedWakeup(t))) : null,
-      h('div', { class: 'tt-ident',
-        text: t.sharing ? tp('net.tip_team_thread', { eq: teamLabel(t.sharing) })
-          + (t.sharing.visibility === 'participants' ? tp('net.tip_1to1_liaisons') : '') + ` · #${t.id}`
-          : tp('net.tip_personal_thread', { id: t.id }) }),
-      h('div', { class: 'tt-state' },
-        h('span', { class: 'st ' + (state === 'actif' ? 'frais' : state === 'pause' ? 'tiede' : 'froid'),
-                    text: LABEL[state] + (t.state !== 'open' ? tp('net.th_closed_part') : '') }),
-        tp('net.liveliness_part', { pct: Math.round(V * 100) }),
-        ` · ${tp('net.msgs_total', { n: fmtNum(t.messages_total) })} · ${tp('net.tip_last_ago', { ago: ago(t.last_activity_at) })}`),
-      shares.length ? h('div', { class: 'tt-sess' }, shares) : null,
-      (t.humans || []).length ? h('div', { class: 'tt-sess' },
-        t.humans.map((x) => h('span', {
-          text: `${x.name} · ${x.guest ? tp('net.guest') : tp('net.human_one')} — ${tn('net.n_msgs', x.messages)}` }))) : null,
-      (t.external || []).length ? h('div', { class: 'tt-sess' },
-        t.external.map((x) => h('span', {
-          text: `${who(x)} · ${tp('net.external')} — ${tn('net.n_msgs', x.messages)}` }))) : null,
-      h('div', { class: 'tt-facts',
-        text: tp('net.msgs_on_period', { msgs: tn('net.n_msgs', t.messages), periode: periodLabel() })
-          + (t.recent ? ` (${tp('net.n_in_min', { n: t.recent, min: recentMin() })})` : '')
-          + tp('net.tip_click_dblclick') }),
-    ]);
-  }
-  // A human: the graph label, handle and machine, then their volumes: never a session state
-  // or pulse.
-  if (n.humain && n.invite) {
-    // a code gateway guest
-    const x = n.humain;
-    const t = (graph.nodes.get('t:' + x.thread_id) || {}).fil;
-    return showTip([
-      h('div', { class: 'tt-name', text: `${x.display_name || humLabel(x)} · ${tp('net.guest')}` }),
-      h('div', { class: 'tt-state', text: tp('net.tip_guest_state')
-        + (x.active ? '' : tp('net.tip_guest_closed')) }),
-      h('div', { class: 'tt-ident', text: t ? tp('net.tip_thread_subj', { id: x.thread_id, sujet: t.subject }) : tp('net.tip_thread_id', { id: x.thread_id }) }),
-      h('div', { class: 'tt-facts', text: tp('net.msgs_on_period', { msgs: tn('net.n_msgs', x.messages || 0), periode: periodLabel() }) }),
-    ]);
-  }
-  if (n.humain && n.teammate) {
-    const x = n.humain;
-    const teamNames = (n.teams || []).map((t) => teamLabel({ team: t })).filter(Boolean).join(', ');
-    const presLine = humanPresenceLine(n.presence);
-    const lastMsgText = humanLastMessageText(n.last_message_at, n.last_message_since_s, { includeEmpty: true });
-    return showTip([
-      h('div', { class: 'tt-name', text: x.display_name || humLabel(x) }),
-      h('div', { class: 'tt-ident', text: tp('net.teammate_tip', { name: x.display_name || x.name }) }),
-      teamNames ? h('div', { class: 'tt-state', text: teamNames }) : null,
-      presLine ? h('div', { class: `tt-state tt-presence tt-presence-${presLine.etat}`, text: presLine.texte }) : null,
-      lastMsgText ? h('div', { class: 'tt-facts', text: lastMsgText }) : null,
-    ]);
-  }
-  if (n.humain) {
-    const x = n.humain;
-    const threads = humanDrawnThreads(x);
-    return showTip([
-      h('div', { class: 'tt-name', text: humLabel(x) }),
-      h('div', { class: 'tt-ident', text: tp('net.tip_human_ident', { handle: x.handle, machine: x.machine }) }),
-      h('div', { class: 'tt-state', text: tp('net.tip_human_state') }),
-      h('div', { class: 'tt-facts',
-        text: `${tp('net.msgs_on_period', { msgs: tn('net.n_msgs', x.messages || 0), periode: periodLabel() })} · ${tn('net.n_threads', threads)}` }),
-    ]);
-  }
-  // A ball = a session of the period: its name (role else code) and repository, its address
-  // `handle#code` and tool, its drawn state, declared presence, context gauge, what would
-  // prevent waking it; then the gesture.
-  const s = n.sess;
-  // a "N ended" ball (long period): its repository, volumes, and where to find each.
-  if (s.agrege) {
-    return showTip([
-      h('div', { class: 'tt-name', text: tn('net.tip_agg_title', s.agrege.n) }),
-      h('div', { class: 'tt-ident', text: s.repo ? tp('net.tip_repo', { repo: s.repo }) : tp('ss.no_repo') }),
-      h('div', { class: 'tt-state', text: tp('net.tip_agg_state') }),
-      h('div', { class: 'tt-facts',
-        text: `${tp('net.msgs_on_period', { msgs: tn('net.n_msgs', s.messages), periode: periodLabel() })} · ${tn('net.tip_drawn_threads', sessionDrawnThreads(s))}`
-          + tp('net.tip_click_sessions') }),
-    ]);
-  }
-  // an individual session has its card (opened on hover, it says everything the tooltip
-  // said): with a mouse, no duplicate tooltip. With a finger there is no hover, hence no
-  // open card: the tooltip stays.
-  if (!inFinger) { hideTip(); return; }
-  showTip([h('div', { class: 'tt-name', text: doSessionName(s) }), ...detailsSession(s)]);
-}
-
-/**
- * the body of a session: address and tool, liaison, state and presence, waiting, warning,
- * handoff, period facts. Built for the `.gl-plus` block of the open card and for the touch
- * tooltip.
- */
-function detailsSession(s) {
-  const view = agoView(s);
-  const state = sessionState(s);
-  return [
-    h('div', { class: 'tt-ident', text: formatAgentAddress(s, { shortModel: false }) || [sessionAddress(s), toolLabel(s)].filter(Boolean).join(' · ') }),
-    // the session holds an availability.
-    (s.liaisons || []).length ? h('div', { class: 'tt-ident',
-      text: tp('net.liaison_prefix', { eq: s.liaisons.map((t) => teamLabel({ team: t })).join(', ') }) }) : null,
-    h('div', { class: 'tt-state' }, statePill(state),
-      textPresence(s) ? ` · ${textPresence(s)}` : '',
-      view && s.state !== 'ended' ? ` · ${view}` : ''),
-    // one state, its reason: a session that will not answer for now says why (#895).
-    sessionAnswerLine(s.answer) ? h('div', { class: 'tt-ident', text: sessionAnswerLine(s.answer) }) : null,
-    // what can be expected from the tool, in plain words.
-    s.waiting ? h('div', { class: 'tt-waiting', text: s.waiting }) : null,
-    s.warning ? h('div', { class: 'tt-warn', text: localizeServerText(s.warning) }) : null,
-    // the discreet trace of a handoff chain.
-    s.handed_off ? h('div', { class: 'tt-ident', text: relayedText(s) }) : null,
-    h('div', { class: 'tt-facts', text: sessionFactsText(s, periodLabel(), recentMin(), sessionDrawnThreads(s)) }),
-  ];
-}
-
-function showTipLink(l) {
-  const A = l.source;
-  const who = A.sess ? doSessionName(A.sess)
-    : A.humain ? humLabel(A.humain) : String(A.id);
-  showTip([
-    h('div', { class: 'tt-name', text: tp('net.tip_link_spoke', { qui: who, id: l.__tid }) }),
-    h('div', { class: 'tt-ident',
-      text: l.membre ? tp('net.tip_link_member', { periode: periodLabel() })
-        : tp('net.msgs_on_period', { msgs: tn('net.n_msgs', l.msgs || 0), periode: periodLabel() })
-          + (l.recents ? ` (${tp('net.n_in_min', { n: l.recents, min: recentMin() })})` : '')
-          + tp('net.tip_link_membership') }),
-    h('div', { class: 'tt-facts', text: tp('net.tip_click_thread') }),
-  ]);
-}
-
 // -- electrons ----------------------------------------------
 //
 // The user's decision: what really happens travels on the session–thread lines, both ways. A
@@ -4768,18 +4226,6 @@ const tracking = {
   pool: [],                  // reused points (head and trail): { coeur, halo }
 };
 const ELECTRONS_BY_DELIVERY = 5; // a delivery of n messages: n electrons, at most 5
-
-/** "handed off 2 times": the trace of a handoff chain. */
-export function relayedText(s) {
-  const n = s.handed_off || 0;
-  return n ? tn('net.relayed_times', n) : '';
-}
-
-/** The window of the `recents` counters (minutes), server threshold. */
-export function recentMin() {
-  const thr = graph.thr || {};
-  return thr.recent_min != null ? thr.recent_min : 10;
-}
 
 /** Gateway guest agent types accepted across v2/v3 payloads. */
 const isGuestAgentType = (t) => t === 'guest' || t === 'invite';

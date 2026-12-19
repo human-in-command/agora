@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -92,8 +93,8 @@ test('cockpit assets are registered in sw.js, index.html, and comply with theme 
   assert.equal(/#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(\s*[\d.]/.test(css), false,
     'network-cockpit.css must not hardcode colors');
 
-  const sceneJs = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
+  const sceneJs = sceneSource();   // the 1:1 dialog is cut out of network-scene.js
   const netJs = readFileSync(STATIC + 'js/network.js', 'utf8');
-  assert.ok(sceneJs.includes('odea:network-one2one'), 'network-scene.js must signal when 1:1 thread dialog opens');
+  assert.ok(sceneJs.includes('odea:network-one2one'), 'the Network scene must signal when 1:1 thread dialog opens');
   assert.ok(netJs.includes('odea:network-one2one'), 'network.js must collapse the right dock when 1:1 opens');
 });

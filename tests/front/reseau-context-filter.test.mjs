@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
 const G5 = await import(STATIC + 'js/network-g5-pure.js');
 const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
+const CURVES = readFileSync(STATIC + 'js/network-curves.js', 'utf8');   // the card curve reads live here
 const VIEW = readFileSync(STATIC + 'js/network.js', 'utf8');
 
 test('G5 regression: resetting memory on context filter switch leaves zero ghost islands', () => {
@@ -70,5 +71,5 @@ test('the token strip stays under a filter, drawn only from a read made under th
   assert.match(VIEW, /return `\$\{windowCleanH\}\|\$\{contextMode\(currentContextFilter\(\)\)\}`;/);
   assert.match(VIEW, /readTokensValue\.cle === tokensKey\(\) \? readTokensValue : null;/);
   // The session cards' own curves are not a list: never filtered.
-  assert.equal(SCENE.match(/unfilteredPath\(`\/api\/v3\/activity\/history/g).length, 2);
+  assert.equal((SCENE + CURVES).match(/unfilteredPath\(`\/api\/v3\/activity\/history/g).length, 2);
 });

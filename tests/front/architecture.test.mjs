@@ -414,7 +414,6 @@ test('guardrail 5a: index.html has no inline on*= handler and no inline style=',
 
 const FROZEN_INNERHTML = {
   'web/js/messages.js': 2,
-  'web/js/network-scene.js': 1,
 };
 
 test('guardrail 5b: .innerHTML/.outerHTML/.insertAdjacentHTML never exceed the frozen counts', () => {
@@ -453,7 +452,7 @@ const FROZEN_JS_OVER_CAP = {
   'machines-pure.js': 1406,
   'network-g5-pure.js': 2084,
   'network-pure.js': 2049,
-  'network-scene.js': 4988,
+  'network-scene.js': 4434,
 };
 
 const FROZEN_CSS_OVER_CAP = {};

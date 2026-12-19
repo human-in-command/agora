@@ -13,6 +13,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
+import { sceneSource } from './network-scene-source.mjs';
 import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
@@ -22,7 +23,7 @@ try {
   T = await import(STATIC + 'js/tints-pure.js');
 } catch (e) { console.error(`FAILURE: ${e.message}`); process.exit(1); }
 
-const SCENE = readFileSync(STATIC + 'js/network-scene.js', 'utf8');
+const SCENE = sceneSource();   // the scene and the modules cut out of it
 const CSS = [STATIC + 'odea.css', STATIC + 'css/network-view.css']
   .map((f) => readFileSync(f, 'utf8')).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
 
