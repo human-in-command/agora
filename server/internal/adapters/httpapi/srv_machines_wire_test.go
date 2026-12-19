@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"odea/server/internal/domain"
@@ -160,4 +161,81 @@ func TestSrvMachinesBrowseWireParity(t *testing.T) {
 		Truncated:  json.RawMessage(`false`),
 	}
 	assertSameJSONValue(t, "browse_filled", filledBefore, filledAfter)
+	if b, a := wireBytes(t, filledBefore), wireBytes(t, filledAfter); b != a {
+		t.Errorf("browse_filled wire bytes mismatch:\nbefore: %s\n after: %s", b, a)
+	}
+
+	// Host returning explicit "entries": null must still serialize as [] (same as absent).
+	for _, tc := range []struct {
+		name string
+		raw  string
+	}{
+		{"entries_null", `{"entries":null,"path":"/a&b<c"}`},
+		{"entries_absent", `{"path":"/a&b<c"}`},
+		{"entries_empty", `{"entries":[],"path":"/a&b<c"}`},
+	} {
+		var oldMap map[string]any
+		if err := json.Unmarshal([]byte(tc.raw), &oldMap); err != nil {
+			t.Fatal(err)
+		}
+		oldEntries := oldMap["entries"]
+		if oldEntries == nil {
+			oldEntries = []any{}
+		}
+		before := map[string]any{
+			"action_id":  int64(103),
+			"entries":    oldEntries,
+			"machine":    "workstation",
+			"parent":     oldMap["parent"],
+			"path":       oldMap["path"],
+			"repository": oldMap["repository"],
+			"root":       oldMap["root"],
+			"roots":      []string{},
+			"to_approve": oldMap["to_approve"],
+			"tool":       "claude",
+			"truncated":  oldMap["truncated"],
+		}
+
+		var newMap map[string]json.RawMessage
+		if err := json.Unmarshal([]byte(tc.raw), &newMap); err != nil {
+			t.Fatal(err)
+		}
+		after := machineBrowseResponse{
+			ActionID:   103,
+			Entries:    rawEntriesOrEmpty(newMap["entries"]),
+			Machine:    "workstation",
+			Parent:     rawOrDefault(newMap["parent"], json.RawMessage("null")),
+			Path:       rawOrDefault(newMap["path"], json.RawMessage("null")),
+			Repository: rawOrDefault(newMap["repository"], json.RawMessage("null")),
+			Root:       rawOrDefault(newMap["root"], json.RawMessage("null")),
+			Roots:      []string{},
+			ToApprove:  rawOrDefault(newMap["to_approve"], json.RawMessage("null")),
+			Tool:       "claude",
+			Truncated:  rawOrDefault(newMap["truncated"], json.RawMessage("null")),
+		}
+		assertSameJSONValue(t, tc.name, before, after)
+		if b, a := wireBytes(t, before), wireBytes(t, after); b != a {
+			t.Errorf("%s wire bytes mismatch:\nbefore: %s\n after: %s", tc.name, b, a)
+		}
+	}
+}
+
+func TestSrvMachinesExtractDeclaredRootsParity(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		{"non_string_skipped", `{"roots":["/a",42," /b ",null]}`, []string{"/a", "/b"}},
+		{"different_case_ignored", `{"Roots":["/x"]}`, []string{}},
+		{"non_array_roots_falls_through_to_racines", `{"roots":"x","racines":["/y"]}`, []string{"/y"}},
+	}
+	for _, tc := range cases {
+		got := extractDeclaredRoots([]byte(tc.raw))
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
 }

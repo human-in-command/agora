@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -110,7 +111,7 @@ func (rt *Router) handleUIMachinesBrowse(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	entries := rawOrDefault(resMap["entries"], json.RawMessage("[]"))
+	entries := rawEntriesOrEmpty(resMap["entries"])
 	WriteJSON(w, http.StatusOK, machineBrowseResponse{
 		ActionID:   actionID,
 		Entries:    entries,
@@ -182,6 +183,14 @@ func (rt *Router) loadBrowseTarget(ctx context.Context, actor domain.Actor, mach
 	return t, nil
 }
 
+func rawEntriesOrEmpty(v json.RawMessage) json.RawMessage {
+	trimmed := bytes.TrimSpace(v)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return json.RawMessage("[]")
+	}
+	return v
+}
+
 func rawOrDefault(v, fallback json.RawMessage) json.RawMessage {
 	if len(v) == 0 {
 		return fallback
@@ -193,23 +202,27 @@ func extractDeclaredRoots(capsRaw []byte) []string {
 	if len(capsRaw) == 0 {
 		return []string{}
 	}
-	var caps struct {
-		Roots   []string `json:"roots"`
-		Racines []string `json:"racines"`
-	}
+	var caps map[string]json.RawMessage
 	if err := json.Unmarshal(capsRaw, &caps); err != nil {
 		return []string{}
 	}
-	for _, list := range [][]string{caps.Roots, caps.Racines} {
-		if list != nil {
-			out := make([]string, 0, len(list))
-			for _, item := range list {
-				if trimmed := strings.TrimSpace(item); trimmed != "" {
-					out = append(out, trimmed)
-				}
-			}
-			return out
+	for _, key := range []string{"roots", "racines"} {
+		raw, ok := caps[key]
+		if !ok {
+			continue
 		}
+		var arr []json.RawMessage
+		if err := json.Unmarshal(raw, &arr); err != nil || arr == nil {
+			continue
+		}
+		out := make([]string, 0, len(arr))
+		for _, item := range arr {
+			var s string
+			if err := json.Unmarshal(item, &s); err == nil && strings.TrimSpace(s) != "" {
+				out = append(out, strings.TrimSpace(s))
+			}
+		}
+		return out
 	}
 	return []string{}
 }
