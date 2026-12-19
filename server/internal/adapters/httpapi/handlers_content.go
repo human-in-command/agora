@@ -152,26 +152,6 @@ func (rt *Router) registerContentRoutes() {
 
 // --- JSON Serializers & Helpers ---
 
-func gatewayToJSON(gw domain.GatewayRecord, now time.Time) map[string]any {
-	return map[string]any{
-		"id":            gw.ID,
-		"thread_id":     gw.ThreadID,
-		"name":          gw.Name,
-		"state":         gw.State(now),
-		"listening":     isGuestListening(gw.ID),
-		"history_scope": gw.HistoryScope(),
-		"permissions":   gw.NormalizedPermissions(),
-		"read_up_to":    gw.ReadUpTo,
-		"created_by":    gw.CreatedBy,
-		"created_at":    gw.CreatedAt.UTC().Format(time.RFC3339Nano),
-		"expires_on":    gw.ExpiresAt.UTC().Format(time.RFC3339Nano),
-		"activated_at":  formatTimePtr(gw.ActivatedAt),
-		"seen_on":       formatTimePtr(gw.LastSeenAt),
-		"revoked_on":    formatTimePtr(gw.RevokedAt),
-		"revoked_by":    emptyToNil(gw.RevokedByUser),
-	}
-}
-
 func sanitizeGuestJSONHandle(authorKind, handle, author string) string {
 	switch authorKind {
 	case "system", "systeme":

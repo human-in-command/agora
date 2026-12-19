@@ -37,3 +37,19 @@ func queryInt(r *http.Request, key string, fallback int) int {
 	}
 	return n
 }
+
+// timeTextOrNil is the typed twin of formatTimePtr: the RFC 3339 text, or nil.
+func timeTextOrNil(t *time.Time) *string {
+	if t == nil {
+		return nil
+	}
+	return ptrOf(t.UTC().Format(time.RFC3339Nano))
+}
+
+// textOrNil is the typed twin of emptyToNil: the text, or nil when it is empty.
+func textOrNil(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
