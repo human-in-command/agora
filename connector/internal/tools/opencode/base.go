@@ -147,6 +147,7 @@ func (a *Agent) firstRetry(c *conversation, output, _ string, attempt int, start
 // watchTurnHook: the declared watcher of the base — the silence watcher
 // lives whole in silence.go.
 func (a *Agent) watchTurnHook(c *conversation, ev *persistedTurn) {
+	a.openCount(c, ev)
 	go a.watchTurn(c, ev)
 }
 

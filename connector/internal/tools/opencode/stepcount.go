@@ -71,55 +71,88 @@ func advance(st *counted, key, output string, final bool) (*counted, Result) {
 	if st == nil || st.Key != key || st.Offset > int64(len(output)) {
 		st = &counted{Key: key}
 	}
-	rest := output[st.Offset:]
+	return advanceTail(st, output[st.Offset:], final)
+}
+
+// advanceTail (pure): the bytes written after the state's offset, counted.
+func advanceTail(st *counted, tail string, final bool) (*counted, Result) {
 	if !final {
-		rest = wholeLines(rest)
+		tail = wholeLines(tail)
 	}
-	r := ParseOutput(rest)
+	r := ParseOutput(tail)
 	n := *st
-	n.Offset += int64(len(rest))
+	n.Offset += int64(len(tail))
 	n.Steps += r.Steps
 	return &n, r
 }
 
-// readOutput: a turn's output file whole (bounded).
-func readOutput(path string) (string, bool) {
+// readTail: a turn's output file from an offset (bounded), with the size the
+// file had; a file shorter than the offset says the turn was restarted.
+func readTail(path string, offset int64) (string, int64, bool) {
 	f, err := os.Open(path)
 	if err != nil {
-		return "", false
+		return "", 0, false
 	}
 	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return "", 0, false
+	}
+	if offset > info.Size() {
+		offset = 0
+	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return "", 0, false
+	}
 	b, err := io.ReadAll(io.LimitReader(f, 64<<20))
 	if err != nil {
-		return "", false
+		return "", 0, false
 	}
-	return string(b), true
+	return string(b), info.Size(), true
 }
 
-// countProgress: adds to the conversation the steps the turn's output has
-// written since the last look. Called by the turn's watcher at each poll; its
-// first call opens the count of the turn.
-func (a *Agent) countProgress(c *conversation, ev *persistedTurn) {
+// openCount: the count of a turn starts with the turn (its watcher, also after a
+// restart): the state names this turn, so that the end of a turn finds its own
+// state and never one of another turn.
+func (a *Agent) openCount(c *conversation, ev *persistedTurn) {
 	key := turnKey(ev)
 	if c == nil || key == "" {
 		return
 	}
 	a.Mu.Lock()
-	st := c.Counted
-	if st == nil || st.Key != key {
-		st = &counted{Key: key}
-		c.Counted = st
+	opened := c.Counted == nil || c.Counted.Key != key
+	if opened {
+		c.Counted = &counted{Key: key}
 	}
-	done := st.Done
 	a.Mu.Unlock()
-	if done {
+	if opened {
+		a.persist() // a restart before the first step still finds the turn's own state
+	}
+}
+
+// countProgress: adds to the conversation the steps the turn's output has
+// written since the last look. Called by the turn's watcher at each poll.
+func (a *Agent) countProgress(c *conversation, ev *persistedTurn) {
+	key := turnKey(ev)
+	if c == nil || key == "" {
 		return
 	}
-	output, ok := readOutput(ev.Output)
+	a.openCount(c, ev)
+	a.Mu.Lock()
+	st := c.Counted
+	a.Mu.Unlock()
+	if st.Done {
+		return
+	}
+	tail, size, ok := readTail(ev.Output, st.Offset)
 	if !ok {
 		return
 	}
-	next, r := advance(st, key, output, false)
+	base := st
+	if st.Offset > size { // the output restarted: counted again from its start
+		base = &counted{Key: key, Steps: st.Steps}
+	}
+	next, r := advanceTail(base, tail, false)
 	a.Mu.Lock()
 	if c.Counted != st { // the end of the turn (or another look) got there first
 		a.Mu.Unlock()
@@ -133,10 +166,12 @@ func (a *Agent) countProgress(c *conversation, ev *persistedTurn) {
 	}
 }
 
-// settleCount: the end of a turn. The steps beyond what the watcher counted are
-// added, the turn is counted once if it had a step, and its count is closed (a
-// late look of the watcher adds nothing). Without an open count (the watcher
-// never ran: a turn found dead at startup) the whole output is counted.
+// settleCount: the end of a turn. The steps beyond what was counted are added,
+// the turn is counted once if it had a step, and its count is closed: a second
+// settling of the same turn (a restart between the settling and the erasing of
+// the persisted turn) and a late look of the watcher add nothing. A turn whose
+// count was never opened (found dead at startup, without a watcher) is counted
+// whole.
 func (a *Agent) settleCount(c *conversation, output string) {
 	if c == nil {
 		return
@@ -145,7 +180,7 @@ func (a *Agent) settleCount(c *conversation, output string) {
 	defer a.Mu.Unlock()
 	st := c.Counted
 	if st != nil && st.Done {
-		st = nil
+		return
 	}
 	key := ""
 	if st != nil {

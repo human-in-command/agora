@@ -2,8 +2,10 @@ package opencode
 
 import (
 	"agora/connector/internal/contract"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -12,6 +14,7 @@ const stepLine = `{"type":"step_finish","sessionID":"ses_ddb8e0868ffeBclhD2W7x4z
 func countTestTurn(t *testing.T) (*Agent, *conversation, *persistedTurn, string) {
 	t.Helper()
 	a := newTestAgent()
+	a.FileState = filepath.Join(t.TempDir(), "opencode.json")
 	c := a.newConv("job", "/repo", contract.Launch{}, "", "")
 	out := filepath.Join(t.TempDir(), "t.out")
 	if err := os.WriteFile(out, nil, 0o600); err != nil {
@@ -103,8 +106,119 @@ func TestUnwatchedTurnIsCountedAtItsEnd(t *testing.T) {
 	if c.Tokens.Requests != 2 || c.Tokens.Turns != 1 {
 		t.Fatalf("%+v", c.Tokens)
 	}
-	a.settleCount(c, stepLine) // the next, unwatched turn
+	a.openCount(c, &persistedTurn{PID: 1, Output: "/x/next.out", StartedAt: "2026-12-19T11:00:00Z"})
+	a.settleCount(c, stepLine) // the next turn, found dead at startup
 	if c.Tokens.Requests != 3 || c.Tokens.Turns != 2 {
+		t.Fatalf("%+v", c.Tokens)
+	}
+}
+
+// Settling the same turn twice (a restart between the settling and the erasing of
+// the persisted turn) counts it once.
+func TestSettlingTwiceCountsOnce(t *testing.T) {
+	a, c, ev, out := countTestTurn(t)
+	a.openCount(c, ev)
+	appendTo(t, out, stepLine+stepLine)
+	b, _ := os.ReadFile(out)
+	a.settleCount(c, string(b))
+	// the connector falls, restarts, finds the dead turn again
+	var back conversation
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	a.settleCount(&back, string(b))
+	if back.Tokens.Requests != 2 || back.Tokens.Turns != 1 {
+		t.Fatalf("counted twice: %+v", back.Tokens)
+	}
+}
+
+// The state is persisted and read back; a conversation saved before the field
+// existed reads as no state.
+func TestCountedStateRoundTrip(t *testing.T) {
+	a, c, ev, out := countTestTurn(t)
+	appendTo(t, out, stepLine)
+	a.countProgress(c, ev)
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back conversation
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Counted == nil || back.Counted.Steps != 1 || back.Counted.Offset == 0 || back.Counted.Key != turnKey(ev) {
+		t.Fatalf("state lost: %+v", back.Counted)
+	}
+	var old conversation
+	if err := json.Unmarshal([]byte(`{"tokens":{"input":5,"requests":1}}`), &old); err != nil || old.Counted != nil {
+		t.Fatalf("old record: %v %+v", err, old.Counted)
+	}
+}
+
+// A line cut at one look and completed at the next is counted once, at the second.
+func TestCutLineCompletedIsCountedOnce(t *testing.T) {
+	a, c, ev, out := countTestTurn(t)
+	appendTo(t, out, stepLine[:60])
+	a.countProgress(c, ev)
+	if c.Tokens != nil && c.Tokens.Requests != 0 {
+		t.Fatalf("a cut line is not a step: %+v", c.Tokens)
+	}
+	appendTo(t, out, stepLine[60:])
+	a.countProgress(c, ev)
+	a.countProgress(c, ev)
+	if c.Tokens.Requests != 1 {
+		t.Fatalf("%+v", c.Tokens)
+	}
+}
+
+// The pure reader resets on another turn's key and on a shorter output.
+func TestAdvanceResets(t *testing.T) {
+	st, r := advance(nil, "k1", stepLine+stepLine, false)
+	if r.Steps != 2 || st.Steps != 2 {
+		t.Fatalf("%+v %+v", st, r)
+	}
+	_, r = advance(st, "k2", stepLine, false) // another turn: from its start
+	if r.Steps != 1 {
+		t.Fatalf("another key: %+v", r)
+	}
+	_, r = advance(st, "k1", stepLine, false) // a shorter output: restarted
+	if r.Steps != 1 {
+		t.Fatalf("shorter output: %+v", r)
+	}
+	st2, r := advance(st, "k1", stepLine+stepLine+stepLine, false) // only the new one
+	if r.Steps != 1 || st2.Steps != 3 {
+		t.Fatalf("growth: %+v %+v", st2, r)
+	}
+}
+
+// The watcher and the end of the turn at the same time never count a step twice
+// (run with -race).
+func TestWatcherAgainstSettle(t *testing.T) {
+	a, c, ev, out := countTestTurn(t)
+	a.openCount(c, ev)
+	for i := 0; i < 20; i++ {
+		appendTo(t, out, stepLine)
+	}
+	b, _ := os.ReadFile(out)
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 20; j++ {
+				a.countProgress(c, ev)
+			}
+		}()
+	}
+	a.settleCount(c, string(b))
+	wg.Wait()
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	if c.Tokens.Requests != 20 || c.Tokens.Turns != 1 {
 		t.Fatalf("%+v", c.Tokens)
 	}
 }
