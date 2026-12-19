@@ -166,7 +166,7 @@ export function parse(iso) {
   if (!iso) return null;
   // The server returns microseconds: some browsers only read 3 digits.
   const d = new Date(String(iso).replace(/(\.\d{3})\d+/, '$1'));
-  return isNaN(d) ? null : d;
+  return isNaN(d.getTime()) ? null : d;
 }
 
 /** "18:02" the same day, otherwise "24/09 18:02" (FR) / "09/24 06:02 PM" (EN), Paris time. */

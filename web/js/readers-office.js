@@ -123,7 +123,7 @@ export async function mountPdf(buffer, { outils: tools, corps: body, estOuvert: 
   const obs = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
-      const idx = Number(e.target.dataset.page) - 1;
+      const idx = Number(/** @type {HTMLElement} */ (e.target).dataset.page) - 1;
       if (viewsPages[idx]) paintPage(viewsPages[idx]);
     }
   }, { root: scroller, rootMargin: '600px 0px' }) : null;

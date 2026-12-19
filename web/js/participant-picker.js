@@ -376,7 +376,7 @@ export function participantsWindow(opts) {
   veil.addEventListener('click', (ev) => { if (ev.target === veil) close(); });
   veil.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !ev.defaultPrevented) {
-      const f = document.activeElement;
+      const f = /** @type {HTMLElement|null} */ (document.activeElement);
       if (f && veil.contains(f) && (f.tagName === 'INPUT' || f.tagName === 'TEXTAREA')) f.blur();
       else close();
     }

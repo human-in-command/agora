@@ -141,6 +141,9 @@ jobs:
       - name: Run Frontend JSDoc typecheck (zero-bundler)
         run: npx --yes -p typescript@5.8.3 tsc -p tests/front/tsconfig.check.json --noEmit
 
+      - name: Run Frontend display-module typecheck (per-file error ceilings)
+        run: python3 tools/screens_typecheck.py check
+
   go-connector:
     name: Go Host Connector (vet + test)
     needs: [changes]

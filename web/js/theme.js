@@ -191,7 +191,7 @@ export function themeGroup() {
     const seg = document.activeElement && document.activeElement.closest('.seg');
     if (!seg || !g.contains(seg)) return;
     const btns = [...seg.querySelectorAll('button')];
-    const i = btns.indexOf(document.activeElement);
+    const i = btns.indexOf(/** @type {HTMLButtonElement} */ (document.activeElement));
     if (i < 0) return;
     ev.preventDefault();
     ev.stopPropagation();

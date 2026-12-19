@@ -177,7 +177,7 @@ function ptUpdateOnPlace() {
  * data changed, even under the press of the action), else the 5 s heartbeat.
  */
 export async function refreshForYou(navigation, opts, ready) {
-  if (document.hidden || appEl.hidden) return;
+  if (document.hidden || /** @type {HTMLElement} */ (appEl).hidden) return;
   const seq = ++ptState.seq;
   if (navigation === true && ptData && !ptState.stale && !ptBusy(true)) {
     renderForYou(true);

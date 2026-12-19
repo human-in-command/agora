@@ -23,7 +23,7 @@ export function createCardPassages({
     if (!s || s.isCollapsed || !s.rangeCount || !canWrite()) return null;
     const r = s.getRangeAt(0);
     const c = r.commonAncestorContainer;
-    const el = c.nodeType === 1 ? c : c.parentElement;
+    const el = /** @type {Element|null} */ (c.nodeType === 1 ? c : c.parentElement);
     const body = el && el.closest('.msg-body');
     const art = body && body.closest('.trv-part[data-bloc], .trv-card[data-bloc]');
     if (!art || !zone.contains(art) || cardBody(art) !== body) return null;

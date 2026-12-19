@@ -22,7 +22,7 @@ export function usefulZone(wL, earlyH) {
   if (!graph.host) return { haut: 0, bas: 0 };
   const hr = graph.host.getBoundingClientRect();
   const rectList = [];
-  for (const el of document.querySelectorAll(SCENE_BARS)) {
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(SCENE_BARS))) {
     if (el.hidden) continue;
     const q = el.getBoundingClientRect();
     rectList.push({ x0: q.left - hr.left, y0: q.top - hr.top, x1: q.right - hr.left, y1: q.bottom - hr.top });
