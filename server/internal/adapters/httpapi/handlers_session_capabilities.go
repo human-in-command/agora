@@ -330,7 +330,7 @@ func extractCapabilitiesDeclarationMeta(sessionCaps []byte) (*capabilityDeclarat
 	verVal := stringFromRawMap(hostMap, "version")
 	declAt := stringFromRawMap(hostMap, "declared_at", "declare_le")
 	contractVal := hostMap["contract"]
-	if len(contractVal) == 0 {
+	if len(contractVal) == 0 || string(contractVal) == "null" {
 		contractVal = hostMap["contrat"]
 	}
 	if toolVal != "" || verVal != "" || declAt != "" || presentMap != nil || missingMap != nil || rawKeyNonNull(hostMap, "missing", "absentes") {

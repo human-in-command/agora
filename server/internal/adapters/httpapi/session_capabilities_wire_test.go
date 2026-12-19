@@ -224,6 +224,19 @@ func TestCapabilitiesDeclarationAndResponseWire(t *testing.T) {
 	assertSameWire(t, "decl set", formerDecl, declObj)
 	assertSameWire(t, "src set", "connector", srcVal)
 
+	rawNullContract := []byte(`{"contract":null,"contrat":{"v":2},"present":{}}`)
+	var rootNull map[string]any
+	if err := json.Unmarshal(rawNullContract, &rootNull); err != nil {
+		t.Fatal(err)
+	}
+	contractFallback := rootNull["contract"]
+	if contractFallback == nil {
+		contractFallback = rootNull["contrat"]
+	}
+	formerNullContract := map[string]any{"tool": nil, "version": nil, "contract": contractFallback, "declared_at": nil}
+	gotNullContract, _ := extractCapabilitiesDeclarationMeta(rawNullContract)
+	assertSameWire(t, "decl null contract falls back to contrat", formerNullContract, gotNullContract)
+
 	caps := defaultSessionCapabilities()
 	wakeup := buildSessionWakeupSummary("push", nil, nil, caps)
 	formerWakeup := map[string]any{"mode": "push", "source": "declaration", "yes": false, "reason": "no active push deliverer"}
