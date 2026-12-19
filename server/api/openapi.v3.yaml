@@ -2638,34 +2638,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/v3/openapi.json:
-    get:
-      operationId: get_openapi_json
-      summary: Get openapi.json
-      tags:
-      - agents
-      security: []
-      parameters:
-      - name: audience
-        in: query
-        required: false
-        schema:
-          type: string
-          default: agents
-          title: Audience
-      responses:
-        '200':
-          description: Successful response
-          content:
-            application/json:
-              schema:
-                type: object
-        4XX:
-          description: Domain or validation refusal
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
   /api/v3/projects:
     get:
       operationId: get_projects

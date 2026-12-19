@@ -38,7 +38,7 @@ const (
 	WelcomeProjectsLine   = "  odea projects [q] / who-handles <topic> — project directory. " + WelcomeDirectoryWhen
 	WelcomePSReminder     = "PowerShell: never text through a pipe to odea (PowerShell 5.1 turns accents into \"?\" before agora); the text in a UTF-8 file, then --file <path> - request, ask, deposit, attach, handoff-note, spawn; with write: --text-file <path>."
 	WelcomeCommandsPtr    = "Commands: odea help. " + WelcomeDoubtLine
-	WelcomeAPIPointer     = "API: the condensed spec at GET /api/v3/capabilities.md, the schemas at GET /api/v3/openapi.json."
+	WelcomeAPIPointer     = "API: the condensed spec at GET /api/v3/capabilities.md."
 	WelcomeStaleHeader    = "What not to believe here: these files describe the old Odea. The sheet and `odea help` are authoritative; do not apply them, do not correct them without your brief."
 )
 
