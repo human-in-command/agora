@@ -72,6 +72,15 @@ func sharedCount(a, b map[string]bool) int {
 	return n
 }
 
+func fitsAny(got map[string]bool, lists []map[string]bool) bool {
+	for _, l := range lists {
+		if isSubset(got, l) {
+			return true
+		}
+	}
+	return false
+}
+
 func isSubset(sub, of map[string]bool) bool {
 	for v := range sub {
 		if !of[v] {
@@ -79,6 +88,34 @@ func isSubset(sub, of map[string]bool) bool {
 		}
 	}
 	return true
+}
+
+// untypedStateLists are the `state` lists of objects that have no named type in
+// domain yet. Each one leaves this list when its type is added to the cases above.
+var untypedStateLists = []map[string]bool{
+	setOf("open", "allowed", "denied", "expired", "answered_elsewhere", "withdrawn"),
+	setOf("exists", "free", "linked"),
+	setOf("new", "modified", "filed", "open"),
+	setOf("detected", "confirmed", "excluded", "absent"),
+	setOf("yes", "no"),
+	setOf("connected", "disconnected", "unknown", "degraded"),
+	setOf("pending", "approved", "rejected", "delivered", "expired"),
+	setOf("active", "expired", "revoked", "to_activate"),
+	setOf("expected", "back", "silent"),
+	setOf("ready", "unavailable"),
+	setOf("open", "accepted", "rejected", "withdrawn"),
+	setOf("active", "done", "stopped", "withdrawn"),
+	setOf("active", "suspended", "manual_only"),
+	setOf("alive_idle", "alive_busy"),
+	setOf("pending", "received", "in_progress", "done"),
+}
+
+func setOf(values ...string) map[string]bool {
+	out := make(map[string]bool, len(values))
+	for _, v := range values {
+		out[v] = true
+	}
+	return out
 }
 
 // enumParity binds one OpenAPI property name to the closed lists that may fill it.
@@ -90,6 +127,8 @@ type enumParity struct {
 	exact    bool
 	lists    []map[string]bool
 	minEnums int
+	// closedUniverse: every enum of the property must fit inside one of the lists.
+	closedUniverse bool
 }
 
 // TestOpenAPIEnumParity locks the OpenAPI contract to the closed lists of
@@ -111,12 +150,12 @@ func TestOpenAPIEnumParity(t *testing.T) {
 		{property: "wake_mode", exact: true, minEnums: 3, lists: []map[string]bool{valuesOf(domain.AllWakeModes())}},
 		{property: "requester_kind", exact: true, minEnums: 3, lists: []map[string]bool{valuesOf(domain.AllRequesterKinds())}},
 		{property: "thread_state", exact: true, minEnums: 1, lists: []map[string]bool{valuesOf(domain.AllThreadStates())}},
-		{property: "trigger", minEnums: 1, lists: []map[string]bool{valuesOf(domain.AllHandoffTriggers()), valuesOf(domain.AllThreadAccesses())}},
+		{property: "trigger", minEnums: 1, lists: []map[string]bool{valuesOf(domain.AllHandoffTriggers())}},
 		{property: "access", minEnums: 1, lists: []map[string]bool{valuesOf(domain.AllThreadAccesses())}},
-		{property: "state", minEnums: 10, lists: []map[string]bool{
+		{property: "state", minEnums: 10, closedUniverse: true, lists: append([]map[string]bool{
 			valuesOf(domain.AllThreadStates()), valuesOf(domain.AllActionStates()),
 			valuesOf(domain.AllHandoffStates()), valuesOf(domain.AllSessionStates()),
-		}},
+		}, untypedStateLists...)},
 	}
 	for _, c := range cases {
 		var enums []map[string]bool
@@ -139,6 +178,10 @@ func TestOpenAPIEnumParity(t *testing.T) {
 				if n := sharedCount(got, list); n > bestShared {
 					best, bestShared = list, n
 				}
+			}
+			if c.closedUniverse && !fitsAny(got, c.lists) {
+				t.Errorf("%s enum #%d = %v fits none of the known lists: type it in domain or list it as untyped", c.property, i, sortedKeys(got))
+				continue
 			}
 			if bestShared >= 2 && bestShared*2 > len(got) && !isSubset(got, best) {
 				t.Errorf("%s enum #%d = %v mostly matches %v but carries values outside it", c.property, i, sortedKeys(got), sortedKeys(best))
