@@ -32,7 +32,7 @@ type approvalTool struct {
 func (o *approvalTool) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	o.attempts++
 	if !o.judge(l.Folder) {
-		return nil, contract.NewRefusal("%s — %s (cursor-agent)", contract.RefusalRepositoryNotApproved, l.Folder)
+		return nil, contract.NewProjectNotApprovedRefusal(contract.RefusalRepositoryNotApproved + " — " + l.Folder + " (cursor-agent)")
 	}
 	return o.launcherTool.Launch(l)
 }

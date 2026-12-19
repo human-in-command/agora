@@ -86,7 +86,7 @@ func ResolveProject(folder string, r ProjectRules) (Project, error) {
 // explicit tick of a plain folder (never granted by a trusted root).
 func CheckProject(p Project, approved func(string) bool) error {
 	if approved == nil || !approved(p.Root) {
-		return contract.NewRefusal("%s — %s", contract.RefusalRepositoryNotApproved, p.Root)
+		return contract.NewProjectNotApprovedRefusal(contract.RefusalRepositoryNotApproved + " — " + p.Root)
 	}
 	return nil
 }
