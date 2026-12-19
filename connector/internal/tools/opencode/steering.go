@@ -185,8 +185,9 @@ func (p *serverPort) Send(hand, text string) bool {
 	return resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusOK
 }
 
-// recorded: `GET /session/{id}/message/{messageID}` — whether the server has this message;
-// known is false when the server did not answer.
+// recorded: `GET /session/{id}/message/{messageID}` — whether the server has this message.
+// known is true only for a definite answer (200: it has it; 404: it has not); any other
+// status (a 5xx of a busy server, a 401) or a transport error tells nothing.
 func (p *serverPort) recorded(id string) (have, known bool) {
 	req, err := http.NewRequest(http.MethodGet, p.url+"/session/"+p.sid+"/message/"+id, nil)
 	if err != nil {
@@ -198,7 +199,13 @@ func (p *serverPort) recorded(id string) (have, known bool) {
 		return false, false
 	}
 	_ = resp.Body.Close()
-	return resp.StatusCode == http.StatusOK, true
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, true
+	case http.StatusNotFound:
+		return false, true
+	}
+	return false, false
 }
 
 // turnIsClosed: the helper wrote that the run is over.
@@ -367,7 +374,7 @@ func (a *Agent) watchAttach(key string) {
 			a.smu.Unlock()
 		}()
 		for a.turnInFlight(key) {
-			if p, _, _ := a.livePort(key); p != nil && a.SteerWaiting(key) {
+			if p, _, _ := a.livePort(key); p != nil && launchPromptLanded(p) && a.SteerWaiting(key) {
 				return
 			}
 			a.waitSteer()
