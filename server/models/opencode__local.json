@@ -1,6 +1,6 @@
 {
   "provider": "local",
   "models": [
-    {"model": "qwen4-35b-a3b", "level": "basic", "up_to": "standard"}
+    {"model": "qwen4-35b-a3b", "level": "basic"}
   ]
 }

@@ -216,7 +216,7 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 		t.Fatalf("max level must never be used as fallback, got %+v", fb)
 	}
 	// Verify grid recalibration invariants:
-	// no glm-5.3-high notch, hydrogen-xhigh at AdvancedRank, hydrogen-medium at StandardRank, hydrogen-low at BasicRank.
+	// no glm-5.3-high notch, hydrogen-high at AdvancedRank, hydrogen-medium at StandardRank, hydrogen-low at BasicRank.
 	for _, m := range ShippedModels() {
 		if strings.EqualFold(m.ID, "glm-5.3-high") {
 			t.Fatalf("glm-5.3-high must stay out of the grid")
@@ -227,8 +227,8 @@ func TestArbiterReservedLevelNeverFallbackAndNotchOrdering(t *testing.T) {
 		if strings.EqualFold(m.ID, "glm-5.3-flash") && m.Rank != BasicRank {
 			t.Fatalf("glm-5.3-flash rank = %d, want BasicRank (%d)", m.Rank, BasicRank)
 		}
-		if strings.EqualFold(m.ID, "gemini-4-hydrogen-xhigh") && m.Rank != AdvancedRank {
-			t.Fatalf("gemini-4-hydrogen-xhigh rank = %d, want AdvancedRank (%d)", m.Rank, AdvancedRank)
+		if strings.EqualFold(m.ID, "gemini-4-hydrogen-high") && m.Rank != AdvancedRank {
+			t.Fatalf("gemini-4-hydrogen-high rank = %d, want AdvancedRank (%d)", m.Rank, AdvancedRank)
 		}
 		if strings.EqualFold(m.ID, "gemini-4-hydrogen-medium") && m.Rank != StandardRank {
 			t.Fatalf("gemini-4-hydrogen-medium rank = %d, want StandardRank (%d)", m.Rank, StandardRank)
@@ -330,11 +330,11 @@ func TestResolveSessionLevel(t *testing.T) {
 		t.Fatalf("claude-fable-5-2 + max = %q, want max", got)
 	}
 	// Effort-qualified Gemini models distinguish tiers.
-	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "medium", nil, nil); got != "advanced" {
-		t.Fatalf("gemini-4-neon + medium = %q, want advanced", got)
+	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "medium", nil, nil); got != "expert" {
+		t.Fatalf("gemini-4-neon + medium = %q, want expert", got)
 	}
-	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "high", nil, nil); got != "advanced" {
-		t.Fatalf("gemini-4-neon + high = %q, want advanced", got)
+	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "high", nil, nil); got != "expert" {
+		t.Fatalf("gemini-4-neon + high = %q, want expert", got)
 	}
 	if got := ResolveSessionLevel("gemini", "gemini-4-neon", "xhigh", nil, nil); got != "expert" {
 		t.Fatalf("gemini-4-neon + xhigh = %q, want expert", got)

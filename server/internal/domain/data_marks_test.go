@@ -7,6 +7,7 @@ import (
 
 var markCatalog = []byte(`{"models":[
 	{"id":"auto","label":"Auto","default":true},
+	{"id":"claude-haiku-5-5-high","label":"Haiku 5.5 High"},
 	{"id":"claude-opus-5-5-low","label":"Opus 5.5 Low"},
 	{"id":"claude-opus-5-5-medium","label":"Opus 5.5"},
 	{"id":"claude-opus-5-5-high","label":"Opus 5.5 High"},
@@ -136,8 +137,8 @@ func TestClientProjectLevelsComeFromDeclaredModels(t *testing.T) {
 	}
 	arb := NewDefaultArbiter()
 	for rank, want := range map[int]string{
-		StandardRank: "claude-sonnet-5-5-medium",
-		AdvancedRank: "claude-opus-5-5-medium",
+		StandardRank: "claude-haiku-5-5-high",
+		AdvancedRank: "claude-sonnet-5-5-medium",
 		ExpertRank:   "claude-opus-5-5-high",
 	} {
 		choice := arb.Choose(models, nil, rank, nil)
