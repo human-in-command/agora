@@ -108,7 +108,7 @@ import { ACCEPT, rendered, readableSize, SIZE_MAX } from './attachments-pure.js'
 import { whatsNewLabel, archivedDocumentMessage } from './documents-pure.js';
 import { recordVisitDocument } from './documents.js';
 import { lengthWarning } from './composer.js';
-import { ACK_MS, remarkPath, blockChoices, asksDecision, statusClass, attachmentKey, remarkAuthor, conflict, headerBody, sendClears, followDraft, isHeader, panelContents, isSection, isLiveSection, focusAfterDecision, mergeConflict, documentImages, remarksLabel, choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, visitOnOpen, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
+import { ACK_MS, remarkPath, blockChoices, asksDecision, statusClass, attachmentKey, remarkAuthor, conflict, headerBody, sendClears, followDraft, isHeader, isSection, isLiveSection, focusAfterDecision, mergeConflict, documentImages, remarksLabel, choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, visitOnOpen, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { blockLineDiff, versionsPath, proposalsLabel, versionLine, openOnesOf, proposable, recentVersions } from './decks-pure.js';
 import { keepBoardColumns, gridNeighbor, keptView } from './decks-pure.js';
@@ -120,6 +120,7 @@ import { createDeckDialogs } from './decks-screen-dialogs.js';
 import { createCardPassages } from './decks-screen-card-passages.js';
 import { createDeckGrid } from './decks-screen-grid.js';
 import { createDeckMobile } from './decks-screen-mobile.js';
+import { createDeckBlockModal } from './decks-screen-block-modal.js';
 import { createDeckPage } from './decks-screen-page.js';
 import { createDeckLeft } from './decks-screen-left.js';
 import { createDeckDraw } from './decks-screen-draw.js';
@@ -440,13 +441,13 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
 
   // the highlighted passages and the margin cards: decks-margin.js
   const { modeleTexte: textModel, peindrePassages: paintPassages, ordonner: order, montrerRefus: showRefusal, envoyerRemarque: sendRemark, carteFil: threadCard, dessinerMarge: drawMargin, voirRemarqueEnvoyee: viewRemarkSent, placer: place, allumerPassage: lightPassage, choisirPassage: choosePassage, arreterMarge: stopMargin } = mountMargin({
-    etat: state, tid, docId, hote: hostName, centre: center, colTexte: textCol, lu: wasRead, margeTete: headMargin, margeCartes: cardsMargin, ic, abreger: abbreviate, nomCourt: shortName, bloc: block, lecture: reading, mots: words, peutEcrire: canWrite, visibles: visible, zoneLecture: readingZone, lire: read, dessiner: draw, dessinerRemarques: drawRemarks, dialogueAgent: agentDialog, dialogueHistorique: historyDialog, fermerSaisie: closeInput, ouvrirVue: openView,
+    etat: state, tid, docId, hote: hostName, centre: center, colTexte: textCol, lu: wasRead, margeTete: headMargin, margeCartes: cardsMargin, ic, abreger: abbreviate, nomCourt: shortName, bloc: block, lecture: reading, mots: words, peutEcrire: canWrite, visibles: visible, zoneLecture: readingZone, lire: read, dessiner: draw, dessinerRemarques: drawRemarks, dialogueAgent: agentDialog, dialogueHistorique: historyDialog, fermerSaisie: closeInput, ouvrirVue: (...a) => openView(...a),
   });
   const {
     drawMobile, openSheet, blockChip, showBlock, blockLink,
   } = createDeckMobile({
     state, center, stack, sheet, selBar, mProg, mSom, mSec, filterM, actionsM, mToggle,
-    brs, block, panelOf, choice, words, canWrite, reading, grid, drawPage, openView,
+    brs, block, panelOf, choice, words, canWrite, reading, grid, drawPage, openView: (...a) => openView(...a),
     drawMobileGrid: (v) => drawMobileGrid(v), banner, draftBanner, readOnlyReasonFor,
     chooseHeader, blockActions, sectionAttachment, card, decide, doLater, readingNote,
     decidable, turnCard, aShow, ids, visible, choose, draw, closeInput, drawRemarks,
@@ -465,7 +466,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     passageQuote, pendingPassage, paintCardPassages, stopCardPassages,
   } = createCardPassages({
     state, center, stack, cardFlow, selBar, canWrite, block, readOnlyReasonFor,
-    reading, textModel, openSheet, choose, draw, openBlockModal, showBar,
+    reading, textModel, openSheet, choose, draw, openBlockModal: (...a) => openBlockModal(...a), showBar: (...a) => showBar(...a),
   });
 
   const passageTargeted = (ev) => ev.target.closest && ev.target.closest('mark.trv-pas[data-p], .trv-pc[data-p]');
@@ -489,13 +490,11 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const onPress = (ev) => { if (!flow.hidden && !(ev.target.closest && ev.target.closest('.trv-flow'))) hideFlow(); };
   document.addEventListener('mousedown', onPress);
 
-  // -- phones: touching a passage or its marker opens the sheet; a selection, the "Comment"
-  // bar
-  function openView(view) {
-    state.feuilleVue = view;
-    for (const x of stack.querySelectorAll('mark.trv-pas')) x.classList.toggle('actif', x.dataset.p === view);
-    openSheet(true);
-  }
+  const {
+    openView, showBar, closeBlockModal, renderBlockModal, openBlockModal,
+  } = createDeckBlockModal({
+    state, stack, openSheet, actionsM, selBar, selQ, bModal, block, visible, tid, blockBody, passageQuote, canWrite, brs, sendRemark, draw, showRefusal, readOnlyReasonFor, readOnlyCauseFor, reopenThread, decision, panelOf,
+  });
   stack.addEventListener('click', (ev) => {
     if (!reading() || state.mode !== 'mobile') return;
     const s = getSelection();
@@ -504,15 +503,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (t && t.dataset.p !== 'neuve') { state.cible = null; openView(t.dataset.p); }
   });
   let selTimer = null;
-  function showBar(sel) {
-    state.selection = sel;
-    // the single view redraws the phone actions: the bar comes back with a selection
-    if (sel && !actionsM.contains(selBar)) actionsM.prepend(selBar);
-    if (sel) selQ.textContent = `« ${abbreviate(sel.ancre.quote, 90)} »`;
-    selBar.hidden = !sel;
-    const d = actionsM.querySelector('.trv-m-disc');
-    if (d) d.hidden = !!sel;
-  }
   // the selection sometimes disappears when touching the button: the bar waits a little
   // before leaving
   const onSelection = () => {
@@ -534,125 +524,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     state.cible = null;
     openView('neuve');
   });
-
-  function closeBlockModal() {
-    state.modalBloc = null;
-    bModal.hidden = true;
-    clear(bModal);
-  }
-
-  function renderBlockModal() {
-    const id = state.modalBloc;
-    if (id === null) { closeBlockModal(); return; }
-    const b = block(id);
-    if (!b) { closeBlockModal(); return; }
-    const cards = (visible().cartes || []).flatMap(panelContents);
-    const idx = cards.findIndex((x) => x.id === id);
-    const prevId = idx > 0 ? cards[idx - 1].id : null;
-    const nextId = idx >= 0 && idx < cards.length - 1 ? cards[idx + 1].id : null;
-
-    const btnPrev = h('button', { class: 'btn small', type: 'button', disabled: prevId === null, title: 'Bloc précédent (←)', text: '←' });
-    if (prevId !== null) btnPrev.addEventListener('click', () => openBlockModal(prevId));
-    const btnNext = h('button', { class: 'btn small', type: 'button', disabled: nextId === null, title: 'Bloc suivant (→)', text: '→' });
-    if (nextId !== null) btnNext.addEventListener('click', () => openBlockModal(nextId));
-    const btnClose = h('button', { class: 'btn small', type: 'button', title: 'Fermer (Échap)', 'aria-label': 'Fermer', text: '✕' });
-    btnClose.addEventListener('click', () => closeBlockModal());
-
-    const capTitle = (b.caption || (b.attachment && b.attachment.name) || shortName(b) || `#${b.id}`).trim();
-    const mHead = h('div', { class: 'trv-bmodal-head' },
-      h('div', { class: 'trv-bmodal-title' },
-        h('span', { class: 'trv-num', text: `#${b.id}` }),
-        h('strong', { text: capTitle }),
-        idx >= 0 ? h('span', { class: 'faint', text: `(${idx + 1} / ${cards.length})` }) : null),
-      h('div', { class: 'trv-bmodal-nav' }, btnPrev, btnNext, btnClose));
-
-    // Large block preview
-    let mediaEl = null;
-    if (b.type === 'attachment' && b.attachment && classifyDeckAttachment(b.attachment) === 'image') {
-      const p = b.attachment;
-      mediaEl = h('div', { class: 'trv-bmodal-img' },
-        imageFrame(tid, fileOf(p), { taille: 'l' }));
-    } else {
-      mediaEl = h('div', { class: 'trv-bmodal-body' }, blockBody(b));
-    }
-
-    // Full discussion list
-    const rs = b.remarks || [];
-    const remList = h('div', { class: 'trv-bmodal-rs' },
-      rs.length ? rs.map((r) => {
-        const a = remarkAuthor(r);
-        const human = !!a && a.agent_type === IDENTITY_HUMAN;
-        const unsent = human && state.remarqueIdInitial !== null && r.id > state.remarqueIdInitial;
-        return h('div', { class: `trv-bmodal-r${human ? ' humain' : ''}${unsent ? ' draft-unsent' : ''}` },
-          h('div', { class: 'trv-rs-h' },
-            h('b', { text: authorName(a) }),
-            h('span', { class: 'faint', text: when(r.created_at || r.at) }),
-            unsent ? h('span', { class: 'trv-draft-tag', text: 'brouillon · partira avec vos retours' }) : null),
-          passageQuote(r.anchor, 300),
-          h('div', { class: 'msg-body trv-rs-b' }, renderText(r.body || '')));
-      }) : [h('p', { class: 'faint trv-bmodal-empty', text: 'Aucune remarque sur ce bloc.' })]);
-
-    // Inline reply composer inside modal, or explicit read-only notice.
-    let replyBox = null;
-    if (canWrite() && !b.archived) {
-      const ta = h('textarea', { class: 'trv-inline-ta', rows: '2', placeholder: tp('te.inline_ph', { id: b.id }),
-        dataset: { bloc: String(b.id), f: `mta${b.id}` } });
-      ta.value = brs.lire(b.id);
-      followDraft(ta, (text) => brs.garder(b.id, text));
-      const err = h('div', { class: 'cmp-stat', role: 'alert' });
-      const ok = h('button', { class: 'btn small primary', type: 'button', text: tp('te.note_on_n', { id: b.id }) });
-      ok.addEventListener('click', async () => {
-        const text = ta.value.trim();
-        if (!text) { ta.focus(); return; }
-        ok.disabled = true;
-        clear(err);
-        try {
-          await sendRemark(b.id, null, text, { auto_resume: asksDecision(b) });
-          if (sendClears(text, brs.lire(b.id))) brs.garder(b.id, '');
-          draw(true);
-          renderBlockModal();
-        } catch (e) {
-          ok.disabled = false;
-          showRefusal(err, e);
-        }
-      });
-      ta.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); ok.click(); }
-      });
-      replyBox = h('div', { class: 'trv-bmodal-reply' }, ta, h('div', { class: 'trv-inline-act' }, ok), err);
-    } else {
-      const roReason = readOnlyReasonFor(b);
-      const roCause = readOnlyCauseFor(b);
-      let reopenBtn = null;
-      if (roCause === 'thread_closed') {
-        reopenBtn = h('button', { class: 'btn small primary', type: 'button', text: tp('te.reopen_to_comment') });
-        reopenBtn.addEventListener('click', () => reopenThread(reopenBtn));
-      }
-      replyBox = h('div', { class: 'trv-bmodal-ro', role: 'status' },
-        h('span', { class: 'faint', text: roReason }),
-        reopenBtn);
-    }
-
-    const panel = h('div', { class: 'trv-bmodal' },
-      mHead,
-      h('div', { class: 'trv-bmodal-grid' },
-        h('div', { class: 'trv-bmodal-left' },
-          mediaEl,
-          b.type === 'attachment' && b.caption ? h('div', { class: 'trv-leg' }, renderInline(b.caption)) : null,
-          decision(block(panelOf(id)) || b)),
-        h('div', { class: 'trv-bmodal-right' },
-          h('div', { class: 'trv-bmodal-rtitle', text: `Discussion (${rs.length})` }),
-          remList,
-          replyBox)));
-    bModal.hidden = false;
-    clear(bModal).append(panel);
-    renderMermaid(panel);
-  }
-
-  function openBlockModal(id) {
-    state.modalBloc = id;
-    renderBlockModal();
-  }
 
   function drawCenter(v) {
     const cols = boardCols();
