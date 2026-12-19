@@ -87,12 +87,46 @@ func (s *refusedRepoStore) remove(machineID int64, key string) {
 	delete(s.entries, refusedRepoKey{machineID: machineID, key: key})
 }
 
-func detailString(details map[string]any, key string) string {
-	v, ok := details[key].(string)
+func refusalDetailString(ref *domain.Refusal, key string) string {
+	if ref == nil || ref.Details == nil {
+		return ""
+	}
+	v, ok := ref.Details[key].(string)
 	if !ok {
 		return ""
 	}
 	return strings.TrimSpace(v)
+}
+
+// repoApprovalRequestedEvent is published on repository.approval_requested when
+// a launch refusal records an unapproved repository. All fields are always
+// present.
+type repoApprovalRequestedEvent struct {
+	Key         string `json:"key"`
+	Machine     string `json:"machine"`
+	Name        string `json:"name"`
+	Path        string `json:"path"`
+	RequestedAt string `json:"requested_at"`
+	Tool        string `json:"tool"`
+}
+
+// forYouUnapprovedRepoJSON is one unapproved repository card in For You.
+// requested_at is null when no spawn refusal has been recorded; tools and
+// spaces are always [], never null.
+type forYouUnapprovedRepoJSON struct {
+	AllSpaces   bool     `json:"all_spaces"`
+	Key         string   `json:"key"`
+	Machine     string   `json:"machine"`
+	MachineID   int64    `json:"machine_id"`
+	Name        string   `json:"name"`
+	Path        string   `json:"path"`
+	RequestedAt *string  `json:"requested_at"`
+	Spaces      []string `json:"spaces"`
+	Tools       []string `json:"tools"`
+}
+
+func (r forYouUnapprovedRepoJSON) spaceSet() domain.SpaceSet {
+	return domain.SpaceSet{Keys: r.Spaces, AllSpaces: r.AllSpaces}
 }
 
 func extractRepoRefusalInput(
@@ -107,18 +141,18 @@ func extractRepoRefusalInput(
 	repoName := strings.TrimSpace(reqRepo)
 
 	if ref.Details != nil {
-		if v := detailString(ref.Details, "machine"); v != "" {
+		if v := refusalDetailString(ref, "machine"); v != "" {
 			machineName = v
 		}
-		if v := detailString(ref.Details, "tool"); v != "" {
+		if v := refusalDetailString(ref, "tool"); v != "" {
 			tool = v
 		}
-		if v := detailString(ref.Details, "path"); v != "" {
+		if v := refusalDetailString(ref, "path"); v != "" {
 			rawPath = v
-		} else if v := detailString(ref.Details, "key"); v != "" {
+		} else if v := refusalDetailString(ref, "key"); v != "" {
 			rawPath = v
 		}
-		if v := detailString(ref.Details, "repository"); v != "" {
+		if v := refusalDetailString(ref, "repository"); v != "" {
 			repoName = v
 		}
 	}
@@ -169,13 +203,13 @@ func (rt *Router) recordRepositoryApprovalRefusal(
 
 	// Wake the owner's UI SSE stream so the approval card appears immediately.
 	if rt.deps.EventBus != nil {
-		payload, _ := json.Marshal(map[string]any{
-			"machine":      res.MachineName,
-			"key":          res.Key,
-			"path":         res.Path,
-			"name":         res.Name,
-			"tool":         res.Tool,
-			"requested_at": res.RequestedAt.Format(time.RFC3339Nano),
+		payload, _ := json.Marshal(repoApprovalRequestedEvent{
+			Machine:     res.MachineName,
+			Key:         res.Key,
+			Path:        res.Path,
+			Name:        res.Name,
+			Tool:        res.Tool,
+			RequestedAt: res.RequestedAt.Format(time.RFC3339Nano),
 		})
 		ch := UIUserEventChannel(res.OwnerUserID)
 		_ = rt.deps.EventBus.Publish(ctx, ch, ports.Event{
@@ -190,8 +224,8 @@ func (rt *Router) recordRepositoryApprovalRefusal(
 // loadForYouUnapprovedRepositories returns unapproved repositories across all
 // non-retired machines owned by ownerUserID, excluding repositories that are
 // confirmed, excluded, under a confirmed trusted_root, or in ignored_repositories.
-func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUserID int64) []map[string]any {
-	out := make([]map[string]any, 0)
+func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUserID int64) []forYouUnapprovedRepoJSON {
+	out := make([]forYouUnapprovedRepoJSON, 0)
 	if rt.deps.Machines == nil || ownerUserID <= 0 {
 		return out
 	}
@@ -206,14 +240,6 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 
 	projIdx := rt.loadProjectIndex(ctx, ownerUserID)
 	for _, c := range res.Candidates {
-		tools := c.Tools
-		if tools == nil {
-			tools = []string{}
-		}
-		var reqAtVal any
-		if c.RequestedAt != nil && !c.RequestedAt.IsZero() {
-			reqAtVal = c.RequestedAt.UTC().Format(time.RFC3339Nano)
-		}
 		spaceSet := domain.SpaceSet{Keys: []string{}}
 		if p, ok := projIdx.Resolve(domain.SessionProjectInput{
 			CWD:       c.Path,
@@ -225,17 +251,25 @@ func (rt *Router) loadForYouUnapprovedRepositories(ctx context.Context, ownerUse
 				AllSpaces: p.AllSpaces,
 			}
 		}
-		out = append(out, map[string]any{
-			"machine_id":   c.MachineID,
-			"machine":      c.Machine,
-			"key":          c.Key,
-			"path":         c.Path,
-			"name":         c.Name,
-			"tools":        tools,
-			"requested_at": reqAtVal,
-			"spaces":       nonNilStrings(spaceSet.Keys),
-			"all_spaces":   spaceSet.AllSpaces,
-		})
+		out = append(out, unapprovedRepoToJSON(c, spaceSet))
 	}
 	return out
+}
+
+func unapprovedRepoToJSON(c app.UnapprovedRepoCandidate, spaceSet domain.SpaceSet) forYouUnapprovedRepoJSON {
+	var reqAt *string
+	if c.RequestedAt != nil && !c.RequestedAt.IsZero() {
+		reqAt = nullableTimeStr(c.RequestedAt)
+	}
+	return forYouUnapprovedRepoJSON{
+		AllSpaces:   spaceSet.AllSpaces,
+		Key:         c.Key,
+		Machine:     c.Machine,
+		MachineID:   c.MachineID,
+		Name:        c.Name,
+		Path:        c.Path,
+		RequestedAt: reqAt,
+		Spaces:      nonNilStrings(spaceSet.Keys),
+		Tools:       nonNilStrings(c.Tools),
+	}
 }

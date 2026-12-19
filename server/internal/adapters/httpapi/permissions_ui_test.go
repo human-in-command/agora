@@ -109,3 +109,30 @@ func TestBuildUIPermissionCard(t *testing.T) {
 		t.Fatalf("machine = %v, want workstation", card.Machine)
 	}
 }
+
+func TestExtractPermissionCommandAndDescriptionEdgeCases(t *testing.T) {
+	// Null and non-string command values fall back to compact JSON.
+	for _, raw := range []string{`{"command":null}`, `{"command":123}`, `{}`} {
+		cmd, trunc := extractPermissionCommand("Bash", raw)
+		if cmd != raw || trunc {
+			t.Fatalf("extractPermissionCommand(%s) = (%q, %v), want (%q, false)", raw, cmd, trunc, raw)
+		}
+	}
+
+	// Null and non-string description values yield "".
+	for _, raw := range []string{`{"description":null}`, `{"description":42}`, `null`, `[]`, `not json`} {
+		if desc := extractPermissionDescription(raw); desc != "" {
+			t.Fatalf("extractPermissionDescription(%s) = %q, want empty", raw, desc)
+		}
+	}
+
+	// HTML characters < and & are preserved in extracted command and description.
+	raw := `{"command":"echo <a> & b","description":"Check <a> & b"}`
+	cmd, _ := extractPermissionCommand("Bash", raw)
+	if cmd != "echo <a> & b" {
+		t.Fatalf("cmd = %q, want literal HTML characters", cmd)
+	}
+	if desc := extractPermissionDescription(raw); desc != "Check <a> & b" {
+		t.Fatalf("desc = %q, want literal HTML characters", desc)
+	}
+}

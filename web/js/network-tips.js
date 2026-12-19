@@ -15,7 +15,7 @@ import { graph } from './network-graph.js';
 import { humLabel } from './network-names.js';
 import { humanDrawnThreads, recentMin, relayedText, sessionDrawnThreads } from './network-facts.js';
 import { humanLastMessageText, humanPresenceLine } from './human-presence-pure.js';
-import { localizeServerText, tn, tp } from './i18n-pure.js';
+import { noticeText, tn, tp } from './i18n-pure.js';
 import { sessionAnswerLine } from './session-answer-pure.js';
 import { teamLabel, who } from './share-pure.js';
 import { wakeupTip } from './wakeups-display-pure.js';
@@ -162,7 +162,7 @@ export function detailsSession(s) {
     sessionAnswerLine(s.answer) ? h('div', { class: 'tt-ident', text: sessionAnswerLine(s.answer) }) : null,
     // what can be expected from the tool, in plain words.
     s.waiting ? h('div', { class: 'tt-waiting', text: s.waiting }) : null,
-    s.warning ? h('div', { class: 'tt-warn', text: localizeServerText(s.warning) }) : null,
+    s.warning_code ? h('div', { class: 'tt-warn', text: noticeText(s.warning_code) }) : null,
     // the discreet trace of a handoff chain.
     s.handed_off ? h('div', { class: 'tt-ident', text: relayedText(s) }) : null,
     h('div', { class: 'tt-facts', text: sessionFactsText(s, periodLabel(), recentMin(), sessionDrawnThreads(s)) }),

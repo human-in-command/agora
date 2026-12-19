@@ -79,10 +79,10 @@ test('knowHow: distinguishes structured yes, unsupported, unavailable, and not_a
   const of = (id) => know.find((k) => k.id === id);
   assert.equal(of('models').answer, 'yes', 'host.models.list maps to models');
   assert.equal(of('permission').answer, 'not_applicable', 'not_applicable stays distinct and is never a lack');
-  assert.deepEqual(of('permission').notApplicable, [{ machine: 'alpha', reason: 'runs in autonomous bypass mode' }]);
+  assert.deepEqual(of('permission').notApplicable, [{ machine: 'alpha', reason: 'runs in autonomous bypass mode', code: null }]);
   assert.equal(of('find').answer, 'not_applicable');
   assert.equal(of('wake').answer, 'unavailable', 'unavailable stays distinct with per-machine reason');
-  assert.deepEqual(of('wake').unavailable, [{ machine: 'alpha', reason: 'CLI login required on alpha' }]);
+  assert.deepEqual(of('wake').unavailable, [{ machine: 'alpha', reason: 'CLI login required on alpha', code: null }]);
   assert.equal(of('effort').answer, 'unsupported', 'structured unsupported beats legacy regex');
   assert.equal(of('quota'), undefined, 'quota is excluded even when declared');
   assert.equal(of('compact').answer, 'unseen', 'compact reappears automatically once any adapter declares it yes');
@@ -96,7 +96,7 @@ test('knowHow: machine-local unavailable does not degrade another machine yes, y
   const models = T.knowHow('codex', [a, b]).find((k) => k.id === 'models');
   assert.equal(models.answer, 'yes');
   assert.deepEqual(models.except, []);
-  assert.deepEqual(models.unavailable, [{ machine: 'beta', reason: 'not logged in' }]);
+  assert.deepEqual(models.unavailable, [{ machine: 'beta', reason: 'not logged in', code: null }]);
 });
 
 test('abilities: unknown connector capabilities show up by subject while machine and quota caps stay excluded', () => {
@@ -170,4 +170,11 @@ test('every ability and subject has its words, service worker parity holds, and 
   assert.equal(sw.includes("'machine-sphere.js'"), false, 'dead sphere module removed from sw.js');
   assert.equal(sw.includes("'machine-sphere-pure.js'"), false, 'dead sphere pure module removed from sw.js');
   assert.ok(readFileSync(STATIC + 'index.html', 'utf8').includes('/static/css/tool-sheet.css'));
+});
+
+test('classifyCapability carries the notice code the server sent and leaves the connector text alone', () => {
+  assert.deepEqual(T.classifyCapability({ state: 'no', kind: 'unavailable', reason: null, reason_code: 'tool_excluded' }),
+    { status: 'unavailable', reason: null, code: 'tool_excluded' });
+  assert.deepEqual(T.classifyCapability({ state: 'no', kind: 'unavailable', reason: 'CLI login required' }),
+    { status: 'unavailable', reason: 'CLI login required', code: null });
 });

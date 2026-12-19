@@ -8,7 +8,7 @@
  */
 
 import { ago, api, clear, errorBox, h, svgIcon, tag, toolName, when } from './core.js';
-import { localizeServerText, tp } from './i18n-pure.js';
+import { noticeText, tp } from './i18n-pure.js';
 import { contextLabels, projectSpaceLabel } from './context-filter-pure.js';
 import { currentSpaces } from './context-filter.js';
 import { repoSlot, rootOption, toolsInOrder } from './machines-pure.js';
@@ -133,7 +133,7 @@ export function machineFlow(p) {
   if (!p.connector || !capabilities.length) return null;
   return h('div', { class: 'mc-flow' }, capabilities.map(([, e]) => (e.state === 'yes'
     ? h('span', { title: e.via || null, text: tp('machines.folders_browsable') })
-    : h('span', { class: 'faint', title: localizeServerText(e.reason) || null, text: tp('machines.folders_not_browsable') }))));
+    : h('span', { class: 'faint', title: noticeText(e.reason_code, e.reason) || null, text: tp('machines.folders_not_browsable') }))));
 }
 
 /**

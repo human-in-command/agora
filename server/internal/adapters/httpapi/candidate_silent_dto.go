@@ -19,24 +19,24 @@ type candidateSessionItem struct {
 	SessionCode string  `json:"session_code"`
 	SessionID   int64   `json:"session_id"`
 	SessionRole *string `json:"session_role"`
-	Warning     *string `json:"warning"`
+	WarningCode *string `json:"warning_code"`
 }
 
 // candidateAgentItem is an agent with no open session that can join a thread.
 // session_id and warning are null: it has neither.
 type candidateAgentItem struct {
 	forYouSpaces
-	Address     string  `json:"address"`
-	AgentType   string  `json:"agent_type"`
-	Handle      string  `json:"handle"`
-	LastSeenAt  string  `json:"last_seen_at"`
-	Machine     string  `json:"machine"`
-	Name        string  `json:"name"`
-	Ref         string  `json:"ref"`
-	Repo        string  `json:"repo"`
-	SessionID   *int64  `json:"session_id"`
-	Unavailable *string `json:"unavailable"`
-	Warning     *string `json:"warning"`
+	Address         string  `json:"address"`
+	AgentType       string  `json:"agent_type"`
+	Handle          string  `json:"handle"`
+	LastSeenAt      string  `json:"last_seen_at"`
+	Machine         string  `json:"machine"`
+	Name            string  `json:"name"`
+	Ref             string  `json:"ref"`
+	Repo            string  `json:"repo"`
+	SessionID       *int64  `json:"session_id"`
+	UnavailableCode *string `json:"unavailable_code"`
+	WarningCode     *string `json:"warning_code"`
 }
 
 // candidatesResponse is the thread candidates; thread_id is present only for a

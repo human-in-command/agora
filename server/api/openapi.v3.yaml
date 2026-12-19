@@ -14726,7 +14726,7 @@ components:
         session_code: {}
         session_id: {}
         session_role: {}
-        warning: {}
+        warning_code: {}
     CandidatesPayload:
       type: object
       properties:
@@ -14779,8 +14779,8 @@ components:
               ref: {}
               repo: {}
               session_id: {}
-              unavailable: {}
-              warning: {}
+              unavailable_code: {}
+              warning_code: {}
         sessions:
           type: array
           items:
@@ -14849,6 +14849,14 @@ components:
       title: CapabilityConnectorIn
     CapabilityEntryPayload:
       type: object
+      properties:
+        kind: {}
+        level: {}
+        reason:
+          description: The connector's free text; null when the server decided (see reason_code).
+        reason_code:
+          description: The notice code the server decided (no_active_connector, not_declared, no_connector_host, session_ended, no_account_attached, tool_to_confirm, tool_excluded); null otherwise.
+        state: {}
     CatalogPayload:
       type: object
       properties:
@@ -18697,7 +18705,7 @@ components:
         session_id: {}
         session_role: {}
         takeover_of: {}
-        warning: {}
+        warning_code: {}
     PasskeyLabelPayload:
       type: object
       properties:

@@ -13,7 +13,7 @@
  */
 
 import { h, toolName } from './core.js';
-import { localizeServerText, tn, tp } from './i18n-pure.js';
+import { noticeText, tn, tp } from './i18n-pure.js';
 import { nonNativeProvider } from './machines-board-pure.js';
 import { filterItems } from './machines-view-pure.js';
 import { deprecatedMark } from './machines-pure.js';
@@ -55,13 +55,13 @@ const exceptNote = (list) => (list && list.length
 
 function formatUnavailableEntries(entries) {
   return (entries || []).map((u) => {
-    const why = u.reason ? localizeServerText(u.reason) : '';
+    const why = noticeText(u.code, u.reason);
     return why ? `${u.machine} : ${why}` : u.machine;
   }).join(' · ');
 }
 
 function formatNaEntries(entries) {
-  const reasons = [...new Set((entries || []).map((u) => (u.reason ? localizeServerText(u.reason) : '')).filter(Boolean))];
+  const reasons = [...new Set((entries || []).map((u) => noticeText(u.code, u.reason)).filter(Boolean))];
   return reasons.join(' · ');
 }
 

@@ -597,9 +597,9 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 			ContextTags []string `json:"spaces"`
 		} `json:"sessions"`
 		Agents []struct {
-			Name        string   `json:"name"`
-			ContextTags []string `json:"spaces"`
-			Unavailable *string  `json:"unavailable"`
+			Name            string   `json:"name"`
+			ContextTags     []string `json:"spaces"`
+			UnavailableCode *string  `json:"unavailable_code"`
 		} `json:"agents"`
 	}
 	if err := json.Unmarshal(raw, &candBody); err != nil {
@@ -620,7 +620,7 @@ func TestThreadContextTagsIntegration(t *testing.T) {
 	candAgentUnavailable := map[string]bool{}
 	for _, a := range candBody.Agents {
 		candAgentTags[a.Name] = a.ContextTags
-		candAgentUnavailable[a.Name] = a.Unavailable != nil && *a.Unavailable != ""
+		candAgentUnavailable[a.Name] = a.UnavailableCode != nil && *a.UnavailableCode != ""
 	}
 	for name, wantTags := range map[string][]string{
 		"idle-perso": {"personal"}, "idle-work": {"work"}, "idle-none": {}, "idle-detected": {"work"}, "idle-excluded": {"work"},

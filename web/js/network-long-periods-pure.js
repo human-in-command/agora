@@ -115,7 +115,7 @@ export function shrinkWindow(w, { maxFils: maxThreads = AGGREGATION.maxFils } = 
       session_id: null, code, chain: code, role: name, name: name,
       agent_handle: `terminees@${k || 'aucun'}`, agent_name: tp('ss.filter_ended'), agent_type: p.agent_type,
       repo: p.repo, color_slot: p.color_slot, color_hex: p.color_hex ?? null, liaisons: [], state: 'ended',
-      presence: null, presence_note: null, metrics: null, model: null, warning: null,
+      presence: null, presence_note: null, metrics: null, model: null, warning_code: null,
       wake_mode: null, last_pulse_at: null, waiting_until: null, last_seen_at: null,
       messages: list.reduce((a, s) => a + (s.messages || 0), 0),
       recent: list.reduce((a, s) => a + (s.recent || 0), 0),
