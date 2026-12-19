@@ -67,7 +67,7 @@ func (c *apiClient) doJSON(ctx context.Context, client *http.Client, method, pat
 	if err != nil {
 		return 0, nil, nil, dur, fmt.Errorf("%s %s: %w", method, path, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	rawResp, err := io.ReadAll(resp.Body)
 	if err != nil {
