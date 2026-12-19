@@ -28,3 +28,7 @@ GET /api/v3/me/requests $.items[]: spec lists no required keys, the code require
 GET /api/v3/me/requests $: spec lists no required keys, the code requires some
 route missing from spec: GET /api/v3/me
 route missing from spec: GET /api/v3/ui/me
+GET /api/v3/me/display $: spec lists no required keys, the code requires some
+GET /api/v3/ui/me/display $: spec lists no required keys, the code requires some
+PUT /api/v3/me/display $: spec lists no required keys, the code requires some
+PUT /api/v3/ui/me/display $: spec lists no required keys, the code requires some

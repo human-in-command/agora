@@ -10,50 +10,68 @@ import (
 	"odea/shared/apiv3"
 )
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
+type uiForgeAliasItem struct {
+	AliasHost     string `json:"alias_host"`
+	CanonicalHost string `json:"canonical_host"`
+	CreatedAt     string `json:"created_at"`
+	CreatedBy     string `json:"created_by"`
+	ID            int64  `json:"id"`
+}
+
+type uiForgeAliasesResponse struct {
+	Items []uiForgeAliasItem `json:"items"`
+}
+
+// Fields follow the sorted JSON names, the order the former map encoder used.
+type uiForgeAliasDeleteResponse struct {
+	ID      int64 `json:"id"`
+	OK      bool  `json:"ok"`
+	Removed int64 `json:"removed"`
+}
+
 func (rt *Router) handleUIForgeAliases(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	items := make([]map[string]any, 0)
-	if rt.deps.DB != nil {
-		rows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT id, alias_host, canonical_host, created_at, created_by
-			FROM forge_aliases
-			WHERE owner_user_id = $1
-			ORDER BY alias_host ASC, id ASC
-		`, actor.UserID)
-		if err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("list forge aliases: %w", err))
-			return
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var (
-				id                            int64
-				aliasHost, canonHost, created string
-				createdAt                     time.Time
-			)
-			if err := rows.Scan(&id, &aliasHost, &canonHost, &createdAt, &created); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan forge alias: %w", err))
-				return
-			}
-			items = append(items, map[string]any{
-				"id":             id,
-				"alias_host":     aliasHost,
-				"canonical_host": canonHost,
-				"created_at":     createdAt.UTC().Format(time.RFC3339Nano),
-				"created_by":     created,
-			})
-		}
-		if err := rows.Err(); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate forge aliases: %w", err))
-			return
-		}
+	items := make([]uiForgeAliasItem, 0)
+	rows, err := rt.deps.DB.Query(r.Context(), `
+		SELECT id, alias_host, canonical_host, created_at, created_by
+		FROM forge_aliases
+		WHERE owner_user_id = $1
+		ORDER BY alias_host ASC, id ASC
+	`, actor.UserID)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("list forge aliases: %w", err))
+		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"items": items,
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			id                            int64
+			aliasHost, canonHost, created string
+			createdAt                     time.Time
+		)
+		if err := rows.Scan(&id, &aliasHost, &canonHost, &createdAt, &created); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan forge alias: %w", err))
+			return
+		}
+		items = append(items, uiForgeAliasItem{
+			ID:            id,
+			AliasHost:     aliasHost,
+			CanonicalHost: canonHost,
+			CreatedAt:     createdAt.UTC().Format(time.RFC3339Nano),
+			CreatedBy:     created,
+		})
+	}
+	if err := rows.Err(); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate forge aliases: %w", err))
+		return
+	}
+	WriteJSON(w, http.StatusOK, uiForgeAliasesResponse{
+		Items: items,
 	})
 }
 
@@ -89,10 +107,6 @@ func (rt *Router) handleUICreateForgeAlias(w http.ResponseWriter, r *http.Reques
 		))
 		return
 	}
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("database not configured"))
-		return
-	}
 	createdBy := actor.UserLogin
 	if createdBy == "" {
 		createdBy = "operator"
@@ -110,12 +124,12 @@ func (rt *Router) handleUICreateForgeAlias(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("upsert forge alias: %w", err))
 		return
 	}
-	WriteJSON(w, http.StatusCreated, map[string]any{
-		"id":             id,
-		"alias_host":     aliasHost,
-		"canonical_host": canonHost,
-		"created_at":     createdAt.UTC().Format(time.RFC3339Nano),
-		"created_by":     createdBy,
+	WriteJSON(w, http.StatusCreated, uiForgeAliasItem{
+		ID:            id,
+		AliasHost:     aliasHost,
+		CanonicalHost: canonHost,
+		CreatedAt:     createdAt.UTC().Format(time.RFC3339Nano),
+		CreatedBy:     createdBy,
 	})
 }
 
@@ -130,10 +144,6 @@ func (rt *Router) handleUIDeleteForgeAlias(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, fmt.Errorf("database not configured"))
-		return
-	}
 	tag, err := rt.deps.DB.Exec(r.Context(), `DELETE FROM forge_aliases WHERE id = $1 AND owner_user_id = $2`, aliasID, actor.UserID)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("delete forge alias %d: %w", aliasID, err))
@@ -143,9 +153,9 @@ func (rt *Router) handleUIDeleteForgeAlias(w http.ResponseWriter, r *http.Reques
 		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Forge alias not found.", "Verify the alias ID."))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"ok":      true,
-		"id":      aliasID,
-		"removed": aliasID,
+	WriteJSON(w, http.StatusOK, uiForgeAliasDeleteResponse{
+		OK:      true,
+		ID:      aliasID,
+		Removed: aliasID,
 	})
 }

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"reflect"
 
 	"odea/server/internal/domain"
 )
@@ -330,63 +329,8 @@ func (rt *Router) filterRecentByContext(ctx context.Context, userID int64, paylo
 	payload.Deliveries = deliveries
 }
 
-func openThreadState(v any) bool {
-	s, _ := v.(string)
+func openThreadState(s string) bool {
 	return s == "" || s == "open" || s == "ouvert"
-}
-
-func copyWith(m map[string]any, key string, v any) map[string]any {
-	c := make(map[string]any, len(m))
-	for k, x := range m {
-		c[k] = x
-	}
-	c[key] = v
-	return c
-}
-
-func mapList(v any) []map[string]any {
-	switch x := v.(type) {
-	case []map[string]any:
-		return x
-	case []any:
-		out := make([]map[string]any, 0, len(x))
-		for _, e := range x {
-			if m, ok := e.(map[string]any); ok {
-				out = append(out, m)
-			}
-		}
-		return out
-	}
-	return nil
-}
-
-func stringList(v any) []string {
-	switch x := v.(type) {
-	case []string:
-		return x
-	case []any:
-		out := make([]string, 0, len(x))
-		for _, e := range x {
-			if s, ok := e.(string); ok && s != "" {
-				out = append(out, s)
-			}
-		}
-		return out
-	}
-	return nil
-}
-
-// isNilValue: nil, or a typed nil (pointer, map, slice) held in an `any`.
-func isNilValue(v any) bool {
-	if v == nil {
-		return true
-	}
-	rv := reflect.ValueOf(v)
-	switch rv.Kind() {
-	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Interface:
-		return rv.IsNil()
-	}
-	return false
 }
 
 // pulseForeignSessionsVisible: for the open sessions of other users among sessionIDs, whether
@@ -397,7 +341,7 @@ func (rt *Router) pulseForeignSessionsVisible(ctx context.Context, userID int64,
 	for _, sid := range sessionIDs {
 		out[sid] = true
 	}
-	if rt.deps.DB == nil || len(sessionIDs) == 0 {
+	if len(sessionIDs) == 0 {
 		return out
 	}
 	rows, err := rt.deps.DB.Query(ctx, `

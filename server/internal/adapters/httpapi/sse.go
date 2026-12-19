@@ -10,6 +10,21 @@ import (
 	"odea/shared/apiv3"
 )
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
+type sseConnectedPayload struct {
+	Channels   []string `json:"channels"`
+	ServerTime string   `json:"server_time"`
+	UserID     int64    `json:"user_id"`
+}
+
+// Fields follow the sorted JSON names, the order the former map encoder used.
+type sseChangeEnvelope struct {
+	Channel    string          `json:"channel"`
+	OccurredAt string          `json:"occurred_at"`
+	Payload    json.RawMessage `json:"payload,omitempty"`
+	Type       string          `json:"type"`
+}
+
 const (
 	defaultSSEHeartbeatInterval = 25 * time.Second
 )
@@ -113,10 +128,10 @@ func (rt *Router) handleUIEvents(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Accel-Buffering", "no")
 	w.WriteHeader(http.StatusOK)
 
-	connectedPayload, err := json.Marshal(map[string]any{
-		"user_id":     actor.UserID,
-		"channels":    channels,
-		"server_time": rt.deps.Clock.Now().UTC().Format(time.RFC3339Nano),
+	connectedPayload, err := json.Marshal(sseConnectedPayload{
+		UserID:     actor.UserID,
+		Channels:   channels,
+		ServerTime: rt.deps.Clock.Now().UTC().Format(time.RFC3339Nano),
 	})
 	if err != nil {
 		return
@@ -161,13 +176,13 @@ func (rt *Router) handleUIEvents(w http.ResponseWriter, r *http.Request) {
 }
 
 func marshalSSEChange(channel, evType string, rawPayload []byte, occurredAt time.Time) ([]byte, error) {
-	envelope := map[string]any{
-		"channel":     channel,
-		"type":        evType,
-		"occurred_at": occurredAt.UTC().Format(time.RFC3339Nano),
+	envelope := sseChangeEnvelope{
+		Channel:    channel,
+		Type:       evType,
+		OccurredAt: occurredAt.UTC().Format(time.RFC3339Nano),
 	}
 	if len(rawPayload) > 0 && json.Valid(rawPayload) {
-		envelope["payload"] = json.RawMessage(rawPayload)
+		envelope.Payload = json.RawMessage(rawPayload)
 	}
 	return json.Marshal(envelope)
 }

@@ -1,0 +1,5 @@
+# Frozen differences between server/api/openapi.v3.yaml and the session routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/session $.user: nullable in code, not in spec
+GET /api/v3/ui/session $.user: spec lists no required keys, the code requires some
+GET /api/v3/ui/session $: spec lists no required keys, the code requires some

@@ -6175,12 +6175,70 @@ export interface UiDetachToolAccountResponse {
   detached: boolean;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.uiDisplayResponse */
+export interface UiDisplayResponse {
+  display: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiDocumentAuthor */
+export interface UiDocumentAuthor {
+  agent_type: string;
+  external?: boolean;
+  externe?: boolean;
+  handle: string | null;
+  machine: string | null;
+  name: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiDocumentDetailResponse */
+export interface UiDocumentDetailResponse {
+  archived_at: string | null;
+  archived_by: string;
+  audience: string;
+  author: UiDocumentAuthor;
+  blocks?: BlockResponse[];
+  content: string;
+  created_at: string;
+  deck_id: number | null;
+  id: number;
+  pinned: boolean;
+  pinned_at: string | null;
+  pinned_by: string;
+  refs?: TextRefsResponse;
+  secret_like: Untyped[] | null;
+  thread_id: number;
+  thread_subject: string;
+  title: string;
+  version: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.uiEnrollmentsResponse */
 export interface UiEnrollmentsResponse {
   items: EnrollmentJSON[] | null;
   total: number;
   has_more: boolean;
   next_cursor: Untyped;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiForgeAliasDeleteResponse */
+export interface UiForgeAliasDeleteResponse {
+  id: number;
+  ok: boolean;
+  removed: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiForgeAliasItem */
+export interface UiForgeAliasItem {
+  alias_host: string;
+  canonical_host: string;
+  created_at: string;
+  created_by: string;
+  id: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiForgeAliasesResponse */
+export interface UiForgeAliasesResponse {
+  items: UiForgeAliasItem[] | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiGatewayPresence */
@@ -7182,6 +7240,18 @@ export interface UiSessionOrigin {
   agora: boolean;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.uiSessionResponse */
+export interface UiSessionResponse {
+  authenticated: boolean;
+  code_defined: boolean;
+  lang: string;
+  locked_for_s: number;
+  login_required: boolean;
+  passkeys: boolean;
+  setup_required: boolean;
+  user: UiSessionUser | null;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.uiSessionTakeoverOf */
 export interface UiSessionTakeoverOf {
   id: number;
@@ -7212,6 +7282,15 @@ export interface UiSessionUsage {
   cache_write: number | null;
   tokens: number;
   requests: number | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiSessionUser */
+export interface UiSessionUser {
+  display_name: string;
+  email: string;
+  login: string;
+  platform_admin: boolean;
+  short_code: boolean;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiSessionsListResponse */
@@ -7509,6 +7588,13 @@ export interface UiUserPresence {
   online: boolean;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.uiVersionResponse */
+export interface UiVersionResponse {
+  modules: string[] | null;
+  stylesheets: string[] | null;
+  version: string;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.unmergePayload */
 export interface UnmergePayload {
   merge_id: number;
@@ -7625,7 +7711,7 @@ export interface Routes {
   'DELETE /api/v3/threads/{thread_id}/messages/{message_id}/reactions/{reaction}': ReactionResultJSON;
   'DELETE /api/v3/threads/{thread_id}/wakeups/{number}': DeleteWakeupPayload;
   'DELETE /api/v3/ui/availabilities/{availability_id}': AvailabilityDeletedJSON;
-  'DELETE /api/v3/ui/forge-aliases/{alias_id}': Record<string, Untyped> | null;
+  'DELETE /api/v3/ui/forge-aliases/{alias_id}': UiForgeAliasDeleteResponse;
   'DELETE /api/v3/ui/organizations/{org_id}/members/{login}': OrgMemberRemovedJSON;
   'DELETE /api/v3/ui/projects/{repo_id}/mandate': ProjectViewJSON;
   'DELETE /api/v3/ui/spaces/{key}': SpaceDeletedJSON;
@@ -7667,7 +7753,7 @@ export interface Routes {
   'GET /api/v3/health': ApiHealthResponseJSON;
   'GET /api/v3/machines': MachinesOverviewResponseJSON;
   'GET /api/v3/me': CallerMeResponse;
-  'GET /api/v3/me/display': Record<string, Untyped> | null;
+  'GET /api/v3/me/display': UiDisplayResponse;
   'GET /api/v3/me/requests': MyRequestsPayload;
   'GET /api/v3/onboarding/agora/versions': OnboardingVersionsResponseJSON;
   'GET /api/v3/projects': ProjectListPayload;
@@ -7717,9 +7803,9 @@ export interface Routes {
   'GET /api/v3/ui/candidates': CandidatesResponse;
   'GET /api/v3/ui/decks/{deck_id}/thread': UiDeckThreadResponse;
   'GET /api/v3/ui/documents': DeckInboxPageJSON;
-  'GET /api/v3/ui/documents/{document_id}': Record<string, Untyped> | null;
+  'GET /api/v3/ui/documents/{document_id}': UiDocumentDetailResponse;
   'GET /api/v3/ui/for-you': ForYouPayloadJSON;
-  'GET /api/v3/ui/forge-aliases': Record<string, Untyped> | null;
+  'GET /api/v3/ui/forge-aliases': UiForgeAliasesResponse;
   'GET /api/v3/ui/handoffs': ListUIHandoffsResponseJSON;
   'GET /api/v3/ui/handoffs/{handoff_id}/handoff-note': UiHandoffNoteResponse;
   'GET /api/v3/ui/incidents': IncidentsListJSON;
@@ -7728,7 +7814,7 @@ export interface Routes {
   'GET /api/v3/ui/machines': ListUIMachinesResponseJSON;
   'GET /api/v3/ui/machines/choices': Record<string, Untyped> | null;
   'GET /api/v3/ui/me': UiMeResponse;
-  'GET /api/v3/ui/me/display': Record<string, Untyped> | null;
+  'GET /api/v3/ui/me/display': UiDisplayResponse;
   'GET /api/v3/ui/messages/{message_id}/thread': UiMessageThreadResponse;
   'GET /api/v3/ui/model-selection': ModelSelectionViewJSON;
   'GET /api/v3/ui/model-selection/panel': LevelsPanelJSON;
@@ -7746,7 +7832,7 @@ export interface Routes {
   'GET /api/v3/ui/requests/{message_id}': RequestDetailResponse;
   'GET /api/v3/ui/selfdoc': AppUISelfDoc;
   'GET /api/v3/ui/services': ServicesPayload;
-  'GET /api/v3/ui/session': Record<string, Untyped> | null;
+  'GET /api/v3/ui/session': UiSessionResponse;
   'GET /api/v3/ui/sessions': UiSessionsListResponse;
   'GET /api/v3/ui/sessions/handoffs': ListUIHandoffsResponseJSON;
   'GET /api/v3/ui/settings/auto-handoff': AutoHandoffSettingsResponse | AutoHandoffSettingsFallbackResponse | null;
@@ -7780,7 +7866,7 @@ export interface Routes {
   'GET /api/v3/ui/threads/{thread_id}/wakeups': ListWakeupsPayload;
   'GET /api/v3/ui/tool-accounts': ListUIToolAccountsResponseJSON;
   'GET /api/v3/ui/usage': UiUsageResponse;
-  'GET /api/v3/ui/version': Record<string, Untyped> | null;
+  'GET /api/v3/ui/version': UiVersionResponse;
   'PATCH /api/v3/admin/feedback/{id}': AgentFeedbackItem;
   'PATCH /api/v3/admin/presets/{preset_id}': UiPreset;
   'PATCH /api/v3/sessions/{session_id}': SessionJSON;
@@ -7922,7 +8008,7 @@ export interface Routes {
   'POST /api/v3/ui/documents/new': TakeOutDocumentsResponseJSON;
   'POST /api/v3/ui/documents/unfile': TakeOutDocumentsResponseJSON;
   'POST /api/v3/ui/enroll/{user_code}/approve': EnrollmentJSON;
-  'POST /api/v3/ui/forge-aliases': Record<string, Untyped> | null;
+  'POST /api/v3/ui/forge-aliases': UiForgeAliasItem;
   'POST /api/v3/ui/gateway-proposals/{id}/approve': ApproveGatewayProposalResponse;
   'POST /api/v3/ui/gateway-proposals/{id}/reject': RejectGatewayProposalResponse;
   'POST /api/v3/ui/handoffs/{handoff_id}/seen': MarkHandoffSeenResponseJSON;
@@ -8069,7 +8155,7 @@ export interface Routes {
   'PUT /api/v3/connector/sessions/{session_id}/welcome': ServedWelcomeResponseJSON;
   'PUT /api/v3/connector/tool-accounts': PutToolAccountsResponseJSON;
   'PUT /api/v3/connector/tool-connections': PutToolConnectionsResponseJSON;
-  'PUT /api/v3/me/display': Record<string, Untyped> | null;
+  'PUT /api/v3/me/display': UiDisplayResponse;
   'PUT /api/v3/projects/{repo_id}/presences/{machine}': ProjectViewJSON;
   'PUT /api/v3/projects/{repo_id}/presences/{machine}/measured': ProjectViewJSON;
   'PUT /api/v3/projects/{repo_id}/sheet': ProjectViewJSON;
@@ -8078,7 +8164,7 @@ export interface Routes {
   'PUT /api/v3/threads/{thread_id}/goal': ThreadGoalResultResponse;
   'PUT /api/v3/threads/{thread_id}/messages/{message_id}/reactions/{reaction}': ReactionResultJSON;
   'PUT /api/v3/ui/machines/{id}/launches-elsewhere': Record<string, Untyped> | null;
-  'PUT /api/v3/ui/me/display': Record<string, Untyped> | null;
+  'PUT /api/v3/ui/me/display': UiDisplayResponse;
   'PUT /api/v3/ui/model-selection/levels': ModelSelectionViewJSON;
   'PUT /api/v3/ui/network/color': NetworkColorJSON;
   'PUT /api/v3/ui/projects/{repo_id}/client-zdr': ProjectViewJSON;

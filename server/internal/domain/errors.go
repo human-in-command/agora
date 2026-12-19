@@ -178,6 +178,17 @@ func (r *Refusal) WithDetails(details map[string]any) *Refusal {
 	return &cp
 }
 
+// WithDetail returns a shallow copy of the refusal with one structured detail entry.
+func (r *Refusal) WithDetail(key string, value any) *Refusal {
+	cp := *r
+	cp.Details = make(map[string]any, len(r.Details)+1)
+	for k, v := range r.Details {
+		cp.Details[k] = v
+	}
+	cp.Details[key] = value
+	return &cp
+}
+
 // NewRefusal constructs a typed Refusal with an explicit HTTP status code.
 func NewRefusal(status int, code apiv3.RefusalCode, why, whatToDo string) *Refusal {
 	return &Refusal{
