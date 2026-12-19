@@ -175,6 +175,12 @@ func FinishSteers[C BaseConv](c *Core[C], book *HandBook, port SteerPort) {
 	if len(pending) == 0 {
 		return
 	}
+	// A record that is not complete (the end of the run could not be read) decides nothing:
+	// the hands are neither given back nor acknowledged — the queue takes them back after
+	// the confirmation delay, and what the next reading shows entered is dropped first.
+	if c, ok := port.(interface{ Complete() bool }); ok && !c.Complete() {
+		return
+	}
 	seen := port.EnteredHands()
 	for hand, s := range pending {
 		if seen[hand] {

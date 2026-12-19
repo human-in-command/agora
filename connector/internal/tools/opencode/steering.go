@@ -9,11 +9,14 @@ package opencode
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -23,7 +26,7 @@ import (
 const (
 	steerConfirmWait = 30 * time.Minute
 	steerPollStep    = 2 * time.Second
-	handIDPrefix     = "msg_odea_"
+	pollLimit        = 40 // messages read by the sondage: the last ones only
 )
 
 var markerIDRe = regexp.MustCompile(`^[0-9A-Za-z_.-]+$`)
@@ -108,11 +111,26 @@ type serverPort struct {
 	sid     string
 	model   string
 	variant string
+	errs    string
 	// out: the turn's output file, read when the server is gone.
 	out string
 }
 
-func (p *serverPort) messageID(hand string) string { return handIDPrefix + hand }
+// messageIDFor (pure): the id of the message of a hand, in the form of the server's own
+// (`msg_` + 12 hex digits of time + 14 characters): it sorts in the order of time, as the
+// loop of OpenCode needs, and the same hand always gives the same id (a retry is the same
+// message). The time is that of the hand (its first number, in nanoseconds).
+func messageIDFor(hand string) string {
+	nanos, _, _ := strings.Cut(hand, "-")
+	n, err := strconv.ParseInt(nanos, 10, 64)
+	if err != nil || n <= 0 {
+		n = time.Now().UnixNano()
+	}
+	sum := sha256.Sum256([]byte(hand))
+	return fmt.Sprintf("msg_%012x%s", (n/1e6*0x1000)&0xffffffffffff, hex.EncodeToString(sum[:])[:14])
+}
+
+func (p *serverPort) messageID(hand string) string { return messageIDFor(hand) }
 
 // promptBody (pure): the body of `prompt_async` — the message id, the text, and the model and
 // reasoning level of the conversation (without them the server would pick its own default).
@@ -134,6 +152,9 @@ func promptBody(messageID, text, model, variant string) []byte {
 // Send: `POST /session/{id}/prompt_async` — 204, the turn sees the message after the
 // tool in flight. The message id is derived from the hand: the same hand is never a new message.
 func (p *serverPort) Send(hand, text string) bool {
+	if turnIsClosed(p.errs) {
+		return false // the run is over: the message waits for the next turn
+	}
 	b := promptBody(p.messageID(hand), text, p.model, p.variant)
 	req, err := http.NewRequest(http.MethodPost, p.url+"/session/"+p.sid+"/prompt_async", bytes.NewReader(b))
 	if err != nil {
@@ -143,17 +164,45 @@ func (p *serverPort) Send(hand, text string) bool {
 	req.SetBasicAuth(serverUser, p.pw)
 	resp, err := p.hc.Do(req)
 	if err != nil {
-		return false
+		// The answer is unknown (a timeout, a cut): the server may have the message. It is
+		// asked for it by its id before the message is given back to the queue, which
+		// would send it a second time.
+		return p.recorded(p.messageID(hand))
 	}
 	_ = resp.Body.Close()
 	return resp.StatusCode == http.StatusNoContent || resp.StatusCode == http.StatusOK
+}
+
+// recorded: `GET /session/{id}/message/{messageID}` — whether the server has this message.
+func (p *serverPort) recorded(id string) bool {
+	req, err := http.NewRequest(http.MethodGet, p.url+"/session/"+p.sid+"/message/"+id, nil)
+	if err != nil {
+		return false
+	}
+	req.SetBasicAuth(serverUser, p.pw)
+	resp, err := p.hc.Do(req)
+	if err != nil {
+		return false
+	}
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
+// turnIsClosed: the helper wrote that the run is over.
+func turnIsClosed(errs string) bool {
+	if errs == "" {
+		return false
+	}
+	serverPath, _ := turnFiles(errs)
+	_, err := os.Stat(turnClosedPath(serverPath))
+	return err == nil
 }
 
 // answered: the user messages the model answered, read from the server while it is up,
 // else from what the helper wrote to the turn's output at the end of the run.
 func (p *serverPort) answered() []sessionMessage {
 	if p.url != "" {
-		if msgs, err := fetchMessages(p.hc, p.url, p.pw, p.sid); err == nil {
+		if msgs, err := fetchMessages(p.hc, p.url, p.pw, p.sid, pollLimit); err == nil {
 			return answeredUsers(msgs)
 		}
 	}
@@ -221,7 +270,7 @@ func (a *Agent) livePort(key string) (*serverPort, *persistedTurn, *conversation
 	ev := c.SpinePersisted()
 	sid, model, variant := c.Conversation, c.Model, c.Variant
 	a.Mu.Unlock()
-	if ev == nil || ev.Errors == "" || !a.alive(ev.PID, ev.Start) {
+	if ev == nil || ev.Errors == "" || !a.alive(ev.PID, ev.Start) || turnIsClosed(ev.Errors) {
 		return nil, nil, nil
 	}
 	url, pw, ok := readServer(ev.Errors)
@@ -235,7 +284,7 @@ func (a *Agent) livePort(key string) (*serverPort, *persistedTurn, *conversation
 	if sid == "" {
 		return nil, nil, nil
 	}
-	return &serverPort{hc: &http.Client{Timeout: 5 * time.Second}, url: url, pw: pw, sid: sid, model: model, variant: variant, out: ev.Output}, ev, c
+	return &serverPort{hc: &http.Client{Timeout: 5 * time.Second}, url: url, pw: pw, sid: sid, model: model, variant: variant, errs: ev.Errors, out: ev.Output}, ev, c
 }
 
 // SteerWaiting: turnspine.MidTurnSteerer. The waiting messages are handed to the turn's
@@ -322,6 +371,9 @@ func (a *Agent) finishSteers(key, tk string, steered map[string][]string, output
 type outputPort struct{ output string }
 
 func (p *outputPort) Send(string, string) bool { return false }
+
+// Complete: the helper wrote the whole record (turnspine: without it nothing is given back).
+func (p *outputPort) Complete() bool { return strings.Contains(p.output, `"odea_entered_done"`) }
 func (p *outputPort) EnteredIDs() map[string]bool {
 	return idsOf(answeredFromOutput(p.output))
 }
