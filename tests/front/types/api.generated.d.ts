@@ -869,8 +869,8 @@ export interface CandidateAgentItem {
   ref: string;
   repo: string;
   session_id: number | null;
-  unavailable: string | null;
-  warning: string | null;
+  unavailable_code: string | null;
+  warning_code: string | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.candidateSessionItem */
@@ -889,7 +889,7 @@ export interface CandidateSessionItem {
   session_code: string;
   session_id: number;
   session_role: string | null;
-  warning: string | null;
+  warning_code: string | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.candidatesResponse */
