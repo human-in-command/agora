@@ -23,6 +23,8 @@ import { sieve } from './network-sieve.js';
 import { tp } from './i18n-pure.js';
 import { t as tr } from './i18n.js';
 
+const da = /** @type {{ piste: string, sol: string, solY: number, disqueIle: [number, number], bordIle: [number, number] }} */ (DA);
+
 /** Takes an island (or the circles) off the scene, with what only it used. */
 function discardGround(grp) {
   graph.G.scene().remove(grp);
@@ -85,7 +87,6 @@ export function updateIslands() {
   ].join(',') : '';
   const b2Places = b2 ? [b2.myCircleR, b2.rIn, b2.rOut, b2.orgR, ...b2.quarters.flatMap((q) => [q.aStart * 100, q.aEnd * 100]),
     ...b2.satellites.flatMap((s) => [s.x, s.z, s.r])].map((x) => x.toFixed(1)).join(',') : '';
-  const da = /** @type {{ piste: string, sol: string, solY: number, disqueIle: [number, number], bordIle: [number, number] }} */ (DA);
   const style = d ? [P.version, da.piste, da.sol, d.etage, showProjects ? 1 : 0, sieve.decksSig, b2Sig, ...d.iles.map((island) => [island.repo, island.travail,
     tints.get(island.repo)].join(':'))].join('|') : '';
   const sig = d ? [style, b2Places, ...d.iles.map((island) => [island.x.toFixed(1), island.z.toFixed(1), island.R.toFixed(1),

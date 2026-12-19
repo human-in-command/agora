@@ -54,8 +54,7 @@ export function installForces(G) {
   adjustForces(G);
   G.cooldownTime(4000);
   // A d3 force is a function with `initialize`: no need for the d3 handle to set one.
-  /** @type {D3Force} */
-  const organize = (alpha) => {
+  const organize = /** @type {D3Force} */ ((alpha) => {
     for (const n of organize.nodes || []) {
       if (!Number.isFinite(n.x)) continue; // not placed yet: the force waits
       if (rendered().epure) {   // the mockup: centering x 0.03, y 0.075 (an ellipse)
@@ -101,13 +100,12 @@ export function installForces(G) {
       // there than a ball; the slow rotation keeps the relief visible.
       n.vz -= n.z * 0.10 * alpha;
     }
-  };
+  });
   organize.initialize = (nodes) => { organize.nodes = nodes; };
   G.d3Force('organiser', organize);
   // ("Plain" rendering): two nodes do not overlap: a gap of 20 more than their radii, on
   // both sides (34 before). No effect in other renderings.
-  /** @type {D3Force} */
-  const gap = () => {
+  const gap = /** @type {D3Force} */ (() => {
     if (!rendered().epure) return;
     const ns = gap.nodes || [];
     for (let i = 0; i < ns.length; i++) {
@@ -123,7 +121,7 @@ export function installForces(G) {
         a.vx -= dx; a.vy -= dy; a.vz -= dz; b.vx += dx; b.vy += dy; b.vz += dz;
       }
     }
-  };
+  });
   gap.initialize = (nodes) => { gap.nodes = nodes; };
   G.d3Force('ecart', gap);
   // the tree: sisters spread as a fan, the grandparent pushes the branch outward
@@ -134,8 +132,7 @@ export function installForces(G) {
   G.d3Force('arbre', tree);
   // a light force brings the sessions of one repository toward their common center: enough
   // for the envelope to read, not enough to freeze the layout (thread links remain masters).
-  /** @type {D3Force} */
-  const repo = (alpha) => {
+  const repo = /** @type {D3Force} */ ((alpha) => {
     const gs = [...repoGroups(repo.nodes || []).values()];
     for (const g of gs) {
       if (rendered().epure) repoReminder(g, alpha);
@@ -164,13 +161,12 @@ export function installForces(G) {
     // The push goes to linked sessions: an isolated one (`__ancree`) follows through its
     // pull; pushed alone, it left and the circle swelled.
     separateRepos(gs.map((g) => ({ ...g.env, noeuds: g.noeuds.filter((n) => !n.__ancree) })), alpha, view);
-  };
+  });
   repo.initialize = (nodes) => { repo.nodes = nodes; };
   G.d3Force('depot', repo);
   // the liaison and the shared threads of its team come closer, gently: the team ring reads
   // without freezing the scene.
-  /** @type {D3Force} */
-  const team = (alpha) => {
+  const team = /** @type {D3Force} */ ((alpha) => {
     for (const g of teamGroups(team.nodes || []).values()) {
       if (g.noeuds.length < 2) continue;
       for (const n of g.noeuds) {
@@ -179,26 +175,24 @@ export function installForces(G) {
         n.vz += (g.cz - n.z) * FORCE_TEAM * alpha;
       }
     }
-  };
+  });
   team.initialize = (nodes) => { team.nodes = nodes; };
   G.d3Force('equipe', team);
   // what settles after an arrival goes at bounded speed: set last, this force applies after
   // the others, before friction.
-  /** @type {D3Force} */
-  const arrival = () => {
+  const arrival = /** @type {D3Force} */ (() => {
     if (!graph.mobiles.size) return;
     for (const n of arrival.nodes || []) {
       if (!graph.mobiles.has(n.id)) continue;
       const k = arrivalBrake(n.vx || 0, n.vy || 0, n.vz || 0, ARRIVAL.vitesseMax);
       if (k < 1) { n.vx *= k; n.vy *= k; n.vz *= k; }
     }
-  };
+  });
   arrival.initialize = (nodes) => { arrival.nodes = nodes; };
   G.d3Force('arrivee', arrival);
   // each node slides toward its layout place, by the clock (about half a second, whatever
   // the frame rate); `finishG5` places it exactly on stop.
-  /** @type {D3TimedForce} */
-  const g5 = () => {
+  const g5 = /** @type {D3TimedForce} */ (() => {
     if (!rendered().g5) return;
     const t = performance.now(), dt = Math.min(250, Math.max(0, t - (g5.t || t)));
     g5.t = t;
@@ -208,7 +202,7 @@ export function installForces(G) {
       if (!c || !Number.isFinite(n.fx)) continue;
       n.fx += (c.x - n.fx) * k; n.fy += (c.y - n.fy) * k; n.fz += (c.z - n.fz) * k;
     }
-  };
+  });
   g5.initialize = (nodes) => { g5.nodes = nodes; g5.t = performance.now(); };
   G.d3Force('g5', g5);
 }
