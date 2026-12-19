@@ -152,6 +152,10 @@ func TestOpenAPIEnumParity(t *testing.T) {
 		{property: "thread_state", exact: true, minEnums: 1, lists: []map[string]bool{valuesOf(domain.AllThreadStates())}},
 		{property: "trigger", minEnums: 1, lists: []map[string]bool{valuesOf(domain.AllHandoffTriggers())}},
 		{property: "access", minEnums: 1, lists: []map[string]bool{valuesOf(domain.AllThreadAccesses())}},
+		{property: "anchor_state", exact: true, minEnums: 2, lists: []map[string]bool{valuesOf(domain.AllRemarkAnchorStates())}},
+		// `operation` also names the card operations of a message; only the block
+		// lists (versions, and the edit/archive subset of proposals) are bound here.
+		{property: "operation", minEnums: 2, lists: []map[string]bool{valuesOf(domain.AllBlockVersionOperations())}},
 		{property: "state", minEnums: 10, closedUniverse: true, lists: append([]map[string]bool{
 			valuesOf(domain.AllThreadStates()), valuesOf(domain.AllActionStates()),
 			valuesOf(domain.AllHandoffStates()), valuesOf(domain.AllSessionStates()),
