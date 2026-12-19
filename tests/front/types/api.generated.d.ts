@@ -1904,6 +1904,37 @@ export interface DomainConnectorIncident {
   created_at: string;
 }
 
+/** Go: odea/server/internal/domain.GuideAgent */
+export interface DomainGuideAgent {
+  machine_id: number;
+  machine: string;
+  tool: string;
+  name: string;
+  version?: string;
+  state: string;
+}
+
+/** Go: odea/server/internal/domain.GuideStep */
+export interface DomainGuideStep {
+  id: string;
+  state: string;
+}
+
+/** Go: odea/server/internal/domain.GuideTarget */
+export interface DomainGuideTarget {
+  machine: string;
+  tool: string;
+  name: string;
+}
+
+/** Go: odea/server/internal/domain.GuideTool */
+export interface DomainGuideTool {
+  tool: string;
+  name: string;
+  install: Record<string, string> | null;
+  doc_url: string;
+}
+
 /** Go: odea/server/internal/domain.LaunchWeight */
 export type DomainLaunchWeight = 'less' | 'more' | 'normal';
 
@@ -1921,6 +1952,16 @@ export interface DomainMeasuredPresence {
   k3s_namespaces: string[] | null;
   ports: string[] | null;
   domains: string[] | null;
+}
+
+/** Go: odea/server/internal/domain.NewcomerGuide */
+export interface DomainNewcomerGuide {
+  steps: DomainGuideStep[] | null;
+  machine: string;
+  agents: DomainGuideAgent[] | null;
+  recommended: DomainGuideTool | null;
+  others: DomainGuideTool[] | null;
+  ask: DomainGuideTarget | null;
 }
 
 /** Go: odea/server/internal/domain.OutputSchema */
@@ -2279,6 +2320,9 @@ export interface DomainWhoHandlesResult {
   referred_by: string[] | null;
 }
 
+/** Go: odea/server/internal/domain.ZDRMark */
+export type DomainZDRMark = 'no' | 'yes';
+
 /** Go: odea/server/internal/adapters/httpapi.driftJSON */
 export interface DriftJSON {
   id: number;
@@ -2389,6 +2433,290 @@ export interface FileDocumentsResponseJSON {
   unknown: number[] | null;
   at: string;
   woken: string[] | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouAgentInviteJSON */
+export interface ForYouAgentInviteJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  created_at: string;
+  id: number;
+  reason: string;
+  requester_handle: string;
+  target_agent_id: number;
+  target_agent_name: string;
+  target_machine_name: string;
+  target_session_id: number | null;
+  team_id: number;
+  team_name: string;
+  thread_id: number;
+  thread_subject: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouCompactionJSON */
+export interface ForYouCompactionJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  handle: string;
+  human_line: string | null;
+  id: number;
+  metrics: SessionMetricsView;
+  requested_on: string;
+  requester: string | null;
+  session_code: string;
+  session_role: string | null;
+  state: string;
+  type: string;
+  why: string | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouContextSessionJSON */
+export interface ForYouContextSessionJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  agent_type: string;
+  code: string;
+  compaction_requested: number | null;
+  handle: string;
+  metrics: SessionMetricsView;
+  repo: string | null;
+  role: string | null;
+  session_id: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouDisconnectionJSON */
+export interface ForYouDisconnectionJSON {
+  id: string;
+  machine: string;
+  machine_id: number;
+  reason: string | null;
+  reconnect: string | null;
+  reconnectable: boolean;
+  since: string | null;
+  tool: string;
+  tool_name: string;
+  type: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouExcerpt */
+export interface ForYouExcerpt {
+  author: string;
+  author_repo: string;
+  author_type: string;
+  auteur_session_code: string | null;
+  auteur_session_role: string | null;
+  created_at: string;
+  event: string | null;
+  event_data: Untyped;
+  excerpt: string;
+  external?: boolean;
+  public_name_source?: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouFactorChangeJSON */
+export interface ForYouFactorChangeJSON {
+  action: string;
+  at: string;
+  browser: string | null;
+  id: number;
+  ip: string | null;
+  kind: string;
+  label: string | null;
+  origin: string | null;
+  text: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouGatewayProposalJSON */
+export interface ForYouGatewayProposalJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  action: string;
+  created_at: string;
+  duration_h: number;
+  history_scope: string;
+  id: number;
+  name: string;
+  permissions: string;
+  read_up_to: number | null;
+  requester_handle: string;
+  target_gateway_id: number | null;
+  thread_id: number;
+  thread_subject: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouHandoffJSON */
+export interface ForYouHandoffJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  abandoned_at: string | null;
+  done_at: string | null;
+  feedback: string;
+  id: number;
+  previous: ForYouSessionRef;
+  reason: string;
+  requested_at: string;
+  requester: string;
+  session_code: string;
+  session_id: number;
+  state: string;
+  successor: ForYouSessionRef | null;
+  trigger_kind: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouJoinRequestJSON */
+export interface ForYouJoinRequestJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  agent: string;
+  agent_type: string;
+  external?: boolean;
+  id: number;
+  owner_display_name?: string;
+  public_name_source?: string;
+  reason: string;
+  ref: string;
+  repository: string | null;
+  requested_on: string;
+  session_code: string | null;
+  session_role: string | null;
+  thread_id: number;
+  thread_subject: string;
+  who: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouLoginJSON */
+export interface ForYouLoginJSON {
+  at: string;
+  browser: string | null;
+  id: number;
+  ip: string | null;
+  method: string | null;
+  new_ip: boolean;
+  ok: boolean;
+  origin: string | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouNextWakeup */
+export interface ForYouNextWakeup {
+  at: string;
+  body: string;
+  recurring: boolean;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouPayloadJSON */
+export interface ForYouPayloadJSON {
+  abandoned_handoffs: ForYouHandoffJSON[] | null;
+  badge: number;
+  compactions: ForYouCompactionJSON[] | null;
+  context_sessions: ForYouContextSessionJSON[] | null;
+  decks: DeckInboxItemJSON[] | null;
+  disconnections: ForYouDisconnectionJSON[] | null;
+  documents: DeckInboxItemJSON[] | null;
+  enrollments: EnrollmentJSON[] | null;
+  factor_changes: ForYouFactorChangeJSON[] | null;
+  gateway_proposals: ForYouGatewayProposalJSON[] | null;
+  guide: DomainNewcomerGuide | null;
+  join_requests: ForYouJoinRequestJSON[] | null;
+  new_logins: ForYouLoginJSON[] | null;
+  pending_agent_invites: ForYouAgentInviteJSON[] | null;
+  permissions: (PermissionRequestCard | PermissionWaitCard)[] | null;
+  project_alerts: ForYouProjectAlertJSON[] | null;
+  questions: ForYouQuestionJSON[] | null;
+  refs?: TextRefsResponse;
+  short_code: boolean;
+  threads: ForYouThreadJSON[] | null;
+  unapproved_repositories: Untyped[] | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouProjectAlertJSON */
+export interface ForYouProjectAlertJSON {
+  id: number;
+  repository_id: number;
+  repository_key: string;
+  repository_name: string;
+  display_name: string;
+  spaces?: string[];
+  all_spaces?: boolean;
+  kind: string;
+  base_version: number | null;
+  new_version: number | null;
+  base_author?: Untyped;
+  new_author?: Untyped;
+  actor_label: string;
+  reason: string;
+  diff: Untyped;
+  dispute_at?: Untyped;
+  created_at: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouQuestionJSON */
+export interface ForYouQuestionJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  author_agent_type?: string;
+  author_external?: boolean;
+  author_handle: string;
+  author_owner_display_name?: string;
+  author_public_name_source?: string;
+  author_ref?: string;
+  author_repo: string | null;
+  author_session_code: string | null;
+  author_session_role: string | null;
+  content: string;
+  created_at: string;
+  late: string | null;
+  message_id: number;
+  options: Untyped;
+  recommended: number | null;
+  remind_back?: boolean;
+  request_id: number;
+  summary: string;
+  thread_id: number;
+  thread_subject: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouSessionRef */
+export interface ForYouSessionRef {
+  code: string;
+  id: number;
+  name: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouThreadJSON */
+export interface ForYouThreadJSON {
+  all_spaces: boolean;
+  spaces: string[] | null;
+  awaits_me: boolean;
+  context_projects: string[] | null;
+  my_wakeup: boolean;
+  background_job_agents: string[] | null;
+  excerpts: ForYouExcerpt[] | null;
+  goal: string | null;
+  has_background_job: boolean;
+  has_working_agent: boolean;
+  last_activity_at: string;
+  last_message_author: string | null;
+  last_message_id: number;
+  last_message_kind: string | null;
+  last_message_silent: boolean;
+  last_visible_message_id: number;
+  mark: ForYouThreadMark | null;
+  me_participant: boolean;
+  next_wakeup: ForYouNextWakeup | null;
+  pinned: boolean;
+  scope: string;
+  state: string;
+  subject: string;
+  thread_id: number;
+  working_agents: string[] | null;
+  working_via: string | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.forYouThreadMark */
+export interface ForYouThreadMark {
+  kind: string;
+  note: string | null;
+  since: string;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.forgeAliasJSON */
@@ -5473,6 +5801,13 @@ export interface ToolAccountMachineEntryJSON {
   attached: boolean;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.toolAccountMarksResponse */
+export interface ToolAccountMarksResponse {
+  account_id: number;
+  supervised: boolean;
+  zdr: DomainZDRMark;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.toolAccountSavedJSON */
 export interface ToolAccountSavedJSON {
   id: number;
@@ -7167,7 +7502,7 @@ export interface Routes {
   'GET /api/v3/ui/decks/{deck_id}/thread': Record<string, Untyped> | null;
   'GET /api/v3/ui/documents': DeckInboxPageJSON;
   'GET /api/v3/ui/documents/{document_id}': Record<string, Untyped> | null;
-  'GET /api/v3/ui/for-you': Record<string, Untyped> | null;
+  'GET /api/v3/ui/for-you': ForYouPayloadJSON;
   'GET /api/v3/ui/forge-aliases': Record<string, Untyped> | null;
   'GET /api/v3/ui/handoffs': ListUIHandoffsResponseJSON;
   'GET /api/v3/ui/handoffs/{handoff_id}/handoff-note': UiHandoffNoteResponse;
@@ -7505,7 +7840,7 @@ export interface Routes {
   'POST /api/v3/ui/tool-accounts/{account_id}/billing-tier': UiSetBillingTierResponse;
   'POST /api/v3/ui/tool-accounts/{account_id}/detach': UiDetachToolAccountResponse;
   'POST /api/v3/ui/tool-accounts/{account_id}/manual-only': UiSetManualOnlyResponse;
-  'POST /api/v3/ui/tool-accounts/{account_id}/marks': Record<string, Untyped> | null;
+  'POST /api/v3/ui/tool-accounts/{account_id}/marks': ToolAccountMarksResponse;
   'POST /api/v3/ui/tool-accounts/{account_id}/preferred-tool': UiSetPreferredToolResponse;
   'POST /api/v3/ui/tool-accounts/{account_id}/suspended': UiSetSuspendedResponse;
   'POST /api/v3/ui/tool-accounts/{account_id}/weight': Record<string, Untyped> | null;
