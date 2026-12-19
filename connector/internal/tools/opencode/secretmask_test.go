@@ -3,6 +3,7 @@ package opencode
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -215,19 +216,72 @@ func TestFinishReadsBackToTheFirstHandedMessage(t *testing.T) {
 	o, calls, _ := finishFixture(t, "msg_00010", longSession(450))
 	finishServer(o, "http://127.0.0.1:1", "pw", false, nil)
 	b, _ := os.ReadFile(o.out)
-	if !strings.Contains(string(b), `odea_entered"`) || !strings.Contains(string(b), `odea_entered_done`) || *calls != 2 {
+	if !strings.Contains(string(b), `"odea_entered"`) || !strings.Contains(string(b), `[odea-hand:9-1 msgs:77]`) ||
+		!strings.Contains(string(b), `odea_entered_done`) || *calls != 2 {
 		t.Fatalf("calls %d: %s", *calls, b)
 	}
 }
 
-// Past the cap the reading fails: no record, never "not seen".
+// Past the cap the reading fails at once with the sentinel (no retry of a deterministic
+// failure): no record, never "not seen".
 func TestFinishNeverTreatsTruncationAsNotSeen(t *testing.T) {
 	t.Parallel()
-	o, _, _ := finishFixture(t, "msg_00001", longSession(5000))
-	finishServer(o, "http://127.0.0.1:1", "pw", true, nil)
+	o, calls, _ := finishFixture(t, "msg_00001", longSession(5000))
+	finishServer(o, "http://127.0.0.1:1", "pw", false, nil)
 	b, _ := os.ReadFile(o.out)
-	if strings.Contains(string(b), `odea_entered_done`) {
-		t.Fatalf("an incomplete record must not say it is complete: %s", b)
+	if strings.Contains(string(b), `odea_entered_done`) || *calls != 3 {
+		t.Fatalf("calls %d (200, 800, 3200 once): %s", *calls, b)
+	}
+	if _, err := fetchSince(o.hc, "http://127.0.0.1:1", "pw", "ses", "msg_00001"); !errors.Is(err, errTruncated) {
+		t.Fatalf("%v", err)
+	}
+}
+
+// The window stops as soon as its oldest message is the floor (or older).
+func TestFetchSinceStopsAtTheFloor(t *testing.T) {
+	t.Parallel()
+	o, calls, _ := finishFixture(t, "", longSession(450))
+	// 450 messages: the 200 last start at msg_00250 — exactly the floor.
+	if msgs, err := fetchSince(o.hc, "http://127.0.0.1:1", "pw", "ses", "msg_00250"); err != nil || len(msgs) != 200 || *calls != 1 {
+		t.Fatalf("%d %v calls %d", len(msgs), err, *calls)
+	}
+	if msgs, err := fetchSince(o.hc, "http://127.0.0.1:1", "pw", "ses", "msg_00249"); err != nil || len(msgs) != 450 || *calls != 3 {
+		t.Fatalf("%d %v calls %d", len(msgs), err, *calls)
+	}
+}
+
+func TestFirstSentTakesTheSmallestWellNamed(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	for _, n := range []string{"t.sent.msg_0005", "t.sending.msg_0003", "t.sent.msg_0009", "t.sent.", "t.sent.junk"} {
+		if err := os.WriteFile(dir+"/"+n, []byte("1"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := firstSent(dir + "/t.server"); got != "msg_0003" {
+		t.Fatal(got)
+	}
+	if firstSent(t.TempDir()+"/t.server") != "" {
+		t.Fatal("no trace: no floor")
+	}
+}
+
+// A launch clears what a dead turn of the same files left.
+func TestLaunchClearsStaleTraces(t *testing.T) {
+	t.Parallel()
+	errs := t.TempDir() + "/t.err"
+	serverPath, _ := turnFiles(errs)
+	for _, p := range []string{serverPath, turnClosedPath(serverPath), sentPath(errs, "msg_a"), sendingPath(errs, "msg_b")} {
+		if err := os.WriteFile(p, []byte("1"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clearTurnTraces(serverPath)
+	if anySend(serverPath) || turnIsClosed(errs) {
+		t.Fatal("stale traces remain")
+	}
+	if _, err := os.Stat(serverPath); err == nil {
+		t.Fatal("stale server file remains")
 	}
 }
 

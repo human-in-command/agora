@@ -118,7 +118,11 @@ func firstSent(serverPath string) string {
 	for _, kind := range []string{".sending.", ".sent."} {
 		files, _ := filepath.Glob(base + kind + "*")
 		for _, f := range files {
-			if id := strings.TrimPrefix(f, base+kind); first == "" || id < first {
+			id := strings.TrimPrefix(f, base+kind)
+			if !strings.HasPrefix(id, "msg_") {
+				continue // a badly named file must not leave the floor empty
+			}
+			if first == "" || id < first {
 				first = id
 			}
 		}

@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -47,6 +48,9 @@ func fetchMessages(hc *http.Client, url, pw, sid string, limit int) ([]sessionMe
 	return parseMessages(raw)
 }
 
+// errTruncated: the cap is reached before the first message handed — it will not change by asking again.
+var errTruncated = errors.New("messages: the last ones read do not reach the first one handed")
+
 // fetchSince: the messages of the session back to the first one handed to the turn (`floor`):
 // the window grows (finalLimit, then 4× each time) until it reaches that id or the whole
 // session. Past maxLimit the reading FAILS — a truncated listing is never taken for "not seen".
@@ -60,7 +64,7 @@ func fetchSince(hc *http.Client, url, pw, sid, floor string) ([]sessionMessage, 
 			return msgs, nil
 		}
 		if limit*4 > maxLimit {
-			return nil, fmt.Errorf("messages: the %d last do not reach the first one handed", limit)
+			return nil, errTruncated
 		}
 	}
 }

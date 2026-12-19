@@ -364,7 +364,7 @@ func finishServer(o helperOptions, url, pw string, runFailed bool, stop <-chan s
 		} else {
 			failures = 0
 		}
-		if runFailed || failures >= drainErrors || time.Now().After(end) {
+		if runFailed || errors.Is(err, errTruncated) || failures >= drainErrors || time.Now().After(end) {
 			break
 		}
 		select {

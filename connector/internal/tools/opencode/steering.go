@@ -62,9 +62,7 @@ func (a *Agent) launchTurnFile(argv []string, folder string, env []string, outpu
 		return turnspine.StartOnFiles(argv, folder, env, output, errs)
 	}
 	serverPath, passwordPath := turnFiles(errs)
-	_ = os.Remove(serverPath)
-	_ = os.Remove(turnClosedPath(serverPath)) // a closing marker left by a dead turn
-	removeSendMarkers(serverPath)             // and its send traces
+	clearTurnTraces(serverPath)
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		return nil, err
@@ -383,4 +381,11 @@ func (p *outputPort) EnteredIDs() map[string]bool {
 }
 func (p *outputPort) EnteredHands() map[string]bool {
 	return handsOf(answeredFromOutput(p.output))
+}
+
+// clearTurnTraces: what a dead turn of the same files left (server file, closing marker, send traces).
+func clearTurnTraces(serverPath string) {
+	_ = os.Remove(serverPath)
+	_ = os.Remove(turnClosedPath(serverPath))
+	removeSendMarkers(serverPath)
 }
