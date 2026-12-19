@@ -72,6 +72,7 @@ type guestViewResponse struct {
 	Closed         bool                    `json:"closed"`
 	Documents      []guestDocumentResponse `json:"documents"`
 	DocumentsTotal int                     `json:"documents_total"`
+	DocumentsCut   bool                    `json:"documents_cut,omitempty"`
 	ExpiresOn      string                  `json:"expires_on"`
 	Gateway        int64                   `json:"gateway"`
 	Header         *string                 `json:"header,omitempty"`
@@ -129,6 +130,7 @@ func guestViewToJSON(v app.GuestView) guestViewResponse {
 		Messages:       msgs,
 		Documents:      docs,
 		DocumentsTotal: len(docs),
+		DocumentsCut:   v.DocumentsCut,
 		Last:           v.LastID,
 		MoreRemaining:  v.MoreRemaining,
 	}

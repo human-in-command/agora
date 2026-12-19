@@ -148,31 +148,47 @@ func (r *ContentRepo) GetDocument(ctx context.Context, threadID, docID int64) (d
 }
 
 func (r *ContentRepo) ListDocuments(ctx context.Context, threadID int64, includeArchived bool, limit int) ([]domain.Document, error) {
+	return r.listDocuments(ctx, threadID, includeArchived, limit, true)
+}
+
+// ListDocumentHeads lists the documents of a thread like ListDocuments, without
+// their text: Content is empty and Version is 1. It is for lists that show a
+// title, an author and a date, and must not read every document in full.
+func (r *ContentRepo) ListDocumentHeads(ctx context.Context, threadID int64, includeArchived bool, limit int) ([]domain.Document, error) {
+	return r.listDocuments(ctx, threadID, includeArchived, limit, false)
+}
+
+func (r *ContentRepo) listDocuments(ctx context.Context, threadID int64, includeArchived bool, limit int, withContent bool) ([]domain.Document, error) {
 	q := QuerierFromContext(ctx, r.pool)
 	if limit <= 0 {
 		limit = apiv3.PageLimitDefault
 	}
-	rows, err := q.Query(ctx, `
-		SELECT
-			d.id, d.thread_id, d.deck_id, d.title,
-			COALESCE(fb.content, d.content),
-			d.created_by, d.created_session, d.created_at, dt.attached_at, d.archived_at, d.archived_by,
-			dk.audience,
-			COALESCE(dt.pinned_at, CASE WHEN dt.is_origin OR dt.thread_id IS NULL THEN dk.pinned_at END),
-			COALESCE(dt.pinned_by, CASE WHEN dt.is_origin OR dt.thread_id IS NULL THEN dk.pinned_by END),
-			COALESCE(fb.version, 1),
-			a.name, m.name, a.agent_type, a.repo,
-			s.code, s.role
-		FROM documents d
-		LEFT JOIN decks dk ON dk.id = d.deck_id
-		LEFT JOIN deck_threads dt ON dt.deck_id = d.deck_id AND dt.thread_id = $1
-		LEFT JOIN LATERAL (
+	contentExpr, versionExpr, blockJoin := "''", "1", ""
+	if withContent {
+		contentExpr, versionExpr = "COALESCE(fb.content, d.content)", "COALESCE(fb.version, 1)"
+		blockJoin = `LEFT JOIN LATERAL (
 			SELECT b.content, b.version
 			FROM blocks b
 			WHERE b.deck_id = d.deck_id
 			ORDER BY b.position ASC
 			LIMIT 1
-		) fb ON d.deck_id IS NOT NULL
+		) fb ON d.deck_id IS NOT NULL`
+	}
+	rows, err := q.Query(ctx, `
+		SELECT
+			d.id, d.thread_id, d.deck_id, d.title,
+			`+contentExpr+`,
+			d.created_by, d.created_session, d.created_at, dt.attached_at, d.archived_at, d.archived_by,
+			dk.audience,
+			COALESCE(dt.pinned_at, CASE WHEN dt.is_origin OR dt.thread_id IS NULL THEN dk.pinned_at END),
+			COALESCE(dt.pinned_by, CASE WHEN dt.is_origin OR dt.thread_id IS NULL THEN dk.pinned_by END),
+			`+versionExpr+`,
+			a.name, m.name, a.agent_type, a.repo,
+			s.code, s.role
+		FROM documents d
+		LEFT JOIN decks dk ON dk.id = d.deck_id
+		LEFT JOIN deck_threads dt ON dt.deck_id = d.deck_id AND dt.thread_id = $1
+		`+blockJoin+`
 		JOIN agents a ON a.id = d.created_by
 		JOIN machines m ON m.id = a.machine_id
 		LEFT JOIN sessions s ON s.id = d.created_session

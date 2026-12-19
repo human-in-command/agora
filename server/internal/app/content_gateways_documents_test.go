@@ -25,6 +25,8 @@ type guestDocsRepo struct {
 	ports.ContentRepository
 	rows  map[int64]domain.Document
 	decks map[int64]domain.Deck
+
+	deckReads int
 }
 
 func (r *guestDocsRepo) GetDocument(_ context.Context, threadID, docID int64) (domain.Document, error) {
@@ -40,6 +42,7 @@ func (r *guestDocsRepo) GetDocument(_ context.Context, threadID, docID int64) (d
 }
 
 func (r *guestDocsRepo) GetDeck(_ context.Context, threadID, deckID int64, _ bool) (domain.Deck, error) {
+	r.deckReads++
 	dk, ok := r.decks[deckID]
 	if !ok || !deckLinkedTo(dk, threadID) {
 		return domain.Deck{}, domain.ErrNotFound
@@ -352,5 +355,35 @@ func TestGuestArchivedRowOfAnAttachedDeck(t *testing.T) {
 		if _, err := guestTestRead(s, gw, n); err == nil {
 			t.Fatalf("number %d opened a document the owner archived", n)
 		}
+	}
+}
+
+// TestGuestListReadsEachMissingDeckOnce: rows whose deck is not in the list of
+// decks cost one read per deck, not one per row, and a deck the list already
+// holds, archived or not, costs none.
+func TestGuestListReadsEachMissingDeckOnce(t *testing.T) {
+	gw := guestTestGateway()
+	archivedAt := guestTestAfter
+	deckID := int64(60)
+	missing := guestTestDeck(deckID, "missing from the list")
+	missing.ArchivedAt = &archivedAt
+	var rows []domain.Document
+	for id := int64(1); id <= 5; id++ {
+		rows = append(rows, domain.Document{ID: id, ThreadID: guestTestThread, DeckID: &deckID, Title: "Row", Audience: "human", CreatedAt: guestTestAfter})
+	}
+
+	repo := &guestDocsRepo{rows: map[int64]domain.Document{}, decks: map[int64]domain.Deck{deckID: missing}}
+	listed, err := guestTestService(repo).guestVisibleDocuments(context.Background(), gw, rows, nil)
+	if err != nil || len(listed) != 0 {
+		t.Fatalf("rows of an archived deck: listed %d, err %v, want none", len(listed), err)
+	}
+	if repo.deckReads != 1 {
+		t.Fatalf("deck reads = %d, want 1 for five rows of one deck", repo.deckReads)
+	}
+
+	repo = &guestDocsRepo{rows: map[int64]domain.Document{}, decks: map[int64]domain.Deck{deckID: missing}}
+	listed, err = guestTestService(repo).guestVisibleDocuments(context.Background(), gw, rows, []domain.Deck{missing})
+	if err != nil || len(listed) != 0 || repo.deckReads != 0 {
+		t.Fatalf("archived deck already in the list: listed %d, reads %d, err %v, want none, 0", len(listed), repo.deckReads, err)
 	}
 }

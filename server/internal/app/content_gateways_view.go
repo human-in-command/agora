@@ -15,10 +15,12 @@ import (
 
 // GuestView holds the isolated thread projection returned to a guest gateway.
 type GuestView struct {
-	Gateway       domain.GatewayRecord
-	Thread        domain.ThreadSummary
-	Messages      []domain.GatewayMessage
-	Documents     []domain.Document
+	Gateway   domain.GatewayRecord
+	Thread    domain.ThreadSummary
+	Messages  []domain.GatewayMessage
+	Documents []domain.Document
+	// DocumentsCut is set when the thread holds more documents than the list reads.
+	DocumentsCut  bool
 	LastID        int64
 	MoreRemaining bool
 }
@@ -191,11 +193,12 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 		lastID = *thread.LastMessageID
 	}
 
-	docs, err := s.repo.ListDocuments(ctx, gw.ThreadID, false, guestDocumentsListMax)
+	docs, err := s.repo.ListDocumentHeads(ctx, gw.ThreadID, false, guestDocumentsListMax)
 	if err != nil {
 		return GuestView{}, err
 	}
-	decks, err := s.repo.ListDecks(ctx, gw.ThreadID, false, guestDocumentsListMax)
+	// archived decks are read too: they tell, without a read each, which documents to hide
+	decks, err := s.repo.ListDecks(ctx, gw.ThreadID, true, guestDocumentsListMax)
 	if err != nil {
 		return GuestView{}, err
 	}
@@ -208,6 +211,7 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 		Thread:        thread,
 		Messages:      msgs,
 		Documents:     visibleDocs,
+		DocumentsCut:  len(docs) >= guestDocumentsListMax || len(decks) >= guestDocumentsListMax,
 		LastID:        lastID,
 		MoreRemaining: moreRemaining,
 	}, nil
@@ -217,9 +221,14 @@ func (s *ContentService) buildGuestView(ctx context.Context, gw domain.GatewayRe
 // the decks without a documents row: those created in the thread and those
 // attached into it by the human owner.
 func (s *ContentService) guestVisibleDocuments(ctx context.Context, gw domain.GatewayRecord, docs []domain.Document, decks []domain.Deck) ([]domain.Document, error) {
-	deckStateByID := make(map[int64]string, len(decks))
+	deckStateByID := make(map[int64]*string, len(decks))
 	for _, dk := range decks {
-		deckStateByID[dk.ID] = dk.State
+		if dk.ArchivedAt != nil {
+			deckStateByID[dk.ID] = nil
+			continue
+		}
+		state := dk.State
+		deckStateByID[dk.ID] = &state
 	}
 	seenDeckIDs := make(map[int64]struct{}, len(docs))
 	visibleDocs := make([]domain.Document, 0, len(docs))
@@ -259,22 +268,25 @@ func (s *ContentService) guestVisibleDocuments(ctx context.Context, gw domain.Ga
 }
 
 // guestDocDeckState resolves a document's deck state for the guest view; nil
-// means the document must be skipped (missing or archived deck).
-func (s *ContentService) guestDocDeckState(ctx context.Context, gw domain.GatewayRecord, deckID int64, deckStateByID map[int64]string) (*string, error) {
-	if st, ok := deckStateByID[deckID]; ok {
-		return &st, nil
+// means the document must be skipped (missing or archived deck). What it learns
+// is kept in deckStateByID, a gone deck included, so each deck is read once.
+func (s *ContentService) guestDocDeckState(ctx context.Context, gw domain.GatewayRecord, deckID int64, deckStateByID map[int64]*string) (*string, error) {
+	if st, known := deckStateByID[deckID]; known {
+		return st, nil
 	}
 	deck, err := s.repo.GetDeck(ctx, gw.ThreadID, deckID, false)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
+			deckStateByID[deckID] = nil
 			return nil, nil
 		}
 		return nil, err
 	}
 	if deck.ArchivedAt != nil {
+		deckStateByID[deckID] = nil
 		return nil, nil
 	}
-	deckStateByID[deckID] = deck.State
+	deckStateByID[deckID] = &deck.State
 	return &deck.State, nil
 }
 

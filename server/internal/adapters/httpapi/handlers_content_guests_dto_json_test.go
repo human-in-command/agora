@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -41,5 +42,24 @@ func TestGuestViewJSONWireShape(t *testing.T) {
 		if string(raw) != want[name] {
 			t.Errorf("%s: guest view JSON changed\n got: %s\nwant: %s", name, raw, want[name])
 		}
+	}
+}
+
+func TestGuestViewDocumentsCutOnTheWire(t *testing.T) {
+	cut := guestViewFixture()
+	cut.DocumentsCut = true
+	raw, err := json.Marshal(guestViewToJSON(cut))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"documents_cut":true`) {
+		t.Fatalf("a cut list must say so: %s", raw)
+	}
+	raw, err = json.Marshal(guestViewToJSON(guestViewFixture()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "documents_cut") {
+		t.Fatalf("a complete list must not carry the flag: %s", raw)
 	}
 }

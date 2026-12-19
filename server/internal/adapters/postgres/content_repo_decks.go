@@ -106,7 +106,7 @@ func (r *ContentRepo) GetDeck(ctx context.Context, threadID, deckID int64, inclu
 			COALESCE(dt.pinned_at, CASE WHEN dt.is_origin THEN dk.pinned_at END),
 			COALESCE(dt.pinned_by, CASE WHEN dt.is_origin THEN dk.pinned_by END),
 			dk.state, dk.round, dk.ready_at, dk.ready_by, dk.ready_session, dk.reviewed_at,
-			(SELECT d.id FROM documents d WHERE d.deck_id = dk.id ORDER BY d.id ASC LIMIT 1) AS legacy_document_id,
+			(SELECT d.id FROM documents d WHERE d.thread_id = dk.thread_id AND d.deck_id = dk.id ORDER BY d.id ASC LIMIT 1) AS legacy_document_id,
 			a.name, m.name, a.agent_type, a.repo,
 			s.code, s.role
 		FROM decks dk
