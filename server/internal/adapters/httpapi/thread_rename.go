@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -10,6 +11,11 @@ import (
 	"odea/server/internal/domain"
 	"odea/shared/apiv3"
 )
+
+type threadRenameEventData struct {
+	New string `json:"new"`
+	Old string `json:"old"`
+}
 
 // threadRenameResponse is a thread after a rename call. Fields follow the
 // sorted JSON names, the order the former map encoder used.
@@ -78,7 +84,8 @@ func (rt *Router) handleRenameThread(w http.ResponseWriter, r *http.Request) {
 			WriteError(w, r, rt.deps.Logger, fmt.Errorf("rename thread %d: %w", threadID, err))
 			return
 		}
-		sysMsgID := rt.insertThreadParitySystemMessage(r.Context(), th, fmt.Sprintf("Thread renamed to %q.", subj), "renamed", map[string]any{"old": th.Subject, "new": subj})
+		eventData, _ := json.Marshal(threadRenameEventData{New: subj, Old: th.Subject})
+		sysMsgID := rt.insertThreadParitySystemMessage(r.Context(), th, fmt.Sprintf("Thread renamed to %q.", subj), "renamed", eventData)
 		resp.Renamed = true
 		resp.SystemMessageID = &sysMsgID
 	}

@@ -905,6 +905,14 @@ export interface CandidatesResponse {
   thread_id?: number;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.capabilityDeclarationJSON */
+export interface CapabilityDeclarationJSON {
+  contract: Untyped;
+  declared_at: string | null;
+  tool: string | null;
+  version: string | null;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.capabilityEntryJSON */
 export interface CapabilityEntryJSON {
   state: string;
@@ -5169,10 +5177,36 @@ export interface SessionAnswerView {
   until: Untyped;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.sessionCapabilitiesResponse */
+export interface SessionCapabilitiesResponse {
+  agent_type: string;
+  capabilities: Record<string, CapabilityEntryJSON> | null;
+  code: string;
+  declaration: CapabilityDeclarationJSON | null;
+  effort: SessionEffortSummaryJSON | null;
+  handle: string;
+  launched: SessionLaunchedItemJSON[] | null;
+  metrics: SessionMetricsView;
+  quota: SessionQuotaSummaryJSON | null;
+  session_id: number;
+  source: string | null;
+  usage: SessionUsageSummaryJSON | null;
+  vocabulary_version: number;
+  waiting: string | null;
+  wake_mode: string;
+  wakeup: SessionWakeupSummaryJSON;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.sessionCapabilitiesSummaryJSON */
 export interface SessionCapabilitiesSummaryJSON {
   no: Record<string, string> | null;
   yes: string[] | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.sessionEffortSummaryJSON */
+export interface SessionEffortSummaryJSON {
+  level: string;
+  source: string;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.sessionJSON */
@@ -5199,6 +5233,24 @@ export interface SessionJSON {
   presence?: Untyped;
   presence_note?: Untyped;
   presence_at?: Untyped;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.sessionLaunchedItemJSON */
+export interface SessionLaunchedItemJSON {
+  action_id: number;
+  code: string | null;
+  declared: boolean;
+  last_activity: string;
+  role: string | null;
+  session_id: number | null;
+  since: string;
+  thread: SessionLaunchedThreadJSON | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.sessionLaunchedThreadJSON */
+export interface SessionLaunchedThreadJSON {
+  id: number;
+  subject: string;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.sessionMetricAckEntryJSON */
@@ -5246,6 +5298,41 @@ export interface SessionMetricsMeasured {
 
 /** Go: odea/server/internal/adapters/httpapi.sessionMetricsView */
 export type SessionMetricsView = SessionMetricsFailed | SessionMetricsMeasured;
+
+/** Go: odea/server/internal/adapters/httpapi.sessionQuotaSummaryJSON */
+export interface SessionQuotaSummaryJSON {
+  provider: string;
+  tool_account: string;
+  windows: SessionQuotaWindowJSON[] | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.sessionQuotaWindowJSON */
+export interface SessionQuotaWindowJSON {
+  measured_at: string;
+  resets_at: string | null;
+  scope: string;
+  unit: string;
+  utilization: number | null;
+  window: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.sessionUsageSummaryJSON */
+export interface SessionUsageSummaryJSON {
+  at: string | null;
+  cache_read: number;
+  cache_write: number;
+  input: number;
+  output: number;
+  requests: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.sessionWakeupSummaryJSON */
+export interface SessionWakeupSummaryJSON {
+  mode: string;
+  reason: string;
+  source: string;
+  yes: boolean;
+}
 
 /** Go: odea/server/internal/adapters/httpapi.sessionWelcomeJSON */
 export interface SessionWelcomeJSON {
@@ -6106,6 +6193,12 @@ export interface UiCloseActionSeenResponse {
   seen: boolean;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.uiDeckThreadResponse */
+export interface UiDeckThreadResponse {
+  deck_id: number;
+  thread_id: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.uiDetachToolAccountResponse */
 export interface UiDetachToolAccountResponse {
   ok: boolean;
@@ -6243,6 +6336,12 @@ export interface UiMeUser {
   platform_admin: boolean;
   state: string;
   created_at: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiMessageThreadResponse */
+export interface UiMessageThreadResponse {
+  message_id: number;
+  thread_id: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiNetworkLink */
@@ -7609,7 +7708,7 @@ export interface Routes {
   'GET /api/v3/sessions': ListSessionsResponseJSON;
   'GET /api/v3/sessions/me': SessionJSON;
   'GET /api/v3/sessions/{session_id}': SessionJSON;
-  'GET /api/v3/sessions/{session_id}/capabilities': Record<string, Untyped> | null;
+  'GET /api/v3/sessions/{session_id}/capabilities': SessionCapabilitiesResponse;
   'GET /api/v3/sessions/{session_id}/served-welcome': ServedWelcomeJSON;
   'GET /api/v3/sessions/{session_id}/welcome': SessionWelcomeJSON;
   'GET /api/v3/threads': ListThreadsPayload;
@@ -7639,7 +7738,7 @@ export interface Routes {
   'GET /api/v3/ui/availabilities': AvailabilitiesListJSON;
   'GET /api/v3/ui/availabilities/{availability_id}/activity': UiAvailabilityActivityJSON;
   'GET /api/v3/ui/candidates': CandidatesResponse;
-  'GET /api/v3/ui/decks/{deck_id}/thread': Record<string, Untyped> | null;
+  'GET /api/v3/ui/decks/{deck_id}/thread': UiDeckThreadResponse;
   'GET /api/v3/ui/documents': DeckInboxPageJSON;
   'GET /api/v3/ui/documents/{document_id}': Record<string, Untyped> | null;
   'GET /api/v3/ui/for-you': ForYouPayloadJSON;
@@ -7653,7 +7752,7 @@ export interface Routes {
   'GET /api/v3/ui/machines/choices': MachineChoicesResponse;
   'GET /api/v3/ui/me': UiMeResponse;
   'GET /api/v3/ui/me/display': Record<string, Untyped> | null;
-  'GET /api/v3/ui/messages/{message_id}/thread': Record<string, Untyped> | null;
+  'GET /api/v3/ui/messages/{message_id}/thread': UiMessageThreadResponse;
   'GET /api/v3/ui/model-selection': ModelSelectionViewJSON;
   'GET /api/v3/ui/model-selection/panel': LevelsPanelJSON;
   'GET /api/v3/ui/network': UiNetworkResponse;

@@ -1,0 +1,37 @@
+# Frozen differences between server/api/openapi.v3.yaml and the answer routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+POST /api/v3/ui/answer $.message.answer: field missing from code
+POST /api/v3/ui/answer $.message.answered_at: field missing from code
+POST /api/v3/ui/answer $.message.attachment: field missing from code
+POST /api/v3/ui/answer $.message.author: type differs (code string, spec object)
+POST /api/v3/ui/answer $.message.deleted: field missing from code
+POST /api/v3/ui/answer $.message.deleted_at: field missing from code
+POST /api/v3/ui/answer $.message.deleted_by: field missing from code
+POST /api/v3/ui/answer $.message.deleted_reason: field missing from code
+POST /api/v3/ui/answer $.message.delivery: field missing from code
+POST /api/v3/ui/answer $.message.display: field missing from code
+POST /api/v3/ui/answer $.message.event: field missing from code
+POST /api/v3/ui/answer $.message.event_data: field missing from code
+POST /api/v3/ui/answer $.message.evidence: field missing from code
+POST /api/v3/ui/answer $.message.external: field missing from code
+POST /api/v3/ui/answer $.message.for: field missing from code
+POST /api/v3/ui/answer $.message.hidden: field missing from code
+POST /api/v3/ui/answer $.message.hidden_at: field missing from code
+POST /api/v3/ui/answer $.message.hidden_by: field missing from code
+POST /api/v3/ui/answer $.message.no_repository: field missing from code
+POST /api/v3/ui/answer $.message.options: field missing from code
+POST /api/v3/ui/answer $.message.reactions: field missing from code
+POST /api/v3/ui/answer $.message.recommended: field missing from code
+POST /api/v3/ui/answer $.message.removal: field missing from code
+POST /api/v3/ui/answer $.message.removal_reason: field missing from code
+POST /api/v3/ui/answer $.message.removed_at: field missing from code
+POST /api/v3/ui/answer $.message.reply_to_defaulted: field missing from code
+POST /api/v3/ui/answer $.message.request: field missing from code
+POST /api/v3/ui/answer $.message.secret: field missing from code
+POST /api/v3/ui/answer $.message.secret_like: field missing from code
+POST /api/v3/ui/answer $.message.summary: field missing from code
+POST /api/v3/ui/answer $.message.viewed_doc: field missing from code
+POST /api/v3/ui/answer $.message.viewed_doc_title: field missing from code
+POST /api/v3/ui/answer $.message.wakeup: field missing from code
+POST /api/v3/ui/answer $.message: spec lists no required keys, the code requires some
+POST /api/v3/ui/answer $: spec lists no required keys, the code requires some

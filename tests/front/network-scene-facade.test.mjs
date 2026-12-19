@@ -19,17 +19,17 @@ function exportedNames(src) {
   return names;
 }
 
-test('network-scene.js exports what app.js reads from the lazily loaded scene', () => {
-  const app = read('app.js');
+test('network-scene.js exports what app.js/screens.js read from the lazily loaded scene', () => {
+  const app = read('app.js') + '\n' + read('screens.js');
   const used = new Set();
   for (const m of app.matchAll(/\bsceneMod\.([A-Za-z_$][\w$]*)/g)) used.add(m[1]);
   // `m` is the scene module inside the lazy loader callbacks
   for (const m of app.matchAll(/loadSceneMod\(\)\.then\(\(m\)[^\n]*/g)) {
     for (const x of m[0].matchAll(/\bm\.([A-Za-z_$][\w$]*)\(/g)) used.add(x[1]);
   }
-  assert.ok(used.size >= 4, 'the scan found the scene members app.js reads');
+  assert.ok(used.size >= 4, 'the scan found the scene members screens.js reads');
   const have = exportedNames(read('network-scene.js'));
-  for (const n of used) assert.ok(have.has(n), `network-scene.js must export ${n} (read by app.js)`);
+  for (const n of used) assert.ok(have.has(n), `network-scene.js must export ${n} (read by screens.js)`);
 });
 
 test('network-scene.js exports what network.js imports from it', () => {

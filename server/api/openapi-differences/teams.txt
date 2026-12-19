@@ -1,0 +1,6 @@
+# Frozen differences between server/api/openapi.v3.yaml and the teams routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+DELETE /api/v3/ui/teams/{team_id}/members/{login} $: spec lists no required keys, the code requires some
+GET /api/v3/ui/teams/{team_id}/agents $: spec lists no required keys, the code requires some
+POST /api/v3/ui/teams/{team_id}/members $: spec lists no required keys, the code requires some
+route missing from spec: DELETE /api/v3/ui/teams/{team_id}

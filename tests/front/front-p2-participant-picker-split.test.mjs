@@ -50,11 +50,11 @@ test('every participant-picker module is registered in web/pwa/sw.js MODULES and
   for (const file of PICKER_FILES) {
     assert.ok(registered.has(file), `${file} must be registered in web/pwa/sw.js MODULES`);
   }
-  const facade = readText(path.join(JS_DIR, 'participant-picker.js'));
+  const pickerSources = PICKER_FILES.map((file) => readText(path.join(JS_DIR, file))).join('\n');
   for (const sub of SUB_MODULES) {
     assert.ok(
-      facade.includes(`'./${sub}'`) || facade.includes(`"./${sub}"`),
-      `participant-picker.js must import sibling module ./${sub}`,
+      pickerSources.includes(`'./${sub}'`) || pickerSources.includes(`"./${sub}"`),
+      `participant-picker modules must import sibling module ./${sub}`,
     );
   }
 });

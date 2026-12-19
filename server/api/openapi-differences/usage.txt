@@ -1,0 +1,45 @@
+# Frozen differences between server/api/openapi.v3.yaml and the usage routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/usage $.cache_efficiency: field missing from spec
+GET /api/v3/ui/usage $.custom_range: field missing from spec
+GET /api/v3/ui/usage $.launchers: nullable in code, not in spec
+GET /api/v3/ui/usage $.launchers[].id: field missing from code
+GET /api/v3/ui/usage $.launchers[].reasoning: field missing from code
+GET /api/v3/ui/usage $.launchers[].subject: field missing from code
+GET /api/v3/ui/usage $.launchers[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/usage $.models: nullable in code, not in spec
+GET /api/v3/ui/usage $.models[].id: field missing from code
+GET /api/v3/ui/usage $.models[].subject: field missing from code
+GET /api/v3/ui/usage $.models[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/usage $.quota_deltas: field missing from spec
+GET /api/v3/ui/usage $.repositories: nullable in code, not in spec
+GET /api/v3/ui/usage $.repositories[].id: field missing from code
+GET /api/v3/ui/usage $.repositories[].reasoning: field missing from code
+GET /api/v3/ui/usage $.repositories[].subject: field missing from code
+GET /api/v3/ui/usage $.repositories[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/usage $.sessions: nullable in code, not in spec
+GET /api/v3/ui/usage $.sessions[].account_label: field missing from spec
+GET /api/v3/ui/usage $.sessions[].agent_type: field missing from spec
+GET /api/v3/ui/usage $.sessions[].all_spaces: field missing from spec
+GET /api/v3/ui/usage $.sessions[].bars: nullable in code, not in spec
+GET /api/v3/ui/usage $.sessions[].by_reasoning: nullable in code, not in spec
+GET /api/v3/ui/usage $.sessions[].by_reasoning[].bars: nullable in code, not in spec
+GET /api/v3/ui/usage $.sessions[].by_reasoning[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/usage $.sessions[].cache_efficiency: field missing from spec
+GET /api/v3/ui/usage $.sessions[].code: field missing from spec
+GET /api/v3/ui/usage $.sessions[].context_nature: field missing from spec
+GET /api/v3/ui/usage $.sessions[].messages: field missing from spec
+GET /api/v3/ui/usage $.sessions[].messages_total: field missing from spec
+GET /api/v3/ui/usage $.sessions[].quota_share_pct: field missing from spec
+GET /api/v3/ui/usage $.sessions[].requests_measure: field missing from spec
+GET /api/v3/ui/usage $.sessions[].spaces: field missing from spec
+GET /api/v3/ui/usage $.sessions[].tool: field missing from spec
+GET /api/v3/ui/usage $.sessions[].tool_account_id: field missing from spec
+GET /api/v3/ui/usage $.sessions[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/usage $.threads: nullable in code, not in spec
+GET /api/v3/ui/usage $.threads[].name: field missing from code
+GET /api/v3/ui/usage $.threads[].reasoning: field missing from code
+GET /api/v3/ui/usage $.threads[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/usage $.totals: spec lists no required keys, the code requires some
+GET /api/v3/ui/usage $.until: field missing from spec
+GET /api/v3/ui/usage $: spec lists no required keys, the code requires some

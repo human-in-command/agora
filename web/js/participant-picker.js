@@ -3,10 +3,13 @@
  * the unified "New thread / Add to this thread" modal.
  *
  * This file is the facade: the window shell, the shared context and the
- * loading of offers. The picker is split into sibling modules —
+ * entry points. The picker is split into sibling modules —
+ * participant-picker-dom.js (modal and panel DOM builders),
+ * participant-picker-offers.js (offers, candidates, quotas, teams loading),
  * participant-picker-models.js (lines, model selector, quotas),
  * participant-picker-catalog.js (candidate cards, chips, footer),
- * participant-picker-launch.js (spawn configurator),
+ * participant-picker-launch.js (spawn selection and wiring),
+ * participant-picker-launch-ui.js (spawn configurator renderers),
  * participant-picker-folder.js (folder browser) and
  * participant-picker-submit.js (creation and append) — all wired through the
  * shared context object built here.
@@ -16,17 +19,12 @@
 
 import { tp } from './i18n-pure.js';
 import { api, h, navigate } from './core.js';
-import { lengthWarning } from './composer.js';
-import {
-  connectedMachines, initialMachine, isFirstThread, machineForRepo, machineRepos, offersWithoutModel, repoIndex, threadContext,
-  withoutBlockedTools,
-} from './machines-pure.js';
-import {
-  cachedArbitration, cachedQuotas, createModels, readArbitration, readQuotas,
-} from './participant-picker-models.js';
+import { cachedArbitration, cachedQuotas, createModels } from './participant-picker-models.js';
 import { createCatalog } from './participant-picker-catalog.js';
+import { buildLaunchPanel, buildModalShell, buildPlaceDom, buildThreadHeader } from './participant-picker-dom.js';
 import { createFolderBrowser } from './participant-picker-folder.js';
 import { createLaunch } from './participant-picker-launch.js';
+import { applyOffersUpdate, loadPickerData, loadPickerTeams } from './participant-picker-offers.js';
 import { createSubmit } from './participant-picker-submit.js';
 
 let open = null;
@@ -52,280 +50,6 @@ function createDraft(opts) {
     effortCle: null,
     touche: false,
   };
-}
-
-function buildThreadHeader(created, opts) {
-  const title = h('h2', { class: 'fp-h2', text: created ? tp('cp.new_thread') : tp('cp.add_here') });
-  const underTitle = h('div', { class: 'fp-under', hidden: !opts.sujet, text: opts.sujet || '' });
-  const closeBtnX = h('button', { type: 'button', class: 'fp-close-x', 'aria-label': tp('cp.close'), title: tp('cp.close_esc'), text: '✕' });
-  let openThreadOptions = false;
-
-  const subject = created ? h('input', {
-    type: 'text', maxlength: '200', class: 'nf-in fp-subject-in',
-    value: opts.sujetInitial || '',
-    placeholder: tp('cp.subject_ph'),
-    'aria-label': tp('cp.subject'),
-  }) : null;
-  const goal = created ? h('input', {
-    type: 'text', maxlength: '300', class: 'nf-in',
-    placeholder: tp('cp.goal_ph'),
-    'aria-label': tp('cp.goal'),
-  }) : null;
-  const scope = created ? h('select', { class: 'nf-in', 'aria-label': tp('cp.scope') },
-    h('option', { value: '', text: tp('cp.personal') })) : null;
-  const scopeBlock = created ? h('label', { class: 'nf-l', hidden: true },
-    h('span', { text: tp('cp.for') }), scope) : null;
-  const teamVisibilityBadge = created ? h('div', { class: 'fp-team-badge', hidden: true }) : null;
-  const threadOptionsZone = created ? h('div', { class: 'fp-options-thread alone', hidden: true },
-    h('label', { class: 'nf-l' }, h('span', { text: tp('cp.goal_opt') }), goal)) : null;
-  const threadOptionsBtn = created ? h('button', {
-    type: 'button', class: 'fp-subject-more',
-    text: tp('cp.more'),
-    onclick: () => {
-      openThreadOptions = !openThreadOptions;
-      threadOptionsZone.hidden = !openThreadOptions;
-      threadOptionsBtn.textContent = openThreadOptions ? tp('cp.less') : tp('cp.more');
-      if (openThreadOptions) goal.focus();
-    },
-  }) : null;
-  const headEl = h('div', { class: 'fp-head' },
-    h('div', { class: 'fp-head-top' }, h('div', null, title, underTitle), closeBtnX),
-    created ? h('div', { class: 'fp-subject-block' },
-      h('div', { class: 'fp-subject-head' },
-        h('span', { class: 'nf-l', text: tp('cp.subject') }),
-        threadOptionsBtn),
-      subject,
-      scopeBlock,
-      teamVisibilityBadge,
-      threadOptionsZone) : null);
-
-  return {
-    title, underTitle, closeBtnX, subject, goal, scope, scopeBlock,
-    teamVisibilityBadge, threadOptionsZone, threadOptionsBtn, headEl,
-  };
-}
-
-function buildPlaceDom(created) {
-  const barPlace = h('div', { class: 'fp-place-bar', hidden: true });
-  const reposQ = h('input', {
-    type: 'search', class: 'ppl-add-sel fp-projects-filter',
-    placeholder: tp('cp.filter_repos_ph'), 'aria-label': tp('cp.filter_repos'),
-  });
-  const reposPills = h('div', { class: 'fp-pills', role: 'listbox', 'aria-label': tp('cp.projects') });
-  const machZone = h('div', { class: 'fp-mach-deduced' });
-  const projectsBlock = h('div', { class: 'fp-projects' },
-    h('div', { class: 'fp-projects-head' },
-      h('span', { class: 'fp-projects-title', text: created ? tp('cp.which_project') : tp('cp.which_launch') }),
-      machZone),
-    reposPills,
-    reposQ);
-  return { barPlace, reposQ, reposPills, machZone, projectsBlock };
-}
-
-function buildModalShell(created, headEl) {
-  const doorL = h('button', { type: 'button', class: 'fp-door', 'aria-pressed': 'true' });
-  const doorS = h('button', { type: 'button', class: 'fp-door', 'aria-pressed': 'false' });
-  const doorP = h('button', { type: 'button', class: 'fp-door', 'aria-pressed': 'false' });
-  const carries = h('div', { class: 'fp-doors three' }, doorL, doorS, doorP);
-  const body = h('div', { class: 'fp-body', role: 'region', 'aria-live': 'polite' });
-
-  const chips = h('div', { class: 'fp-chips' });
-  const detailed = h('div', { class: 'fp-detailed' });
-  const inside = h('div', { class: 'fp-in', hidden: true },
-    h('span', { class: 'fp-tag', text: tp('cp.selected') }), chips, detailed);
-
-  const msgInitial = created ? h('textarea', {
-    class: 'ppl-add-sel lc-brief', rows: 2,
-    placeholder: tp('cp.first_msg_ph'),
-    'aria-label': tp('cp.first_msg'),
-  }) : null;
-  const initialMsgWarning = created ? lengthWarning(msgInitial) : null;
-  const initialMsgBlock = created ? h('div', { class: 'fp-msg-initial', hidden: true },
-    h('div', { class: 'fp-field-head' },
-      h('b', { text: tp('cp.first_msg') }),
-      h('span', { class: 'fp-field-opt', text: tp('cp.first_msg_hint') })),
-    msgInitial, initialMsgWarning) : null;
-
-  const status = h('div', { class: 'fp-status', role: 'status' });
-  const histo = h('input', { type: 'checkbox', checked: true });
-  const go = h('button', { class: 'btn primary', type: 'button', text: created ? tp('cp.create') : tp('cp.add_btn'), disabled: true });
-  const cancel = h('button', { type: 'button', class: 'btn', text: tp('cp.cancel') });
-  const summary = h('span', { class: 'fp-summary' });
-
-  const partsHead = h('div', { class: 'fp-parts-head' }, carries);
-  const parts = h('div', { class: 'fp-parts' }, body);
-  const footer = h('div', { class: 'fp-footer' }, summary,
-    h('span', { class: 'fp-footer-act' },
-      created ? null : h('label', { class: 'ppl-histo' }, histo, h('span', { text: tp('cp.with_history') })),
-      cancel, go));
-
-  const win = h('form', { class: 'fp-fen', role: 'dialog', 'aria-modal': 'true', novalidate: true },
-    headEl, partsHead, parts, inside, initialMsgBlock, status, footer);
-  const veil = h('div', { class: 'fp-veil' }, win);
-
-  return {
-    doorL, doorS, doorP, carries, body, chips, detailed, inside,
-    msgInitial, initialMsgWarning, initialMsgBlock, status, histo, go, cancel,
-    summary, partsHead, parts, footer, win, veil,
-  };
-}
-
-function buildLaunchPanel(ctx, created, inTeam) {
-  const { barPlace, projectsBlock } = ctx;
-  // Manual tool + model choice: folded behind its summary when arbitration levels lead the
-  // flow (createLaunch opens/closes it as the view arrives); the summary carries the active
-  // choice. Without levels, the `.no-levels` class hides the summary and it stands open.
-  const manualValue = h('span', { class: 'fp-manual-val' });
-  const manualOverride = h('details', { class: 'fp-manual-override', open: true },
-    h('summary', null, h('span', { class: 'fp-manual-lbl', text: tp('cp.manual_override') }), manualValue),
-    h('div', { class: 'fp-field-block' },
-      h('div', { class: 'fp-field-head' }, h('b', { text: tp('cp.tool_to_launch') })),
-      ctx.toolsGrid),
-    h('div', { class: 'fp-model-strip' },
-      h('div', { class: 'fp-model-col' },
-        h('span', { class: 'fp-mini-lbl', text: tp('cp.model') }),
-        ctx.bModelSel.el),
-      ctx.zoneEffortPills,
-      ctx.modelDescEl));
-  const firstFoldBtn = h('button', {
-    class: 'btn small', type: 'button', hidden: true,
-    'aria-expanded': 'false', dataset: { key: 'first-fold-toggle' },
-    onclick: () => { ctx.firstFolded = !ctx.firstFolded; ctx.updateSteps(); },
-  });
-  const launchPanel = h('div', { class: 'fp-porte-corp fp-launch-stream' },
-    barPlace,
-    projectsBlock,
-    ctx.nav,
-    ctx.arbitrationBlock,
-    manualOverride,
-    h('div', { class: 'fp-first-bar' }, firstFoldBtn),
-    h('div', { class: 'fp-input-grid' },
-      h('div', { class: 'fp-field-block fp-role-block' },
-        h('div', { class: 'fp-field-head' },
-          h('b', { text: tp('cp.name_in_thread') }),
-          h('span', { class: 'fp-field-opt', text: tp('cp.optional') })),
-        ctx.roleIn,
-        ctx.quickRoles),
-      h('div', { class: 'fp-field-block' },
-        h('div', { class: 'fp-field-head' },
-          h('b', { text: created ? tp('cp.first_msg_brief') : tp('cp.brief') }),
-          h('span', { class: 'fp-field-opt', text: inTeam ? tp('cp.brief_private') : tp('cp.optional') })),
-        ctx.brief,
-        ctx.briefWarning)),
-    h('div', { class: 'fp-batch-bar' }, ctx.note, ctx.addOther));
-
-  ctx.manualValue = manualValue;
-  ctx.manualOverride = manualOverride;
-  ctx.firstFoldBtn = firstFoldBtn;
-  ctx.launchPanel = launchPanel;
-  // First thread (#1039): only project + question stand out; levels, manual
-  // tool/model and role fold behind the toggle. Any other creation: full form.
-  ctx.updateFirstFold = () => {
-    const first = created && isFirstThread(ctx.hasThread);
-    const folded = first && ctx.firstFolded !== false;
-    launchPanel.classList.toggle('fp-first-thread', folded);
-    firstFoldBtn.hidden = !first;
-    firstFoldBtn.textContent = tp(folded ? 'cp.more_options' : 'cp.fewer_options');
-    firstFoldBtn.setAttribute('aria-expanded', String(!folded));
-  };
-  return launchPanel;
-}
-
-function applyOffersUpdate(ctx, data) {
-  const { draft, opts, created, lines } = ctx;
-  ctx.lastOffersData = data;
-  const allOnes = (data && data.offers) || [];
-  const allInd = (data && data.unavailable) || [];
-  const rawActive = data && data.active ? allOnes : [];
-  ctx.unavailableOnes = data && data.active ? allInd : [];
-  ctx.toolsRefs = [...allOnes, ...allInd];
-
-  if (!ctx.appliqueContext && rawActive.length) {
-    ctx.appliqueContext = true;
-    const threadCtx = threadContext(opts.participantsFil, rawActive);
-    if (threadCtx.depot || threadCtx.machine) ctx.inheritedPlace = threadCtx;
-    if (!draft.depot && threadCtx.depot) draft.depot = threadCtx.depot;
-    if (!draft.machine && threadCtx.machine) draft.machine = threadCtx.machine;
-    if (!created && draft.depot) ctx.choosePlaceOpen = false;
-    if (!ctx.chosenDoor && !rawActive.length) ctx.door = 'sessions';
-  }
-
-  // The Work / Personal filter applies on the server (`/ui/launch` keeps the prefilled
-  // repository; a thread's own launch read is never filtered).
-  ctx.offers = rawActive;
-  ctx.machinesWithoutOffer = (data && data.machines_without_offer) || [];
-  if (data && typeof data.has_thread === 'boolean') ctx.hasThread = data.has_thread;
-  ctx.byName = repoIndex(ctx.offers);
-  // A tool that knows no model it may run would be refused: said here, before sending.
-  const blocked = offersWithoutModel(ctx.offers);
-  ctx.byName.outils = withoutBlockedTools(ctx.byName.outils, blocked);
-  ctx.unavailableOnes = [...ctx.unavailableOnes, ...blocked.map((o) => ({
-    machine: o.machine, tool: o.tool, noModel: true,
-    reason: tp('cp.no_usable_model', { outil: ctx.toolLib(o.tool), machine: o.machine }),
-  }))];
-
-  const prefMach = (ctx.inheritedPlace && ctx.inheritedPlace.machine) || opts.machineInitiale || '';
-  const m = draft.depot
-    ? machineForRepo(ctx.offers, draft.depot, draft.machine, prefMach)
-    : (machineForRepo(ctx.offers, '', draft.machine, prefMach) || initialMachine(connectedMachines(ctx.offers), draft.machine));
-  if (m && m !== draft.machine) draft.machine = m;
-  if (draft.depot && !machineRepos(ctx.offers, draft.machine).some((d) => d.nom === draft.depot)
-    && !draft.dossier) {
-    draft.depot = '';
-    ctx.choosePlaceOpen = true;
-  }
-  ctx.ensureToolValid();
-  for (const l of lines) if (l.majOffre) l.majOffre();
-  ctx.paintAll();
-}
-
-async function loadPickerData(ctx) {
-  ctx.pendingWait = tp('cp.loading_lc');
-  ctx.paintAll();
-  ctx.status.textContent = '';
-  const [cands, launch, quotas, arb] = await Promise.all([
-    ctx.opts.candidats().catch((e) => {
-      if (e.status !== 401) ctx.status.textContent = (e.body && e.body.why) || tp('cp.unreadable_list');
-      return null;
-    }),
-    ctx.opts.lancement(true).catch(() => null),
-    readQuotas(),
-    readArbitration(),
-  ]);
-  ctx.latest = cands || { sessions: [], agents: [] };
-  ctx.quotasAccounts = quotas || [];
-  ctx.arbitrationView = arb || null;
-  ctx.pendingWait = '';
-  applyOffersUpdate(ctx, launch || { active: false, offers: [], unavailable: [] });
-}
-
-async function loadPickerTeams(ctx) {
-  if (!ctx.created) return;
-  let p;
-  try { p = await api('GET', '/api/v3/ui/people'); } catch (e) { return; }
-  const me = p.me && p.me.login;
-  const teams = [];
-  ctx.teamNames.clear();
-  for (const o of p.organizations || []) {
-    for (const t of o.teams || []) {
-      if ((t.members || []).includes(me)) {
-        const displayName = t.is_default && t.name === 'Général' ? tp('people.team_general') : t.name;
-        teams.push({ id: t.id, nom: `${o.name} › ${displayName}`, displayName, general: !!t.is_default });
-        ctx.teamNames.set(String(t.id), displayName);
-      }
-    }
-  }
-  while (ctx.scope.options.length > 1) ctx.scope.remove(1);
-  teams.forEach((c) => ctx.scope.appendChild(h('option', { value: String(c.id), text: c.nom })));
-  const preselect = ctx.opts.teamId != null && teams.some((c) => String(c.id) === String(ctx.opts.teamId));
-  ctx.scopeBlock.hidden = !preselect && teams.every((c) => c.general);
-  if (preselect) {
-    ctx.scope.value = String(ctx.opts.teamId);
-    ctx.updateSentenceAndFooter();
-  } else if (ctx.scopeBlock.hidden) {
-    ctx.scope.value = '';
-    ctx.updateSentenceAndFooter();
-  }
 }
 
 function bindPickerEvents(ctx, showDoor) {

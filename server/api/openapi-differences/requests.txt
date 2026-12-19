@@ -1,0 +1,52 @@
+# Frozen differences between server/api/openapi.v3.yaml and the requests routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/requests/{message_id} $.answered_at: field missing from code
+GET /api/v3/requests/{message_id} $.attachment: field missing from code
+GET /api/v3/requests/{message_id} $.author.machine: field missing from code
+GET /api/v3/requests/{message_id} $.author.repo: field missing from code
+GET /api/v3/requests/{message_id} $.author.session_id: field missing from code
+GET /api/v3/requests/{message_id} $.author: nullable in code, not in spec
+GET /api/v3/requests/{message_id} $.author: spec lists no required keys, the code requires some
+GET /api/v3/requests/{message_id} $.deleted: field missing from code
+GET /api/v3/requests/{message_id} $.deleted_at: field missing from code
+GET /api/v3/requests/{message_id} $.deleted_by: field missing from code
+GET /api/v3/requests/{message_id} $.deleted_reason: field missing from code
+GET /api/v3/requests/{message_id} $.delivery: field missing from code
+GET /api/v3/requests/{message_id} $.display: field missing from code
+GET /api/v3/requests/{message_id} $.event: field missing from code
+GET /api/v3/requests/{message_id} $.event_data: field missing from code
+GET /api/v3/requests/{message_id} $.evidence: field missing from code
+GET /api/v3/requests/{message_id} $.external: field missing from code
+GET /api/v3/requests/{message_id} $.for: field missing from code
+GET /api/v3/requests/{message_id} $.hidden: field missing from code
+GET /api/v3/requests/{message_id} $.hidden_at: field missing from code
+GET /api/v3/requests/{message_id} $.hidden_by: field missing from code
+GET /api/v3/requests/{message_id} $.kind: field missing from code
+GET /api/v3/requests/{message_id} $.no_repository: field missing from code
+GET /api/v3/requests/{message_id} $.reactions: field missing from code
+GET /api/v3/requests/{message_id} $.removal_reason: field missing from code
+GET /api/v3/requests/{message_id} $.removed_at: field missing from code
+GET /api/v3/requests/{message_id} $.reply_to: field missing from code
+GET /api/v3/requests/{message_id} $.reply_to_defaulted: field missing from code
+GET /api/v3/requests/{message_id} $.secret: field missing from code
+GET /api/v3/requests/{message_id} $.secret_like: field missing from code
+GET /api/v3/requests/{message_id} $.text: field missing from spec
+GET /api/v3/requests/{message_id} $.thread.state: field missing from code
+GET /api/v3/requests/{message_id} $.thread.type: field missing from code
+GET /api/v3/requests/{message_id} $.thread: spec lists no required keys, the code requires some
+GET /api/v3/requests/{message_id} $.viewed_doc: field missing from code
+GET /api/v3/requests/{message_id} $.viewed_doc_title: field missing from code
+GET /api/v3/requests/{message_id} $.wakeup: field missing from code
+GET /api/v3/requests/{message_id} $: spec lists no required keys, the code requires some
+POST /api/v3/requests/{message_id}/release $: spec lists no required keys, the code requires some
+POST /api/v3/requests/{message_id}/take $.liaison_thread_id: field missing from spec
+POST /api/v3/requests/{message_id}/take $: spec lists no required keys, the code requires some
+POST /api/v3/requests/{message_id}/withdraw $.removal: field missing from code
+POST /api/v3/requests/{message_id}/withdraw $.withdrawal: field missing from spec
+POST /api/v3/requests/{message_id}/withdraw $: spec lists no required keys, the code requires some
+POST /api/v3/requests/{request_id}/status $: spec lists no required keys, the code requires some
+POST /api/v3/ui/requests/{message_id}/release $.liaison_thread_id: field missing from code
+POST /api/v3/ui/requests/{message_id}/release $: spec lists no required keys, the code requires some
+POST /api/v3/ui/requests/{message_id}/take $: spec lists no required keys, the code requires some
+route missing from spec: GET /api/v3/ui/requests/{message_id}
+route missing from spec: POST /api/v3/ui/requests/{request_id}/{action}

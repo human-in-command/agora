@@ -1,0 +1,14 @@
+# Frozen differences between server/api/openapi.v3.yaml and the recent routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/ui/recent $.deliveries: nullable in code, not in spec
+GET /api/v3/ui/recent $.deliveries[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/recent $.items: nullable in code, not in spec
+GET /api/v3/ui/recent $.items[].at: field missing from spec
+GET /api/v3/ui/recent $.items[].author: field missing from spec
+GET /api/v3/ui/recent $.items[].created_at: field missing from spec
+GET /api/v3/ui/recent $.items[].kind: field missing from spec
+GET /api/v3/ui/recent $.items[].public_name_source: field missing from spec
+GET /api/v3/ui/recent $.items[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/recent $.messages: field missing from spec
+GET /api/v3/ui/recent $.server_time: field missing from spec
+GET /api/v3/ui/recent $: spec lists no required keys, the code requires some

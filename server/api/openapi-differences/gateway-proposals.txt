@@ -1,0 +1,4 @@
+# Frozen differences between server/api/openapi.v3.yaml and the gateway-proposals routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+route missing from spec: POST /api/v3/ui/gateway-proposals/{id}/approve
+route missing from spec: POST /api/v3/ui/gateway-proposals/{id}/reject

@@ -1,0 +1,50 @@
+# Frozen differences between server/api/openapi.v3.yaml and the gateway routes of the code.
+# The list only shrinks; see AGENT_GUIDES/api-contract.md.
+GET /api/v3/gateway/documents/{doc_id} $: spec lists no required keys, the code requires some
+GET /api/v3/gateway/thread $.allowed: nullable in code, not in spec
+GET /api/v3/gateway/thread $.documents: nullable in code, not in spec
+GET /api/v3/gateway/thread $.documents[]: spec lists no required keys, the code requires some
+GET /api/v3/gateway/thread $.documents_cut: field missing from spec
+GET /api/v3/gateway/thread $.header: field missing from spec
+GET /api/v3/gateway/thread $.messages: nullable in code, not in spec
+GET /api/v3/gateway/thread $.messages[].access: nullable in code, not in spec
+GET /api/v3/gateway/thread $.messages[].access: spec lists no required keys, the code requires some
+GET /api/v3/gateway/thread $.messages[].author_handle: field missing from spec
+GET /api/v3/gateway/thread $.messages[]: spec lists no required keys, the code requires some
+GET /api/v3/gateway/thread $.permissions: field missing from spec
+GET /api/v3/gateway/thread $.token: field missing from spec
+GET /api/v3/gateway/thread $: spec lists no required keys, the code requires some
+GET /api/v3/gateway/wait $.allowed: nullable in code, not in spec
+GET /api/v3/gateway/wait $.documents: nullable in code, not in spec
+GET /api/v3/gateway/wait $.documents[]: spec lists no required keys, the code requires some
+GET /api/v3/gateway/wait $.documents_cut: field missing from spec
+GET /api/v3/gateway/wait $.header: field missing from spec
+GET /api/v3/gateway/wait $.messages: nullable in code, not in spec
+GET /api/v3/gateway/wait $.messages[].access: nullable in code, not in spec
+GET /api/v3/gateway/wait $.messages[].access: spec lists no required keys, the code requires some
+GET /api/v3/gateway/wait $.messages[].author_handle: field missing from spec
+GET /api/v3/gateway/wait $.messages[]: spec lists no required keys, the code requires some
+GET /api/v3/gateway/wait $.permissions: field missing from spec
+GET /api/v3/gateway/wait $.token: field missing from spec
+GET /api/v3/gateway/wait $: spec lists no required keys, the code requires some
+POST /api/v3/gateway/activate $.allowed: nullable in code, not in spec
+POST /api/v3/gateway/activate $.documents: nullable in code, not in spec
+POST /api/v3/gateway/activate $.documents[]: spec lists no required keys, the code requires some
+POST /api/v3/gateway/activate $.documents_cut: field missing from spec
+POST /api/v3/gateway/activate $.messages: nullable in code, not in spec
+POST /api/v3/gateway/activate $.messages[].access: nullable in code, not in spec
+POST /api/v3/gateway/activate $.messages[].access: spec lists no required keys, the code requires some
+POST /api/v3/gateway/activate $.messages[].author_handle: field missing from spec
+POST /api/v3/gateway/activate $.messages[]: spec lists no required keys, the code requires some
+POST /api/v3/gateway/activate $.permissions: field missing from spec
+POST /api/v3/gateway/activate $: spec lists no required keys, the code requires some
+POST /api/v3/gateway/documents $.title: field missing from spec
+POST /api/v3/gateway/documents $.version: field missing from spec
+POST /api/v3/gateway/documents $: spec lists no required keys, the code requires some
+POST /api/v3/gateway/messages $.author: field missing from spec
+POST /api/v3/gateway/messages $.content: field missing from spec
+POST /api/v3/gateway/messages $.reply_to: field missing from spec
+POST /api/v3/gateway/messages $.thread_id: field missing from spec
+POST /api/v3/gateway/messages $: spec lists no required keys, the code requires some
+route missing from spec: GET /api/v3/gateway/me
+route missing from spec: POST /api/v3/gateway/ask
