@@ -489,3 +489,44 @@ func TestLaunchResumeContextAndRateLimitLifecycle(t *testing.T) {
 		t.Fatalf("terminate: %q %v", msg, err)
 	}
 }
+
+func TestDefaultModelsWindowsFollowTheKnownTable(t *testing.T) {
+	want := map[string]int{
+		"mistral-large-4-0":  1_048_576,
+		"mistral-5-0-flash":  1_048_576,
+		"mistral-5-0-nano":   1_048_576,
+		"mistral-medium-3.5": 262_144,
+	}
+	got := DefaultModels()
+	if len(got) != len(want) {
+		t.Fatalf("DefaultModels() = %+v, want %d models", got, len(want))
+	}
+	defaults := 0
+	for _, m := range got {
+		if m.Window != want[m.ID] {
+			t.Errorf("%s window = %d, want %d", m.ID, m.Window, want[m.ID])
+		}
+		if m.Default {
+			defaults++
+		}
+	}
+	if defaults != 1 || !got[0].Default {
+		t.Fatalf("exactly the first model must be the default: %+v", got)
+	}
+}
+
+func TestFallbackWindowForModel(t *testing.T) {
+	for id, want := range map[string]int{
+		"mistral-large-4-0":       mistralWindow1M,
+		" Mistral-5-0-Flash ":     mistralWindow1M,
+		"mistral-5-flash":         mistralWindow1M,
+		"mistral-5-0-nano":        mistralWindow1M,
+		"mistral-medium-3.5":      mistralWindow256K,
+		"devstral-2":              mistralWindow256K,
+		"mistral-vibe-cli-latest": mistralWindow256K,
+	} {
+		if got := fallbackWindowForModel(id); got != want {
+			t.Errorf("fallbackWindowForModel(%q) = %d, want %d", id, got, want)
+		}
+	}
+}
