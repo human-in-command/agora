@@ -2,6 +2,7 @@ package opencode
 
 import (
 	"agora/connector/internal/contract"
+	"agora/connector/internal/tools/turnspine"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -245,5 +246,61 @@ func TestWatcherAgainstSettle(t *testing.T) {
 	defer a.Mu.Unlock()
 	if c.Tokens.Requests != 20 || c.Tokens.Turns != 1 {
 		t.Fatalf("%+v", c.Tokens)
+	}
+}
+
+// An unnamed turn never recounts a closed count.
+func TestEmptyKeyOnAClosedCountDoesNothing(t *testing.T) {
+	a, c, ev, _ := countTestTurn(t)
+	a.openCount(c, ev)
+	a.settleCount(c, turnKey(ev), stepLine)
+	a.settleCount(c, "", stepLine+stepLine)
+	if c.Tokens.Requests != 1 || c.Tokens.Turns != 1 {
+		t.Fatalf("recounted: %+v", c.Tokens)
+	}
+}
+
+// The key told by the base is used once and forgotten: a later turn never
+// inherits it.
+func TestSettlingKeyIsUsedOnce(t *testing.T) {
+	a, c, ev, _ := countTestTurn(t)
+	a.noteSettling(c, ev)
+	a.noteResult(c, Result{}, stepLine)
+	if c.settling != "" {
+		t.Fatalf("a stale key is left behind: %q", c.settling)
+	}
+	if c.Counted == nil || c.Counted.Key != turnKey(ev) || c.Tokens.Requests != 1 {
+		t.Fatalf("%+v %+v", c.Counted, c.Tokens)
+	}
+}
+
+// The key is written and read under the agent's lock (run with -race).
+func TestSettlingKeyIsLocked(t *testing.T) {
+	a, c, ev, _ := countTestTurn(t)
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < 50; i++ {
+			a.noteSettling(c, ev)
+		}
+	}()
+	for i := 0; i < 50; i++ {
+		a.noteResult(c, Result{}, "")
+	}
+	wg.Wait()
+}
+
+// The base reaches the adapter's hook through the shared core.
+func TestSettlingHookIsWired(t *testing.T) {
+	a, c, ev, _ := countTestTurn(t)
+	var spine turnspine.Spine[*conversation] = &a.Core
+	k, ok := any(spine).(turnspine.TurnSettling[*conversation])
+	if !ok {
+		t.Fatal("the core must offer the settling hook")
+	}
+	k.SpineSettling(c, ev)
+	if c.settling != turnKey(ev) {
+		t.Fatalf("hook not wired: %q", c.settling)
 	}
 }

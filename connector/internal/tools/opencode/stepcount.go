@@ -111,6 +111,14 @@ func readTail(path string, offset int64) (string, int64, bool) {
 	return string(b), info.Size(), true
 }
 
+// noteSettling: the Settling hook of the base — the key of the persisted turn a
+// readopted fold is about to count, kept until that fold uses it.
+func (a *Agent) noteSettling(c *conversation, ev *persistedTurn) {
+	a.Mu.Lock()
+	c.settling = turnKey(ev)
+	a.Mu.Unlock()
+}
+
 // openCount: the count of a turn starts with the turn (its watcher, also after a
 // restart): the state names this turn, so that the end of a turn finds its own
 // state and never one of another turn.
@@ -182,7 +190,9 @@ func (a *Agent) settleCount(c *conversation, key, output string) {
 	defer a.Mu.Unlock()
 	st := c.Counted
 	switch {
-	case key == "" && st != nil && !st.Done:
+	case key == "" && st != nil && st.Done:
+		return // no turn named: never a recount
+	case key == "" && st != nil:
 		key = st.Key
 	case st != nil && st.Key != key:
 		st = nil

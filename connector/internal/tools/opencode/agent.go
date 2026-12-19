@@ -41,8 +41,6 @@ type conversation struct {
 	settling        string        // runtime: the key of the turn being folded in (see stepcount.go)
 }
 
-// SpineSettling: turnspine.TurnSettling — the turn a readopted fold is about to count.
-func (c *conversation) SpineSettling(ev *persistedTurn) { c.settling = turnKey(ev) }
 
 // Agent: the OpenCode adapter — the embedded turnspine.Core is the shared agent
 // core; opencode adds its own (welcome sheet, version cache, model catalog).
@@ -103,6 +101,7 @@ func (a *Agent) wire() {
 	a.Resumable = a.resumable
 	a.PrepareTurn = a.prepareTurn
 	a.Watch = a.watchTurnHook
+	a.Settling = a.noteSettling
 	a.FirstRetry = a.firstRetry
 	a.QuotaReport = a.quotaReportHook
 }

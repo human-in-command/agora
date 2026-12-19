@@ -35,9 +35,9 @@ func (a *Agent) noteResult(c *conversation, r Result, output string) {
 		return
 	}
 	a.Mu.Lock()
-	key := c.settling
-	if ev := c.SpinePersisted(); key == "" && ev != nil {
-		key = turnKey(ev)
+	key := turnKey(c.SpinePersisted()) // a live turn names itself; a readopted one was named by the base
+	if key == "" {
+		key = c.settling
 	}
 	c.settling = ""
 	a.Mu.Unlock()
