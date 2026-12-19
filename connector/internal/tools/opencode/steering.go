@@ -307,6 +307,7 @@ func (a *Agent) livePort(key string) (*serverPort, *persistedTurn, *conversation
 func (a *Agent) SteerWaiting(key string) bool {
 	p, ev, _ := a.livePort(key)
 	if p == nil {
+		a.watchAttach(key)
 		return false
 	}
 	tk := turnKey(ev)
@@ -322,6 +323,52 @@ func (a *Agent) SteerWaiting(key string) bool {
 	}
 	a.startPolling(tk, key, book)
 	return true
+}
+
+// turnInFlight: a turn of this conversation runs (its process is alive, its end not
+// written) — whether or not its server and session are known yet.
+func (a *Agent) turnInFlight(key string) bool {
+	a.Mu.Lock()
+	c := a.Convs[key]
+	if c == nil || c.SpineTerminated() {
+		a.Mu.Unlock()
+		return false
+	}
+	ev := c.SpinePersisted()
+	a.Mu.Unlock()
+	return ev != nil && ev.Errors != "" && a.alive(ev.PID, ev.Start) && !turnIsClosed(ev.Errors)
+}
+
+// watchAttach: a message waits while a turn runs but its session is not attached yet (the
+// cold start of the server). Nothing else would hand it over before the end of the turn:
+// the turn is watched until its session attaches, then the waiting messages are handed once.
+func (a *Agent) watchAttach(key string) {
+	if !a.turnInFlight(key) {
+		return // no turn: the queue starts one that carries the messages itself
+	}
+	a.smu.Lock()
+	if a.attaching == nil {
+		a.attaching = map[string]bool{}
+	}
+	if a.attaching[key] {
+		a.smu.Unlock()
+		return
+	}
+	a.attaching[key] = true
+	a.smu.Unlock()
+	a.SpineInBackground(func() {
+		defer func() {
+			a.smu.Lock()
+			delete(a.attaching, key)
+			a.smu.Unlock()
+		}()
+		for a.turnInFlight(key) {
+			if p, _, _ := a.livePort(key); p != nil && a.SteerWaiting(key) {
+				return
+			}
+			a.waitSteer()
+		}
+	})
 }
 
 // startPolling: while hands wait to be seen, the server is asked now and then.
