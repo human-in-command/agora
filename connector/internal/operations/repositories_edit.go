@@ -12,7 +12,12 @@ import (
 func (g *Operations) reposDescribe(target string, a A, text *string) (Output, error) {
 	repo, _, err := g.resolveRepo(target)
 	if err != nil {
-		// Create the project first if it does not exist yet.
+		// Refuse before creating: an unknown field must not leave a
+		// half-created project behind.
+		body, err := sheetWriteBodyForDescribe(a, text, nil, target)
+		if err != nil {
+			return Output{}, err
+		}
 		createBody := pyjson.O("display_name", target)
 		if v := a.s("remote"); v != "" {
 			createBody.Set("remote", v)
@@ -33,17 +38,36 @@ func (g *Operations) reposDescribe(target string, a A, text *string) (Output, er
 		if err != nil {
 			return Output{}, err
 		}
+		return g.putSheet(repo, body)
 	}
-	body, err := buildSheetBody(a, text, repo)
+	body, err := sheetWriteBodyForDescribe(a, text, repo, "")
 	if err != nil {
 		return Output{}, err
+	}
+	return g.putSheet(repo, body)
+}
+
+// sheetWriteBodyForDescribe builds the sheet body of a describe, adding the
+// remote, the display name and base_version 0 when they are not set.
+func sheetWriteBodyForDescribe(a A, text *string, existing *pyjson.Object, displayName string) (*pyjson.Object, error) {
+	body, err := buildSheetBody(a, text, existing)
+	if err != nil {
+		return nil, err
 	}
 	if v := strings.TrimSpace(a.s("remote")); v != "" {
 		body.Set("remote", v)
 	}
+	if displayName != "" {
+		body.Set("display_name", displayName)
+	}
 	if !body.Has("base_version") {
 		body.Set("base_version", int64(0))
 	}
+	return body, nil
+}
+
+// putSheet writes a sheet and returns the standard success line.
+func (g *Operations) putSheet(repo *pyjson.Object, body *pyjson.Object) (Output, error) {
 	r, raw, err := g.sending("PUT", "/api/v3/projects/"+s(repo.Get("id"))+"/sheet", body)
 	if err != nil {
 		return Output{}, err

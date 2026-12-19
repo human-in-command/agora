@@ -20858,6 +20858,10 @@ components:
             maxLength: 40
           - type: 'null'
           title: Project Key
+        remote:
+          type: string
+          title: Remote
+          description: Git remote URL; changes the project's canonical key.
         reason:
           type: string
           maxLength: 300
