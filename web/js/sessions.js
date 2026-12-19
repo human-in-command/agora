@@ -1,4 +1,3 @@
-// typecheck-ceiling: 9
 /*
  * Odea v2 — the user's interface, sessions.js:
  * the "Sessions" screen: all sessions, whatever their threads, to end them by hand: nothing
@@ -57,6 +56,7 @@ let endedPage = 1;
 let openView = readStore(VIEW_STORE) === 'liste' ? 'liste' : 'colonnes';
 const SORT_MODES = new Set(SORTS.map(([id]) => id));
 let sortBy = SORT_MODES.has(readStore(SORT_STORE)) ? readStore(SORT_STORE) : 'activite';   // activity (server order), context, tokens or cost; remembered
+/** @type {Record<string, string[]>} */
 let filters = {};              // the choices of the filter bar (filter-bar-pure.js)
 let search = '';               // the words typed in it
 let oneColumn = '';            // the only column shown ('': the three of them)
@@ -255,6 +255,7 @@ const tables = createSessionTables(viewCtx);
 
 // The page is mounted once: the filter bar keeps its node, so that what is typed or opened
 // there survives the rereads.
+/** @type {{ bar: ReturnType<typeof createFilterBar>, head: HTMLElement, sort: HTMLElement, alert: HTMLElement, body: HTMLElement, dock: HTMLElement, page?: HTMLElement } | null} */
 let zones = null;
 
 function mountPage() {
@@ -272,7 +273,8 @@ function render() {
   if (!el || !last) return;
   if (!zones) mountPage();
   if (!zones.page.isConnected) clear(el).appendChild(zones.page);
-  const focus = zones.page.contains(document.activeElement) ? document.activeElement.dataset.fb : null;
+  const focus = zones.page.contains(document.activeElement)
+    ? /** @type {HTMLElement} */ (document.activeElement).dataset.fb : null;
   followPath();
   // The Work / Personal filter applies on the server: the sessions come filtered.
   const everyOne = last.data.sessions || [];
@@ -352,7 +354,7 @@ function render() {
     appendAll(clear(zones.dock), [nextDock]);
   }
   if (focus && !zones.page.contains(document.activeElement)) {
-    [...zones.page.querySelectorAll('[data-fb]')].find((n) => n.dataset.fb === focus)?.focus({ preventScroll: true });
+    /** @type {HTMLElement[]} */ ([...zones.page.querySelectorAll('[data-fb]')]).find((n) => n.dataset.fb === focus)?.focus({ preventScroll: true });
   }
 }
 
@@ -382,7 +384,7 @@ async function actionsList(s0) {
     items: sessionItems(s, {
       // the same full menu as the card of a thread and the Network sheet; "Remove from this
       // thread" greyed here (outside a thread).
-      ouvrirFil: () => openThreadWith(s, openStrip, { fermer: closeStrip }),
+      ouvrirFil: () => /** @type {(s: Parameters<typeof openThreadWith>[0], open?: unknown, opts?: unknown) => Promise<void>} */ (openThreadWith)(s, openStrip, { fermer: closeStrip }),
       ajouterAFil: () => openStrip(threadAAddStrip(s, { fermer: closeStrip, apres: reread })),
       // hand off, read the handoff.
       relayer: () => openStrip(handoffStrip(s, { fermer: closeStrip, apres: reread })),

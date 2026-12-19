@@ -1,4 +1,3 @@
-// typecheck-ceiling: 5
 /*
  * Odea v2 — the user's interface, activity.js:
  * session activity on screen:
@@ -133,7 +132,7 @@ function point(state) { return h('i', { class: `act-p ${state}`, 'aria-hidden': 
 function listLine(s, now, state) {
   // A session that is working because of a recent message may have no activity known from
   // the connector.
-  const l = stateLine(s, now) || {};
+  const l = stateLine(s, now) || /** @type {Partial<NonNullable<ReturnType<typeof stateLine>>>} */ ({});
   const what = [s.repo && s.repo !== 'aucun' ? s.repo : null, l.detail,
     l.depuisS != null ? duration(l.depuisS) : null].filter(Boolean).join(' · ');
   const k = kTokens(tokensPerHour(s));
@@ -201,7 +200,7 @@ function armTop() {
     btn.setAttribute('aria-expanded', 'true');
   });
   document.addEventListener('click', (ev) => {
-    if (!pop.hidden && !ev.target.closest('#activite')) closePop();
+    if (!pop.hidden && !/** @type {Element} */ (ev.target).closest('#activite')) closePop();
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !pop.hidden) { closePop(); btn.focus(); }
@@ -467,7 +466,7 @@ export function startActivity() {
   if (!armedAction) {
     armedAction = true;
     window.addEventListener('odea:change', (ev) => {
-      const d = ev && ev.detail;
+      const d = ev && /** @type {CustomEvent} */ (ev).detail;
       if (!d || (!d.sessions && !d.fil)) return;
       // The stream's signals are coalesced (agora#94); a user's action still rereads twice
       // (at once, then after the server settled).

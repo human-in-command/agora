@@ -1,4 +1,3 @@
-// typecheck-ceiling: 4
 /*
  * Odea v2 — admin-logins.js:
  * Connection log (`loadLogins`) and signed-in user sign-in methods / passkey management
@@ -152,10 +151,15 @@ function addForm(reload, say) {
       code.value = '';
       state.textContent = tp('admin.follow_browser');
       const PKC = window.PublicKeyCredential;
-      const publicKey = typeof PKC.parseCreationOptionsFromJSON === 'function'
-        ? PKC.parseCreationOptionsFromJSON(o.options) : creationOptions(o.options);
-      const cred = await navigator.credentials.create({ publicKey });
-      const json = typeof cred.toJSON === 'function' ? cred.toJSON() : credentialJson(cred);
+      const publicKey = /** @type {PublicKeyCredentialCreationOptions} */ (
+        typeof PKC.parseCreationOptionsFromJSON === 'function'
+          ? PKC.parseCreationOptionsFromJSON(o.options) : creationOptions(o.options)
+      );
+      const cred = /** @type {PublicKeyCredential & { toJSON?: () => unknown }} */ (
+        await navigator.credentials.create({ publicKey })
+      );
+      const json = typeof cred.toJSON === 'function' ? cred.toJSON()
+        : credentialJson(/** @type {import('./passkeys-pure.js').PasskeyCredential} */ (/** @type {unknown} */ (cred)));
       await api('POST', '/api/v3/ui/passkeys/register', { ceremony: o.ceremony, credential: json });
       reload();
     } catch (e) {
