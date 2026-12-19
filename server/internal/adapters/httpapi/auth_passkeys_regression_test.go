@@ -45,18 +45,18 @@ func TestSetInterfaceCookie_HTTPSAndHTTP(t *testing.T) {
 func TestHandleUILogout_CSRFAndSecureHostCookieClear(t *testing.T) {
 	rt := &Router{deps: Dependencies{Clock: ports.RealClock{}}}
 
-	// Missing X-Agora-Interface header must be rejected with 403.
+	// Missing X-Odea-Interface header must be rejected with 403.
 	recNoHdr := httptest.NewRecorder()
 	reqNoHdr := httptest.NewRequest(http.MethodPost, "https://odea.example.com/api/v3/ui/logout", nil)
 	rt.handleUILogout(recNoHdr, reqNoHdr)
 	if recNoHdr.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 without X-Agora-Interface header, got %d", recNoHdr.Code)
+		t.Fatalf("expected 403 without X-Odea-Interface header, got %d", recNoHdr.Code)
 	}
 
-	// With X-Agora-Interface: 1, __Host-odea_interface must be cleared with Secure=true.
+	// With X-Odea-Interface: 1, __Host-odea_interface must be cleared with Secure=true.
 	recOK := httptest.NewRecorder()
 	reqOK := httptest.NewRequest(http.MethodPost, "https://odea.example.com/api/v3/ui/logout", nil)
-	reqOK.Header.Set("X-Agora-Interface", "1")
+	reqOK.Header.Set("X-Odea-Interface", "1")
 	rt.handleUILogout(recOK, reqOK)
 	if recOK.Code != http.StatusOK {
 		t.Fatalf("expected 200 on logout, got %d", recOK.Code)

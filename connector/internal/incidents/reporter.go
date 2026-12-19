@@ -185,7 +185,7 @@ func (r *Reporter) ReportSync(ctx context.Context, inc Incident) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Agora-Token", tok)
+	req.Header.Set("X-Odea-Token", tok)
 	req.Header.Set("User-Agent", "odea-connector/1")
 
 	resp, err := r.httpClient().Do(req)

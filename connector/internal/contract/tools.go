@@ -16,32 +16,32 @@ type Tool interface {
 	Version(s *LocalSession) string
 }
 
-// Delivers: agora/session.wake.push.
+// Delivers: odea/session.wake.push.
 type Delivers interface {
 	OpenDelivery(s *LocalSession, sig Signal) (Delivery, error)
 	DeliverCondition(s *LocalSession) string
 }
 
-// ReadsContext: agora/session.context.read.
+// ReadsContext: odea/session.context.read.
 type ReadsContext interface {
 	ReadContext(s *LocalSession) (*Context, error)
 	ReadContextCondition(s *LocalSession) string
 }
 
-// ReadsModel: agora/session.model.read.
+// ReadsModel: odea/session.model.read.
 type ReadsModel interface {
 	ReadModel(s *LocalSession) (string, error)
 	ReadModelCondition(s *LocalSession) string
 }
 
 // ReadsReasoning: the reasoning level the session serves, read with its
-// model (under agora/session.model.read, without a capability of its own);
+// model (under odea/session.model.read, without a capability of its own);
 // "": unknown. Optional: only ZCode holds it.
 type ReadsReasoning interface {
 	ReadReasoning(s *LocalSession) string
 }
 
-// SetsReasoning: agora/session.effort.set — change on the fly the
+// SetsReasoning: odea/session.effort.set — change on the fly the
 // reasoning level the living session serves; the effect shows at the next
 // turn (the measurement only moves at the rendered turn). The condition says
 // why it cannot (a session without the on-the-fly operation), "": nothing to
@@ -53,7 +53,7 @@ type SetsReasoning interface {
 	SetReasoningCondition(s *LocalSession) string
 }
 
-// ReadsTurnState: agora/session.busy.read.
+// ReadsTurnState: odea/session.busy.read.
 type ReadsTurnState interface {
 	ReadTurnState(s *LocalSession) (inTurn bool, known bool, err error)
 	ReadTurnStateCondition(s *LocalSession) string
@@ -90,7 +90,7 @@ type Activity struct {
 	PermissionDescription string
 }
 
-// ReadsActivity: agora/session.activity.read. `connu` false: the tool cannot
+// ReadsActivity: odea/session.activity.read. `connu` false: the tool cannot
 // say it now (the connector sends "inconnu").
 type ReadsActivity interface {
 	ReadActivity(s *LocalSession) (a Activity, known bool, err error)
@@ -114,13 +114,13 @@ type Tokens struct {
 	WithRequests                         bool
 }
 
-// ReadsTokens: agora/session.tokens.read. nil: nothing counted yet.
+// ReadsTokens: odea/session.tokens.read. nil: nothing counted yet.
 type ReadsTokens interface {
 	ReadTokens(s *LocalSession) (*Tokens, error)
 	ReadTokensCondition(s *LocalSession) string
 }
 
-// AnswersPermission: agora/session.permission.answer. The tool calls the hook
+// AnswersPermission: odea/session.permission.answer. The tool calls the hook
 // shim at each permission it asks; the hook shim declares it to Odea
 // through the machine's service (PermissionService), waits for the human's
 // answer, and hands it to the tool through AnswerPermission. The connector
@@ -134,32 +134,32 @@ type AnswersPermission interface {
 	AnswerPermissionCondition(s *LocalSession) string
 }
 
-// Compacts: agora/session.compact.trigger.
+// Compacts: odea/session.compact.trigger.
 type Compacts interface {
 	Compact(s *LocalSession) error
 	CompactCondition(s *LocalSession) string
 }
 
-// Launches: agora/host.session.spawn. Errors: *Refusal, *Failure.
+// Launches: odea/host.session.spawn. Errors: *Refusal, *Failure.
 type Launches interface {
 	Launch(l Launch) (*LaunchedSession, error)
 	LaunchCondition(inst *Installation) string
 }
 
-// Terminates: agora/session.terminate. `lancee`: `job`, `binaire`.
+// Terminates: odea/session.terminate. `lancee`: `job`, `binaire`.
 type Terminates interface {
 	Terminate(launched map[string]any) (string, error)
 	TerminateCondition(inst *Installation) string
 }
 
-// The sub-capabilities of agora/session.terminate: the machine finds a
+// The sub-capabilities of odea/session.terminate: the machine finds a
 // session it did not spawn again by its tool key, or by its process.
 const (
 	ModeKey = "cle"
 	ModePID = "pid"
 )
 
-// EndOutsideLaunch: an agora/session.terminate action for a session the
+// EndOutsideLaunch: an odea/session.terminate action for a session the
 // machine did not spawn (`parametres.mode` = "hors_lancement", contract in
 // Odea's README, spawn and terminate section). Zero: unknown.
 type EndOutsideLaunch struct {
@@ -181,13 +181,13 @@ type ReportedEnd struct {
 
 // TerminatesOutsideLaunch: optional, the termination of a session the machine
 // did not spawn. The modes it holds are declared through SubCapabilities (on
-// agora/session.terminate); the connector only calls with a declared mode.
+// odea/session.terminate); the connector only calls with a declared mode.
 // Errors: *Refusal (nothing was stopped), *Failure.
 type TerminatesOutsideLaunch interface {
 	TerminateOutsideLaunch(f EndOutsideLaunch) (*ReportedEnd, error)
 }
 
-// ListsSessions: agora/host.sessions.list.
+// ListsSessions: odea/host.sessions.list.
 type ListsSessions interface {
 	ListSessions() ([]LocalSession, error)
 	ListSessionsCondition(inst *Installation) string

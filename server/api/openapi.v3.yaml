@@ -13,20 +13,20 @@ info:
     - Canonical routes in `paths` are the target contract for the Go server implementation.
 
     - Transitional Python compatibility aliases (such as /api/v3/repositories/* aliasing /api/v3/projects/*) are listed under
-    `x-agora-transitional-aliases` rather than duplicated in `paths`.
+    `x-odea-transitional-aliases` rather than duplicated in `paths`.
 
-    - Operator UI routes that mirror an agent endpoint carry `x-agora-ui-mirror-of` so both can share a single domain handler
+    - Operator UI routes that mirror an agent endpoint carry `x-odea-ui-mirror-of` so both can share a single domain handler
     with distinct auth contexts.
 
     - Review decks (/decks/*) and single markdown documents (/documents/*) are distinct resources; their parallel lifecycle
-    actions (archive, restore, pin, unpin) carry `x-agora-parallel-of`.'
-  x-agora-schema-version: 116
-x-agora-audit-summary:
+    actions (archive, restore, pin, unpin) carry `x-odea-parallel-of`.'
+  x-odea-schema-version: 116
+x-odea-audit-summary:
   canonical_operations: 348
   transitional_aliases: 33
   ui_mirror_pairs: 47
   decks_documents_parallel: 8
-x-agora-transitional-aliases:
+x-odea-transitional-aliases:
 - method: GET
   alias: /api/v3/repositories
   canonical: /api/v3/projects
@@ -2605,10 +2605,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-  /api/v3/onboarding/agora/{version}/{target}:
+  /api/v3/onboarding/odea/{version}/{target}:
     get:
       operationId: get_onboarding_agora_version_target
-      summary: Get onboarding/agora/<version>/<target>
+      summary: Get onboarding/odea/<version>/<target>
       tags:
       - machines
       security: []
@@ -5497,7 +5497,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/archive
       tags:
       - agents
-      x-agora-parallel-of: /api/v3/threads/{thread_id}/documents/{document_id}/archive
+      x-odea-parallel-of: /api/v3/threads/{thread_id}/documents/{document_id}/archive
       security:
       - MachineToken: []
         SessionHeader: []
@@ -5716,7 +5716,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/pin
       tags:
       - agents
-      x-agora-parallel-of: /api/v3/threads/{thread_id}/documents/{document_id}/pin
+      x-odea-parallel-of: /api/v3/threads/{thread_id}/documents/{document_id}/pin
       security:
       - MachineToken: []
         SessionHeader: []
@@ -5868,7 +5868,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/restore
       tags:
       - agents
-      x-agora-parallel-of: /api/v3/threads/{thread_id}/documents/{document_id}/restore
+      x-odea-parallel-of: /api/v3/threads/{thread_id}/documents/{document_id}/restore
       security:
       - MachineToken: []
         SessionHeader: []
@@ -5904,7 +5904,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/unpin
       tags:
       - agents
-      x-agora-parallel-of: /api/v3/threads/{thread_id}/documents/{document_id}/unpin
+      x-odea-parallel-of: /api/v3/threads/{thread_id}/documents/{document_id}/unpin
       security:
       - MachineToken: []
         SessionHeader: []
@@ -8210,7 +8210,7 @@ paths:
       summary: Get forge-aliases (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/forge-aliases
+      x-odea-ui-mirror-of: /api/v3/forge-aliases
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -8830,7 +8830,7 @@ paths:
       summary: Get me/display (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/me/display
+      x-odea-ui-mirror-of: /api/v3/me/display
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -8858,7 +8858,7 @@ paths:
       summary: Set or update me/display (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/me/display
+      x-odea-ui-mirror-of: /api/v3/me/display
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -9614,7 +9614,7 @@ paths:
       summary: Get projects (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects
+      x-odea-ui-mirror-of: /api/v3/projects
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -9654,7 +9654,7 @@ paths:
       summary: Create or trigger projects (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects
+      x-odea-ui-mirror-of: /api/v3/projects
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -9718,7 +9718,7 @@ paths:
       summary: Create or trigger projects/same (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects/same
+      x-odea-ui-mirror-of: /api/v3/projects/same
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -9747,7 +9747,7 @@ paths:
       summary: Get projects/<repo_id> (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects/{repo_id}
+      x-odea-ui-mirror-of: /api/v3/projects/{repo_id}
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -9777,7 +9777,7 @@ paths:
       summary: Create or trigger projects/<repo_id>/dispute (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects/{repo_id}/dispute
+      x-odea-ui-mirror-of: /api/v3/projects/{repo_id}/dispute
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -9909,7 +9909,7 @@ paths:
       summary: Set or update projects/<repo_id>/presences/<machine> (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects/{repo_id}/presences/{machine}
+      x-odea-ui-mirror-of: /api/v3/projects/{repo_id}/presences/{machine}
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -9951,7 +9951,7 @@ paths:
       summary: Set or update projects/<repo_id>/sheet (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects/{repo_id}/sheet
+      x-odea-ui-mirror-of: /api/v3/projects/{repo_id}/sheet
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -9987,7 +9987,7 @@ paths:
       summary: Create or trigger projects/<repo_id>/sheet/check (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects/{repo_id}/sheet/check
+      x-odea-ui-mirror-of: /api/v3/projects/{repo_id}/sheet/check
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -10064,7 +10064,7 @@ paths:
       summary: Create or trigger projects/<repo_id>/unmerge (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects/{repo_id}/unmerge
+      x-odea-ui-mirror-of: /api/v3/projects/{repo_id}/unmerge
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -10094,7 +10094,7 @@ paths:
       summary: Create or trigger projects/<repo_id>/verify (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/projects/{repo_id}/verify
+      x-odea-ui-mirror-of: /api/v3/projects/{repo_id}/verify
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -10464,7 +10464,7 @@ paths:
       summary: Get services (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/services
+      x-odea-ui-mirror-of: /api/v3/services
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -10505,7 +10505,7 @@ paths:
       summary: Create or trigger services (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/services
+      x-odea-ui-mirror-of: /api/v3/services
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -10667,7 +10667,7 @@ paths:
       summary: Create or trigger sessions/<session_id>/effort (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/sessions/{session_id}/effort
+      x-odea-ui-mirror-of: /api/v3/sessions/{session_id}/effort
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11097,7 +11097,7 @@ paths:
       summary: Create or trigger threads (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads
+      x-odea-ui-mirror-of: /api/v3/threads
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11126,7 +11126,7 @@ paths:
       summary: Set or update threads/<thread_id>/access (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/access
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/access
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11162,7 +11162,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/attachments (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/attachments
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/attachments
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11252,7 +11252,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/attachments/<attachment_id>/archive (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/attachments/{attachment_id}/archive
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/attachments/{attachment_id}/archive
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11329,7 +11329,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/attachments/<attachment_id>/restore (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/attachments/{attachment_id}/restore
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/attachments/{attachment_id}/restore
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11365,7 +11365,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/blocks/<block_id>/move (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/blocks/{block_id}/move
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/blocks/{block_id}/move
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11407,7 +11407,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/blocks/<block_id>/proposals (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/blocks/{block_id}/proposals
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/blocks/{block_id}/proposals
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11456,7 +11456,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/blocks/<block_id>/remarks (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/blocks/{block_id}/remarks
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/blocks/{block_id}/remarks
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11505,7 +11505,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/blocks/<block_id>/status (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/blocks/{block_id}/status
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/blocks/{block_id}/status
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11580,8 +11580,8 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/archive (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/archive
-      x-agora-parallel-of: /api/v3/ui/threads/{thread_id}/documents/{document_id}/archive
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/archive
+      x-odea-parallel-of: /api/v3/ui/threads/{thread_id}/documents/{document_id}/archive
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11626,7 +11626,7 @@ paths:
       summary: Attach an existing document (deck) to a target thread (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/attach
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/attach
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11787,7 +11787,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/files (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/files
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/files
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11857,8 +11857,8 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/pin (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/pin
-      x-agora-parallel-of: /api/v3/ui/threads/{thread_id}/documents/{document_id}/pin
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/pin
+      x-odea-parallel-of: /api/v3/ui/threads/{thread_id}/documents/{document_id}/pin
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11894,7 +11894,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/remarks (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/remarks
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/remarks
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -11943,8 +11943,8 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/restore (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/restore
-      x-agora-parallel-of: /api/v3/ui/threads/{thread_id}/documents/{document_id}/restore
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/restore
+      x-odea-parallel-of: /api/v3/ui/threads/{thread_id}/documents/{document_id}/restore
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12028,8 +12028,8 @@ paths:
       summary: Create or trigger threads/<thread_id>/decks/<document_id>/unpin (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/unpin
-      x-agora-parallel-of: /api/v3/ui/threads/{thread_id}/documents/{document_id}/unpin
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/decks/{document_id}/unpin
+      x-odea-parallel-of: /api/v3/ui/threads/{thread_id}/documents/{document_id}/unpin
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12142,7 +12142,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/documents/<document_id>/archive (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/documents/{document_id}/archive
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/documents/{document_id}/archive
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12219,7 +12219,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/documents/<document_id>/pin (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/documents/{document_id}/pin
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/documents/{document_id}/pin
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12255,7 +12255,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/documents/<document_id>/restore (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/documents/{document_id}/restore
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/documents/{document_id}/restore
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12291,7 +12291,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/documents/<document_id>/unpin (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/documents/{document_id}/unpin
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/documents/{document_id}/unpin
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12327,7 +12327,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/join (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/join
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/join
       security:
       - MachineToken: []
       parameters:
@@ -12419,7 +12419,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/leave (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/leave
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/leave
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12580,7 +12580,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/open-to-team (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/open-to-team
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/open-to-team
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12616,7 +12616,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/participants (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/participants
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/participants
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12652,7 +12652,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/participants/removal (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/participants/removal
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/participants/removal
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12810,7 +12810,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/proposals/<proposal_id>/accept (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/proposals/{proposal_id}/accept
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/proposals/{proposal_id}/accept
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12855,7 +12855,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/proposals/<proposal_id>/reject (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/proposals/{proposal_id}/reject
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/proposals/{proposal_id}/reject
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12900,7 +12900,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/remarks/<remark_id>/reopen (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/remarks/{remark_id}/reopen
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/remarks/{remark_id}/reopen
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -12945,7 +12945,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/remarks/<remark_id>/resolve (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/remarks/{remark_id}/resolve
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/remarks/{remark_id}/resolve
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -13028,7 +13028,7 @@ paths:
       summary: Get threads/<thread_id>/sheets (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/sheets
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/sheets
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -13099,7 +13099,7 @@ paths:
       summary: Create or trigger threads/<thread_id>/wakeups (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/wakeups
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/wakeups
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -13170,7 +13170,7 @@ paths:
       summary: Delete or withdraw threads/<thread_id>/wakeups/<number> (UI)
       tags:
       - interface
-      x-agora-ui-mirror-of: /api/v3/threads/{thread_id}/wakeups/{number}
+      x-odea-ui-mirror-of: /api/v3/threads/{thread_id}/wakeups/{number}
       security:
       - InterfaceCookie: []
       - MachineToken: []
@@ -13653,12 +13653,12 @@ components:
     MachineToken:
       type: apiKey
       in: header
-      name: X-Agora-Token
+      name: X-Odea-Token
       description: Machine or operator authentication token.
     SessionHeader:
       type: apiKey
       in: header
-      name: X-Agora-Session
+      name: X-Odea-Session
       description: Active agent session identifier or code.
     InterfaceCookie:
       type: apiKey
@@ -13668,7 +13668,7 @@ components:
     GatewayToken:
       type: apiKey
       in: header
-      name: X-Agora-Gateway
+      name: X-Odea-Gateway
       description: Time-limited guest gateway access token.
   schemas:
     ErrorResponse:

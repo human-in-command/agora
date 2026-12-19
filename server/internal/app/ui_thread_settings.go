@@ -169,7 +169,7 @@ func (s *UIService) OpenThreadToTeam(ctx context.Context, actor domain.Actor, th
 		return domain.Unauthorized(
 			apiv3.CodeSessionRequired,
 			"An authenticated agent session or UI operator is required.",
-			"Provide X-Agora-Session alongside X-Agora-Token.",
+			"Provide X-Odea-Session alongside X-Odea-Token.",
 		)
 	}
 	if !confirm {

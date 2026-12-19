@@ -35,7 +35,7 @@ const listOpenCreditSessionsSQL = `
 		       EXISTS (
 		           SELECT 1 FROM actions ta
 		           WHERE ta.target_session_id = s.id
-		             AND ta.type IN ('agora/session.terminate', 'terminate')
+		             AND ta.type IN ('odea/session.terminate', 'terminate')
 		             AND ta.state IN ('requested', 'in_progress')
 		       ),
 		       (SELECT COUNT(*)::int FROM handoffs ha
@@ -61,15 +61,15 @@ const listOpenCreditSessionsSQL = `
 		       EXISTS (
 		           SELECT 1 FROM actions la
 		           WHERE la.target_session_id = s.id
-		             AND la.type IN ('agora/host.session.spawn', 'launch')
+		             AND la.type IN ('odea/host.session.spawn', 'launch')
 		       ),
 		       (SELECT la.origin_thread_id FROM actions la
 		        WHERE la.target_session_id = s.id
-		          AND la.type IN ('agora/host.session.spawn', 'launch')
+		          AND la.type IN ('odea/host.session.spawn', 'launch')
 		        ORDER BY la.id DESC LIMIT 1),
 		       COALESCE((SELECT la.parameters->>'brief' FROM actions la
 		        WHERE la.target_session_id = s.id
-		          AND la.type IN ('agora/host.session.spawn', 'launch')
+		          AND la.type IN ('odea/host.session.spawn', 'launch')
 		        ORDER BY la.id DESC LIMIT 1), ''),
 		       NOT ` +
 	firstTurnOverSQL +
@@ -77,7 +77,7 @@ const listOpenCreditSessionsSQL = `
 		       EXISTS (
 		           SELECT 1 FROM actions la
 		           WHERE la.target_session_id = s.id
-		             AND la.type IN ('agora/host.session.spawn', 'launch')
+		             AND la.type IN ('odea/host.session.spawn', 'launch')
 		             AND la.parameters->>'choice' = 'odea'
 		             AND (
 		                 (la.state IN ('requested', 'in_progress') AND la.requested_at > $2)
@@ -105,10 +105,10 @@ const listOpenCreditSessionsSQL = `
 		       COALESCE(
 		         (SELECT la.parameters FROM actions la
 		          WHERE la.id = s.spawn_action_id
-		            AND la.type IN ('agora/host.session.spawn', 'launch', 'spawn')),
+		            AND la.type IN ('odea/host.session.spawn', 'launch', 'spawn')),
 		         (SELECT la.parameters FROM actions la
 		          WHERE s.spawn_action_id IS NULL AND la.target_session_id = s.id
-		            AND la.type IN ('agora/host.session.spawn', 'launch', 'spawn')
+		            AND la.type IN ('odea/host.session.spawn', 'launch', 'spawn')
 		          ORDER BY la.id DESC LIMIT 1))
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id

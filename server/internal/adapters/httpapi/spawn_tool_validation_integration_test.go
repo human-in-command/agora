@@ -69,7 +69,7 @@ func TestSpawnToolValidationAndAsyncFailureEchoIntegration(t *testing.T) {
 		"display_name":      "Operator",
 		"organization_name": "Test Org",
 		"personal_code":     "operator-secret-code-1234",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -83,8 +83,8 @@ func TestSpawnToolValidationAndAsyncFailureEchoIntegration(t *testing.T) {
 		t.Fatal("missing interface cookie")
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	enrResp, enrBody := rtJSON(t, srv, http.MethodPost, "/api/v3/enroll", map[string]any{
@@ -113,7 +113,7 @@ func TestSpawnToolValidationAndAsyncFailureEchoIntegration(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	// Declare installations on worker-host, and exclude codex via choices.
 	resp, raw := rtJSON(t, srv, http.MethodPut, "/api/v3/connector/installations", map[string]any{

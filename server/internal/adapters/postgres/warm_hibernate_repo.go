@@ -33,7 +33,7 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 		           SELECT 1
 		           FROM actions la
 		           LEFT JOIN installations li ON li.id = la.target_installation_id
-		           WHERE la.type IN ('agora/host.session.spawn', 'spawn')
+		           WHERE la.type IN ('odea/host.session.spawn', 'spawn')
 		             AND la.state IN ('done', 'in_progress')
 		             AND (
 		                 (s.spawn_action_id IS NOT NULL AND la.id = s.spawn_action_id)
@@ -63,7 +63,7 @@ func (r *WorkerRepo) ListWarmHibernateCandidates(ctx context.Context) ([]ports.W
 		       EXISTS (
 		           SELECT 1 FROM actions act
 		           WHERE act.target_session_id = s.id
-		             AND act.type IN ('agora/session.terminate', 'terminate')
+		             AND act.type IN ('odea/session.terminate', 'terminate')
 		             AND act.state IN ('requested', 'in_progress')
 		       ) AS has_pending_terminate,
 		       EXISTS (

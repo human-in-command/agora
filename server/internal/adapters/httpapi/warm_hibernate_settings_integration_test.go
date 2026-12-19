@@ -55,7 +55,7 @@ func TestWarmHibernateOperatorSettingsAPI_PG17(t *testing.T) {
 		"display_name":      "Hibernate Settings",
 		"organization_name": "Org Hib",
 		"personal_code":     "hib-settings-secret-1234",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -66,8 +66,8 @@ func TestWarmHibernateOperatorSettingsAPI_PG17(t *testing.T) {
 		}
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	// 1. Defaults on GET /api/v3/ui/settings/auto-handoff and GET /api/v3/ui/me.

@@ -177,7 +177,7 @@ export async function sendFile(path, file) {
   let res;
   try {
     res = await fetch(path, { method: 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'X-Agora-Interface': '1',
+      headers: { 'X-Odea-Interface': '1',
         'Content-Type': file.type || 'application/octet-stream' }, body: file });
   } catch (e) {
     throw new ApiError(0, { error: 'reseau', why: tp('core.agora_unresponsive'),
@@ -202,7 +202,7 @@ export async function readFile(path) {
   let res;
   try {
     res = await fetch(path, { credentials: 'same-origin', cache: 'no-store',
-      headers: { 'X-Agora-Interface': '1' } });
+      headers: { 'X-Odea-Interface': '1' } });
   } catch (e) {
     throw new ApiError(0, { error: 'reseau', why: tp('core.agora_unresponsive'),
       what_to_do: tp('core.retry_shortly') });

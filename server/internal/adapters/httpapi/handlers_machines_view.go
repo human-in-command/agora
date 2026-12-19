@@ -195,9 +195,9 @@ func collectInstallationDecl(
 	for cid, rawVal := range pres {
 		instCapsOut[cid] = buildPresentCapabilityEntryFromRaw(cid, rawVal)
 		switch cid {
-		case "agora/host.session.spawn":
+		case "odea/host.session.spawn":
 			lvl += 4
-		case "agora/session.terminate":
+		case "odea/session.terminate":
 			lvl += 2
 		}
 	}

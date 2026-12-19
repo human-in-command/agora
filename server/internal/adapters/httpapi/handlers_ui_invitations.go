@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	interfaceHeaderName  = "X-Agora-Interface"
+	interfaceHeaderName  = "X-Odea-Interface"
 	interfaceHeaderValue = "1"
 )
 
@@ -18,7 +18,7 @@ func requireInterfaceHeader(r *http.Request) error {
 	if strings.TrimSpace(r.Header.Get(interfaceHeaderName)) != interfaceHeaderValue {
 		return domain.Forbidden(
 			apiv3.CodeInterfaceHeaderMiss,
-			"This route requires the X-Agora-Interface: 1 header.",
+			"This route requires the X-Odea-Interface: 1 header.",
 			"Send the request from the web interface.",
 		)
 	}

@@ -344,7 +344,7 @@ func (r *WorkerRepo) ListPendingHandoffEnds(ctx context.Context) ([]ports.Worker
 		           SELECT 1
 		           FROM actions la
 		           LEFT JOIN installations li ON li.id = la.target_installation_id
-		           WHERE la.type IN ('agora/host.session.spawn', 'launch')
+		           WHERE la.type IN ('odea/host.session.spawn', 'launch')
 		             AND NOT (
 		                 la.result IS NOT NULL
 		                 AND length(btrim(COALESCE(la.result->>'session_id', ''))) > 0
@@ -372,7 +372,7 @@ func (r *WorkerRepo) ListPendingHandoffEnds(ctx context.Context) ([]ports.Worker
 		       (SELECT la.origin_thread_id
 		        FROM actions la
 		        LEFT JOIN installations li ON li.id = la.target_installation_id
-		        WHERE la.type IN ('agora/host.session.spawn', 'launch')
+		        WHERE la.type IN ('odea/host.session.spawn', 'launch')
 		          AND NOT (
 		              la.result IS NOT NULL
 		              AND length(btrim(COALESCE(la.result->>'session_id', ''))) > 0

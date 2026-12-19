@@ -143,12 +143,12 @@ func TestOpusAuditO6UIParityIntegration(t *testing.T) {
 		}
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + ownerTok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + ownerTok,
+		"X-Odea-Interface": "1",
 	}
 	memberHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + memberTok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + memberTok,
+		"X-Odea-Interface": "1",
 	}
 
 	// Seed machine, human agent, worker agent, open session, and a thread for erase tests.
@@ -362,7 +362,7 @@ func TestOpusAuditO6UIParityIntegration(t *testing.T) {
 		}
 		invCode := body["code"].(string)
 
-		// Preview without X-Agora-Interface header -> 403.
+		// Preview without X-Odea-Interface header -> 403.
 		resp, _ = doJSON(http.MethodPost, "/api/v3/ui/invitations/preview", map[string]any{"code": invCode}, nil)
 		if resp.StatusCode != http.StatusForbidden {
 			t.Fatalf("preview without header: got %d", resp.StatusCode)
@@ -370,7 +370,7 @@ func TestOpusAuditO6UIParityIntegration(t *testing.T) {
 
 		// Preview with header (no session cookie) succeeds.
 		resp, body = doJSON(http.MethodPost, "/api/v3/ui/invitations/preview",
-			map[string]any{"code": invCode}, map[string]string{"X-Agora-Interface": "1"})
+			map[string]any{"code": invCode}, map[string]string{"X-Odea-Interface": "1"})
 		if resp.StatusCode != http.StatusOK || body["organization"] != "Acme Core" || body["email"] != "invitee.one@example.test" {
 			t.Fatalf("preview invitation: got %d %v", resp.StatusCode, body)
 		}
@@ -378,7 +378,7 @@ func TestOpusAuditO6UIParityIntegration(t *testing.T) {
 		// Accept invitation as new user creates account and sets session cookie.
 		resp, body = doJSON(http.MethodPost, "/api/v3/ui/invitations/accept",
 			map[string]any{"code": invCode, "display_name": "Invitee One", "personal_code": "correct-horse-99"},
-			map[string]string{"X-Agora-Interface": "1"})
+			map[string]string{"X-Odea-Interface": "1"})
 		if resp.StatusCode != http.StatusOK || body["new_user"] != true || body["authenticated"] != true {
 			t.Fatalf("accept invitation new user: got %d %v", resp.StatusCode, body)
 		}
@@ -394,8 +394,8 @@ func TestOpusAuditO6UIParityIntegration(t *testing.T) {
 			t.Fatalf("expected odea_interface cookie on new user accept")
 		}
 		inviteeHeaders := map[string]string{
-			"Cookie":            "odea_interface=" + inviteeCookie,
-			"X-Agora-Interface": "1",
+			"Cookie":           "odea_interface=" + inviteeCookie,
+			"X-Odea-Interface": "1",
 		}
 
 		// Regular member cannot create a team -> 403.

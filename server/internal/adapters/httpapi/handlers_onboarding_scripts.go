@@ -96,7 +96,7 @@ func (rt *Router) serveOnboardingBinaryFile(w http.ResponseWriter, r *http.Reque
 
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", entry.File))
-	w.Header().Set("X-Agora-Sha256", entry.SHA256)
+	w.Header().Set("X-Odea-Sha256", entry.SHA256)
 	http.ServeContent(w, r, entry.File, info.ModTime(), f)
 }
 
@@ -143,7 +143,7 @@ mkdir -p "$dest"
 chmod 700 "$HOME/.odea"
 tmp="$dest/odea.download"
 trap 'rm -f "$tmp"' EXIT
-curl -fsS "$URL/api/v3/onboarding/agora/$VERSION/$target" -o "$tmp"
+curl -fsS "$URL/api/v3/onboarding/odea/$VERSION/$target" -o "$tmp"
 if command -v sha256sum >/dev/null 2>&1; then
   got=$(sha256sum "$tmp" | cut -d' ' -f1)
 else
@@ -203,7 +203,7 @@ $Dest = Join-Path $env:USERPROFILE '.odea\bin'
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null
 $Tmp = Join-Path $Dest 'odea.download'
 $Exe = Join-Path $Dest 'odea.exe'
-Invoke-WebRequest -UseBasicParsing -Uri "$Url/api/v3/onboarding/agora/$Version/$Target" -OutFile $Tmp
+Invoke-WebRequest -UseBasicParsing -Uri "$Url/api/v3/onboarding/odea/$Version/$Target" -OutFile $Tmp
 $Got = (Get-FileHash -Algorithm SHA256 -Path $Tmp).Hash.ToLower()
 if ($Got -ne $Digests[$Target]) {
   Remove-Item -Force $Tmp

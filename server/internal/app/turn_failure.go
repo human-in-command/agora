@@ -37,7 +37,7 @@ func (s *OrchestrationService) ReportTurnFailure(ctx context.Context, actor doma
 		return TurnFailureResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may report failed turns.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	key := strings.TrimSpace(in.SessionKey)
@@ -310,7 +310,7 @@ func (s *OrchestrationService) ReportTurnSuccess(ctx context.Context, actor doma
 		return domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may report successful turns.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	key := strings.TrimSpace(sessionKey)

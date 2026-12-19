@@ -29,7 +29,7 @@ type uiSessionBuildContext struct {
 // effort, from what the connector declared for its tool on its machine, or for
 // the session itself, which wins.
 func supportsHotEffort(installationCaps, sessionCaps []byte) bool {
-	const key = "agora/session.effort.set"
+	const key = "odea/session.effort.set"
 	hot := false
 	for _, raw := range [][]byte{installationCaps, sessionCaps} {
 		_, present, missing := extractDeclarationMaps(raw)

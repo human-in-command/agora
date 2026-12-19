@@ -402,11 +402,11 @@ func (s *WorkerService) failOrphanAction(ctx context.Context, act ports.WorkerOr
 }
 
 func isLaunchActionType(t string) bool {
-	return t == "agora/host.session.spawn" || t == "launch"
+	return t == "odea/host.session.spawn" || t == "launch"
 }
 
 func isTerminateActionType(t string) bool {
-	return t == "agora/session.terminate" || t == "terminate"
+	return t == "odea/session.terminate" || t == "terminate"
 }
 
 func isCompactActionType(t string) bool {

@@ -33,7 +33,7 @@ func TestBuiltBodiesFollowServerContract(t *testing.T) {
 	m := &Metrics{Model: s("m"), ContextUsed: i(1), ContextMax: i(2), InTurn: b(true), MeasuredAt: s("x"),
 		Reasoning: s("max"), Nature: s(contract.NatureCumulative), State: s(contract.FailureState), Reason: s("r")}
 	p, a := ToOrderedDeclaration(map[string]contract.State{
-		"agora/session.busy.read": contract.Yes{Via: "x", Reliability: contract.Observed, Detail: "d"}})
+		"odea/session.busy.read": contract.Yes{Via: "x", Reliability: contract.Observed, Detail: "d"}})
 	item := &Item{SessionID: int64(1), Tool: "claude-code", Version: "1", Present: p, Missing: a, Metrics: m}
 	back := pyjson.Obj(accepted(t, "PUT", "/api/v3/connector/sessions/metrics",
 		pyjson.O("sessions", []any{item.View()})))

@@ -25,5 +25,5 @@ func BrowserCommand(address string) *exec.Cmd { return exec.Command("open", addr
 
 // WhyNot: the unported capability of the machine (`pourquoi_pas`).
 func (darwin) WhyNot() map[string]string {
-	return map[string]string{"agora/host.fs.browse": "macOS adapter not ported"}
+	return map[string]string{"odea/host.fs.browse": "macOS adapter not ported"}
 }

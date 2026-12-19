@@ -8,7 +8,7 @@ var _ contract.NotApplicable = (*Agent)(nil)
 // autonomous headless execution mode.
 func (*Agent) NotApplicable() map[string]string {
 	return map[string]string{
-		"agora/session.permission.answer": "runs with --always-approve without interactive permission prompts",
-		"agora/host.sessions.list":        "only conversations spawned by the connector are tracked",
+		"odea/session.permission.answer": "runs with --always-approve without interactive permission prompts",
+		"odea/host.sessions.list":        "only conversations spawned by the connector are tracked",
 	}
 }

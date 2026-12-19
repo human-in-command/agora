@@ -193,7 +193,7 @@ func (rt *Router) handleGetSessionMe(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
 			apiv3.CodeSessionRequired,
 			"An active session header is required for /api/v3/sessions/me.",
-			"Provide X-Agora-Session alongside X-Agora-Token.",
+			"Provide X-Odea-Session alongside X-Odea-Token.",
 		))
 		return
 	}

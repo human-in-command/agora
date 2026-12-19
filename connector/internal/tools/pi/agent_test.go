@@ -277,11 +277,11 @@ func TestNotApplicableAndWhyNot(t *testing.T) {
 	t.Parallel()
 	a, _ := newTestAgent(t)
 	na := a.NotApplicable()
-	if na["agora/session.permission.answer"] == "" || na["agora/host.sessions.list"] == "" {
+	if na["odea/session.permission.answer"] == "" || na["odea/host.sessions.list"] == "" {
 		t.Fatalf("NotApplicable: %v", na)
 	}
 	wn := a.WhyNot()
-	if wn["agora/session.compact.trigger"] == "" {
+	if wn["odea/session.compact.trigger"] == "" {
 		t.Fatalf("WhyNot: %v", wn)
 	}
 	if _, ok := any(a).(contract.Compacts); ok {

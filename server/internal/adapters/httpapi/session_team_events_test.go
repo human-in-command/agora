@@ -22,7 +22,7 @@ const legacyAncestorTeamsSQL = `
 		JOIN LATERAL (
 			SELECT act.requester_session_id AS parent_id
 			FROM actions act
-			WHERE act.type IN ('agora/host.session.spawn', 'launch', 'spawn')
+			WHERE act.type IN ('odea/host.session.spawn', 'launch', 'spawn')
 			  AND act.state IN ('requested', 'in_progress', 'done')
 			  AND act.requester_session_id IS NOT NULL
 			  AND (

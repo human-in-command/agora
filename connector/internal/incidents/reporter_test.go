@@ -28,7 +28,7 @@ func TestReporterSyncSuccessAndTruncation(t *testing.T) {
 		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 			gotMethod = req.Method
 			gotPath = req.URL.Path
-			gotToken = req.Header.Get("X-Agora-Token")
+			gotToken = req.Header.Get("X-Odea-Token")
 			raw, _ := io.ReadAll(req.Body)
 			_ = json.Unmarshal(raw, &gotBody)
 			return &http.Response{
@@ -55,7 +55,7 @@ func TestReporterSyncSuccessAndTruncation(t *testing.T) {
 		t.Errorf("request = %s %s, want POST /api/v3/connector/incidents", gotMethod, gotPath)
 	}
 	if gotToken != "agora2-secret" {
-		t.Errorf("X-Agora-Token = %q, want agora2-secret", gotToken)
+		t.Errorf("X-Odea-Token = %q, want agora2-secret", gotToken)
 	}
 	if gotBody.Kind != KindShimError || gotBody.Severity != SeverityError || gotBody.Machine != "box-1" {
 		t.Errorf("unexpected body: %+v", gotBody)

@@ -18,7 +18,7 @@ func TestMachineLaunchScope(t *testing.T) {
 	ctx := context.Background()
 	laptop := enrollLaunchScopeMachine(t, h, "laptop")
 	_, code := (&lot1aPGHarness{srv: h.srv, machHeaders: laptop}).declareSession(t, "claude-code", "roamer", "", "/srv/a", "")
-	session := map[string]string{"X-Agora-Token": laptop["X-Agora-Token"], "X-Agora-Session": code}
+	session := map[string]string{"X-Odea-Token": laptop["X-Odea-Token"], "X-Odea-Session": code}
 	workID, workCode := h.declareSession(t, "claude-code", "worker", "", "/srv/a", "")
 
 	var laptopID int64
@@ -141,5 +141,5 @@ func enrollLaunchScopeMachine(t *testing.T, h *lot1aPGHarness, name string) map[
 	if out.Token == "" {
 		t.Fatalf("enroll %s: no token", name)
 	}
-	return map[string]string{"X-Agora-Token": out.Token}
+	return map[string]string{"X-Odea-Token": out.Token}
 }

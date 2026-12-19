@@ -180,7 +180,7 @@ func (rt *Router) handleListConnectorIncidents(w http.ResponseWriter, r *http.Re
 		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"Machine or operator authentication is required to read connector incidents.",
-			"Authenticate with X-Agora-Token or an interface session.",
+			"Authenticate with X-Odea-Token or an interface session.",
 		))
 		return
 	}
@@ -193,7 +193,7 @@ func (rt *Router) handleListUIIncidents(w http.ResponseWriter, r *http.Request) 
 		WriteError(w, r, rt.deps.Logger, domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"Operator UI authentication is required for this endpoint.",
-			"Sign in through the web interface and include X-Agora-Interface: 1.",
+			"Sign in through the web interface and include X-Odea-Interface: 1.",
 		))
 		return
 	}

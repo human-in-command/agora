@@ -103,7 +103,7 @@ func TestCapabilitiesLaunchTerminate(t *testing.T) {
 	z, _ := outageBench(t)
 	inst := &contract.Installation{Tool: Tool, Binary: "/x/zcode"}
 	e := contract.CapabilitiesOf(z, contract.LevelTool, contract.ScopeInstallation, inst)
-	for _, id := range []string{"agora/host.session.spawn", "agora/session.terminate"} {
+	for _, id := range []string{"odea/host.session.spawn", "odea/session.terminate"} {
 		if _, ok := e[id].(contract.Yes); !ok {
 			t.Errorf("%s : %v", id, e[id])
 		}

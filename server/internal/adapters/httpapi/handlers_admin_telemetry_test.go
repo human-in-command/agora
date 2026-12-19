@@ -114,8 +114,8 @@ func TestAdminTelemetryIntegration(t *testing.T) {
 		t.Fatalf("insert non-admin ui session: %v", err)
 	}
 	nonAdminHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + nonAdminToken,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + nonAdminToken,
+		"X-Odea-Interface": "1",
 	}
 
 	// 1. Non-admin operator AND agent session must receive 403 not_platform_admin on admin endpoints.

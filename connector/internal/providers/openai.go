@@ -52,7 +52,7 @@ func (*OpenAI) WhyNot() map[string]string { return nil }
 
 func (*OpenAI) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/account.quota.read": {
+		"odea/account.quota.read": {
 			Via:         "Codex daemon (account/rateLimits/updated)",
 			Reliability: contract.Observed,
 		},

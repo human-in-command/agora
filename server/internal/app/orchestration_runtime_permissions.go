@@ -33,7 +33,7 @@ func (s *OrchestrationService) PutConnectorPermission(ctx context.Context, actor
 		return domain.PermissionRequest{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may declare permission requests.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	reqID := strings.TrimSpace(in.RequestID)
@@ -161,7 +161,7 @@ func (s *OrchestrationService) loadWaitablePermissionRequest(ctx context.Context
 		return domain.PermissionRequest{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may wait for permission answers.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	pr, err := s.repo.GetPermissionRequest(ctx, requestID)
@@ -468,7 +468,7 @@ func (s *OrchestrationService) DeleteConnectorPermission(ctx context.Context, ac
 		return domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may close permission requests.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	state, ok := permissionWithdrawalState(reason)

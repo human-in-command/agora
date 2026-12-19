@@ -210,7 +210,7 @@ try {
   const tokenImgInfo = await page.evaluate(async ({ tid, attId }) => {
     const res = await fetch(`/api/v3/ui/threads/${tid}/attachments/${attId}/token`, {
       credentials: 'same-origin',
-      headers: { 'X-Agora-Interface': '1' },
+      headers: { 'X-Odea-Interface': '1' },
     });
     if (!res.ok) throw new Error(`token fetch failed: ${res.status}`);
     const data = await res.json();

@@ -156,12 +156,12 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 		}
 	}
 	ownerHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + ownerTok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + ownerTok,
+		"X-Odea-Interface": "1",
 	}
 	teammateHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + teammateTok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + teammateTok,
+		"X-Odea-Interface": "1",
 	}
 
 	// Seed org, teamAlpha (owner + teammate), and teamBeta (teammate + outsider).
@@ -268,8 +268,8 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 		t.Fatalf("seed agent-one session: %v", err)
 	}
 	agentOneHeaders := map[string]string{
-		"X-Agora-Token":   "owner-mach-tok",
-		"X-Agora-Session": "ag1x1",
+		"X-Odea-Token":   "owner-mach-tok",
+		"X-Odea-Session": "ag1x1",
 	}
 
 	// Lend outsider's agent to teamBeta (NOT teamAlpha!) so teammate can resolve it
@@ -625,8 +625,8 @@ func TestPendingTeamInvitesAndThreadGrantsIntegration(t *testing.T) {
 			t.Fatalf("seed third ui_session: %v", err)
 		}
 		thirdHeaders := map[string]string{
-			"Cookie":            "odea_interface=" + thirdTok,
-			"X-Agora-Interface": "1",
+			"Cookie":           "odea_interface=" + thirdTok,
+			"X-Odea-Interface": "1",
 		}
 
 		// Third-party team member cannot remove owner's agent: 403 Forbidden.

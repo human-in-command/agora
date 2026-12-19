@@ -33,12 +33,12 @@ func (c *Client) Download(path, session string, max int64) (*File, error) {
 	if err != nil {
 		return nil, &Unreachable{Reason: "unreadable Odea URL"}
 	}
-	req.Header.Set("X-Agora-Token", c.Token)
+	req.Header.Set("X-Odea-Token", c.Token)
 	if session != "" {
-		req.Header.Set("X-Agora-Session", session)
+		req.Header.Set("X-Odea-Session", session)
 	}
 	if c.Alias != "" {
-		req.Header.Set("X-Agora-Alias", c.Alias)
+		req.Header.Set("X-Odea-Alias", c.Alias)
 	}
 	agent := c.Agent
 	if agent == "" {
@@ -83,12 +83,12 @@ func (c *Client) Download(path, session string, max int64) (*File, error) {
 // (Odea refuses a file that is too big before reading it). Returns the JSON
 // response like Do; errors: *Refusal, *Unreachable.
 func (c *Client) Deposit(path, session string, bytesRead []byte, typ string) (any, error) {
-	headers := map[string]string{"X-Agora-Token": c.Token, "Content-Type": typ}
+	headers := map[string]string{"X-Odea-Token": c.Token, "Content-Type": typ}
 	if session != "" {
-		headers["X-Agora-Session"] = session
+		headers["X-Odea-Session"] = session
 	}
 	if c.Alias != "" {
-		headers["X-Agora-Alias"] = c.Alias
+		headers["X-Odea-Alias"] = c.Alias
 	}
 	agent := c.Agent
 	if agent == "" {

@@ -447,7 +447,7 @@ func TestWithoutThreadWarnedAtSeparateFromEndPromptAtPostgres(t *testing.T) {
 	// Mark session as spawned by Odea so ListThreadlessSessions selects it.
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, origin_thread_id, depth, state, requested_at)
-		VALUES ('agora/host.session.spawn', $1, 'operator', 'Odea', $2, 1, 'done', $3)
+		VALUES ('odea/host.session.spawn', $1, 'operator', 'Odea', $2, 1, 'done', $3)
 	`, sessionID, threadID, t0); err != nil {
 		t.Fatalf("insert spawn action: %v", err)
 	}

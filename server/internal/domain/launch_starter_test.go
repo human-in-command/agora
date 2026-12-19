@@ -23,15 +23,15 @@ func TestCheckStarterLaunch(t *testing.T) {
 }
 
 func TestInstallationOffersStarterReadsTheDeclaration(t *testing.T) {
-	yes := []byte(`{"present":{"agora/host.session.spawn":{"via":"x","modes":["starter"]}}}`)
+	yes := []byte(`{"present":{"odea/host.session.spawn":{"via":"x","modes":["starter"]}}}`)
 	if !InstallationOffersStarter(yes) {
 		t.Fatal("a declared starter mode is not read")
 	}
 	for name, caps := range map[string]string{
-		"no modes":       `{"present":{"agora/host.session.spawn":{"via":"x"}}}`,
-		"other mode":     `{"present":{"agora/host.session.spawn":{"modes":["pid"]}}}`,
-		"other capacity": `{"present":{"agora/session.terminate":{"modes":["starter"]}}}`,
-		"missing launch": `{"missing":{"agora/host.session.spawn":"tool_to_confirm"}}`,
+		"no modes":       `{"present":{"odea/host.session.spawn":{"via":"x"}}}`,
+		"other mode":     `{"present":{"odea/host.session.spawn":{"modes":["pid"]}}}`,
+		"other capacity": `{"present":{"odea/session.terminate":{"modes":["starter"]}}}`,
+		"missing launch": `{"missing":{"odea/host.session.spawn":"tool_to_confirm"}}`,
 		"not json":       `nope`,
 		"empty":          ``,
 	} {

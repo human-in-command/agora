@@ -380,7 +380,7 @@ func (*Anthropic) Label() string { return "Anthropic" }
 func (*Anthropic) WhyNot() map[string]string { return nil }
 
 func (*Anthropic) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/account.quota.read": {
+	return map[string]contract.Means{"odea/account.quota.read": {
 		Via: "GET api.anthropic.com/api/oauth/usage (internal endpoint, 5h and 7d windows)", Reliability: contract.Observed}}
 }
 

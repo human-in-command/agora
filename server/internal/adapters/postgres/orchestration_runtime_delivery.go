@@ -532,7 +532,7 @@ func (r *OrchestrationRepo) CompleteOpenCompactionsForSession(
 		    finished_at = $2,
 		    result = $3::jsonb
 		WHERE target_session_id = $1
-		  AND type IN ('agora/session.compact', 'compact', 'compacter')
+		  AND type IN ('odea/session.compact', 'compact', 'compacter')
 		  AND state IN ('requested', 'in_progress')
 		RETURNING id
 	`, sessionID, now, resJSON)

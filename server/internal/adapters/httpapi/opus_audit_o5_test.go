@@ -181,8 +181,8 @@ func TestCLIAndUIContractParityIntegration(t *testing.T) {
 		t.Fatalf("authSvc.Setup: %v", err)
 	}
 	uiHeaders := map[string]string{
-		"X-Agora-Interface": "1",
-		"Cookie":            "odea_interface=" + setupRes.CookieToken,
+		"X-Odea-Interface": "1",
+		"Cookie":           "odea_interface=" + setupRes.CookieToken,
 	}
 
 	enrResp, enrBody := doJSON(http.MethodPost, "/api/v3/enroll", nil, map[string]any{
@@ -206,13 +206,13 @@ func TestCLIAndUIContractParityIntegration(t *testing.T) {
 		t.Fatalf("exchange enrollment token status=%d body=%v", tokResp.StatusCode, tokBody)
 	}
 	machToken := tokBody["token"].(string)
-	machHeaders := map[string]string{"X-Agora-Token": machToken}
+	machHeaders := map[string]string{"X-Odea-Token": machToken}
 
 	// 1. Persist machine declaration + populate UI launch offers.
 	declResp, declBody := doJSON(http.MethodPut, "/api/v3/connector/installations", machHeaders, map[string]any{
 		"contract":  2,
 		"connector": map[string]any{"version": "0.9.0", "fingerprint": "abc123def456"},
-		"machine":   map[string]any{"present": map[string]any{"agora/host.session.spawn": map[string]any{"via": "cli"}}, "missing": map[string]any{}},
+		"machine":   map[string]any{"present": map[string]any{"odea/host.session.spawn": map[string]any{"via": "cli"}}, "missing": map[string]any{}},
 		"roots":     []string{"/home/dev/projects"},
 		"inventory": map[string]any{"tools": []any{map[string]any{"tool": "claude", "installed": true, "version": "1.2.0"}}},
 		"system":    map[string]any{"os": "linux", "arch": "amd64"},
@@ -267,8 +267,8 @@ func TestCLIAndUIContractParityIntegration(t *testing.T) {
 	s1ID := int64(s1Body["session_id"].(float64))
 	s1Code := s1Body["code"].(string)
 	s1Headers := map[string]string{
-		"X-Agora-Token":   machToken,
-		"X-Agora-Session": fmt.Sprintf("%d", s1ID),
+		"X-Odea-Token":   machToken,
+		"X-Odea-Session": fmt.Sprintf("%d", s1ID),
 	}
 
 	s2Resp, s2Body := doJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{
@@ -282,8 +282,8 @@ func TestCLIAndUIContractParityIntegration(t *testing.T) {
 	s2ID := int64(s2Body["session_id"].(float64))
 	s2Code := s2Body["code"].(string)
 	s2Headers := map[string]string{
-		"X-Agora-Token":   machToken,
-		"X-Agora-Session": fmt.Sprintf("%d", s2ID),
+		"X-Odea-Token":   machToken,
+		"X-Odea-Session": fmt.Sprintf("%d", s2ID),
 	}
 
 	s3Resp, s3Body := doJSON(http.MethodPost, "/api/v3/sessions", machHeaders, map[string]any{

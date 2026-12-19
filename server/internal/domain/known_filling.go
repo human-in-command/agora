@@ -45,7 +45,7 @@ func FillingKnown(acc ToolAccount, windows []QuotaWindow, now time.Time) bool {
 }
 
 func declaresQuotaReading(capabilities []byte) bool {
-	const reading = "agora/account.quota.read"
+	const reading = "odea/account.quota.read"
 	var doc struct {
 		Present   map[string]json.RawMessage `json:"present"`
 		Presentes map[string]json.RawMessage `json:"presentes"`

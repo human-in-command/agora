@@ -621,11 +621,11 @@ func TestCreditFailoverRescueInstructionAndReasoningFilter(t *testing.T) {
 				1: {
 					{
 						ID: 100, MachineID: 5, Tool: "claude-code",
-						Capabilities: json.RawMessage(`{"state":"confirmed","present":{"agora/host.session.spawn":{"via":"cli"}}}`),
+						Capabilities: json.RawMessage(`{"state":"confirmed","present":{"odea/host.session.spawn":{"via":"cli"}}}`),
 					},
 					{
 						ID: 101, MachineID: 5, Tool: "gemini",
-						Capabilities: json.RawMessage(`{"state":"confirmed","present":{"agora/host.session.spawn":{"via":"cli"}}}`),
+						Capabilities: json.RawMessage(`{"state":"confirmed","present":{"odea/host.session.spawn":{"via":"cli"}}}`),
 					},
 				},
 			},

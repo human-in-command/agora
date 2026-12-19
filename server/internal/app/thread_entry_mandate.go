@@ -47,7 +47,7 @@ func (s *MessagingService) CreateJoinRequest(ctx context.Context, actor domain.A
 		return CreateJoinRequestResult{}, domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"Only an authenticated session can submit a join request.",
-			"Authenticate with X-Agora-Token and X-Agora-Session.",
+			"Authenticate with X-Odea-Token and X-Odea-Session.",
 		)
 	}
 	reason, err := validateJoinRequestReason(rawReason)
@@ -354,7 +354,7 @@ func (s *MessagingService) TakeThreadMandate(ctx context.Context, actor domain.A
 		return TakeThreadMandateResult{}, domain.Forbidden(
 			apiv3.CodeAccessDenied,
 			"Only an authenticated participating session can take the thread mandate.",
-			"Authenticate with X-Agora-Token and X-Agora-Session.",
+			"Authenticate with X-Odea-Token and X-Odea-Session.",
 		)
 	}
 

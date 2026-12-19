@@ -37,7 +37,7 @@ func TestHandoffRequestAndDepositEnrichedPromptPostgres(t *testing.T) {
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO actions (
 			type, target_session_id, requester_kind, requester_handle, depth, state, parameters, requested_at
-		) VALUES ('agora/host.session.spawn', $1, 'human', 'owner', 2, 'done', $2, $3)
+		) VALUES ('odea/host.session.spawn', $1, 'human', 'owner', 2, 'done', $2, $3)
 	`, sessAID, prevParams, now.Add(-10*time.Minute)); err != nil {
 		t.Fatalf("seed previous spawn action: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestHandoffRequestAndDepositEnrichedPromptPostgres(t *testing.T) {
 		INSERT INTO actions (
 			type, target_installation_id, requester_kind, requester_agent_id, requester_session_id,
 			requester_handle, depth, state, parameters, requested_at
-		) VALUES ('agora/host.session.spawn', $1, 'agent', $2, $3, 'agentA', 2, 'in_progress', $4, $5)
+		) VALUES ('odea/host.session.spawn', $1, 'agent', $2, $3, 'agentA', 2, 'in_progress', $4, $5)
 		RETURNING id
 	`, inst.ID, agentAID, sessAID, childParams, now.Add(-5*time.Minute)).Scan(&childActionID); err != nil {
 		t.Fatalf("seed child spawn action: %v", err)
@@ -296,7 +296,7 @@ func TestHandoffLevelArbitrationAndCrossToolPurgePostgres(t *testing.T) {
 	prevParams, _ := json.Marshal(map[string]any{"tool": "claude-code", "isolation": "worktree"})
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, parameters, requested_at)
-		VALUES ('agora/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2, $3)
+		VALUES ('odea/host.session.spawn', $1, 'human', 'owner', 1, 'done', $2, $3)
 	`, sessAID, prevParams, now.Add(-5*time.Minute)); err != nil {
 		t.Fatalf("seed prev spawn: %v", err)
 	}
@@ -389,7 +389,7 @@ func TestHandoffFullTransferAttachmentGuardFinishAndReturnCooldownPostgres(t *te
 	// Mark sessAID as spawned by Odea so _finish_old terminates it (or defers when in-turn).
 	if _, err := pool.Exec(ctx, `
 		INSERT INTO actions (type, target_session_id, requester_kind, requester_handle, depth, state, parameters, result, requested_at)
-		VALUES ('agora/host.session.spawn', $1, 'human', 'owner', 1, 'done', '{}'::jsonb, '{"job":"job-old"}'::jsonb, $2)
+		VALUES ('odea/host.session.spawn', $1, 'human', 'owner', 1, 'done', '{}'::jsonb, '{"job":"job-old"}'::jsonb, $2)
 	`, sessAID, now.Add(-15*time.Minute)); err != nil {
 		t.Fatalf("seed old spawn action: %v", err)
 	}

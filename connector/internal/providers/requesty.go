@@ -104,7 +104,7 @@ func (*Requesty) WhyNot() map[string]string { return nil }
 
 func (*Requesty) AllMeans() map[string]contract.Means {
 	return map[string]contract.Means{
-		"agora/account.quota.read": {
+		"odea/account.quota.read": {
 			Via:         "optional GET quota_url when configured for Requesty",
 			Reliability: contract.Observed,
 		},

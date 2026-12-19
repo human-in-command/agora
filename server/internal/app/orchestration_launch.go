@@ -228,7 +228,7 @@ func (s *OrchestrationService) launchPrepareActor(ctx context.Context, actor dom
 			return launchPrepared{}, domain.Forbidden(
 				domain.CodeTaskContractAgentOnly,
 				"Ephemeral task contracts (output_schema) can only be requested by an agent session.",
-				"Authenticate as an active agent session (X-Agora-Session) on POST /api/v3/sessions/spawn.",
+				"Authenticate as an active agent session (X-Odea-Session) on POST /api/v3/sessions/spawn.",
 			)
 		}
 		tc, ref := domain.ParseTaskContractFromOutputSchema(in.OutputSchema)

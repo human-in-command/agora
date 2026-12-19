@@ -37,7 +37,7 @@ type Signal func(signal any, pid int, aPID bool) (*pyjson.Object, error)
 // `ServeurLocal`).
 type Service struct {
 	API APICall
-	// APIWithAlias: like API, passing the legacy alias name for X-Agora-Alias.
+	// APIWithAlias: like API, passing the legacy alias name for X-Odea-Alias.
 	APIWithAlias func(alias, method, path string, body any, session int64) (any, error)
 	Machine      contract.Machine
 	Tools        []contract.Tool
@@ -87,7 +87,7 @@ func (sv *Service) versionsCache() *BlockVersionCache {
 	return sv.blockCache
 }
 
-// legacyAliasInfo returns the X-Agora-Alias header value and stderr hint line
+// legacyAliasInfo returns the X-Odea-Alias header value and stderr hint line
 // for retired document/file commands.
 func legacyAliasInfo(name string, args map[string]any) (aliasName, hint string) {
 	op, _ := args["operation"].(string)

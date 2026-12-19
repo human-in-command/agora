@@ -225,10 +225,10 @@ func buildActivityLastHourJSON(sessionID int64, isOwned bool, hourMap map[int64]
 }
 func buildActivityWhyNotJSON(capsRaw []byte) activityWhyNotJSON {
 	var whyNot activityWhyNotJSON
-	if r := extractCapabilityMissingReason(capsRaw, "agora/session.activity.read"); r != "" {
+	if r := extractCapabilityMissingReason(capsRaw, "odea/session.activity.read"); r != "" {
 		whyNot.Activity = r
 	}
-	if r := extractCapabilityMissingReason(capsRaw, "agora/session.tokens.read"); r != "" {
+	if r := extractCapabilityMissingReason(capsRaw, "odea/session.tokens.read"); r != "" {
 		whyNot.Tokens = r
 	}
 	return whyNot

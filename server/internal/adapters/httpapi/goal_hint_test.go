@@ -167,12 +167,12 @@ func TestGoalEndpointsReturnNonBlockingHint(t *testing.T) {
 		"display_name":      "Operator",
 		"organization_name": "Test Org",
 		"personal_code":     "secret-pass-1234",
-	}, map[string]string{"X-Agora-Interface": "1"}, nil)
+	}, map[string]string{"X-Odea-Interface": "1"}, nil)
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d", setupResp.StatusCode)
 	}
 	opCookies := setupResp.Cookies()
-	opHeaders := map[string]string{"X-Agora-Interface": "1"}
+	opHeaders := map[string]string{"X-Odea-Interface": "1"}
 
 	instResp, instBody := doJSON(http.MethodPost, "/api/v3/ui/installations", map[string]any{}, opHeaders, opCookies)
 	if instResp.StatusCode != http.StatusCreated {
@@ -193,14 +193,14 @@ func TestGoalEndpointsReturnNonBlockingHint(t *testing.T) {
 		"role":        "coder",
 		"adapter":     "claude-code",
 		"session_key": "conv-goalhint-1",
-	}, map[string]string{"X-Agora-Token": machToken}, nil)
+	}, map[string]string{"X-Odea-Token": machToken}, nil)
 	if sessResp.StatusCode != http.StatusOK && sessResp.StatusCode != http.StatusCreated {
 		t.Fatalf("declare session status=%d body=%v", sessResp.StatusCode, sessBody)
 	}
 	sessCode, _ := sessBody["code"].(string)
 	sessHeaders := map[string]string{
-		"X-Agora-Token":   machToken,
-		"X-Agora-Session": sessCode,
+		"X-Odea-Token":   machToken,
+		"X-Odea-Session": sessCode,
 	}
 
 	peerResp, peerBody := doJSON(http.MethodPost, "/api/v3/sessions", map[string]any{
@@ -210,7 +210,7 @@ func TestGoalEndpointsReturnNonBlockingHint(t *testing.T) {
 		"role":        "reviewer",
 		"adapter":     "claude-code",
 		"session_key": "conv-goalhint-2",
-	}, map[string]string{"X-Agora-Token": machToken}, nil)
+	}, map[string]string{"X-Odea-Token": machToken}, nil)
 	if peerResp.StatusCode != http.StatusOK && peerResp.StatusCode != http.StatusCreated {
 		t.Fatalf("declare peer session status=%d body=%v", peerResp.StatusCode, peerBody)
 	}

@@ -94,7 +94,7 @@ func sessionCanMeasureContext(self *pyjson.Object) bool {
 	if caps == nil {
 		return false
 	}
-	c := pyjson.Obj(caps.Get("agora/session.context.read"))
+	c := pyjson.Obj(caps.Get("odea/session.context.read"))
 	return c != nil && pyjson.Equal(c.Get("state"), "yes")
 }
 

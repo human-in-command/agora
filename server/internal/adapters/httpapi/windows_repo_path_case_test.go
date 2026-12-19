@@ -75,7 +75,7 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 		"display_name":      "Owner",
 		"organization_name": "Org One",
 		"personal_code":     "owner-secret-code-9999",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%s", setupResp.StatusCode, string(setupBody))
 	}
@@ -86,8 +86,8 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 		}
 	}
 	opHeaders := map[string]string{
-		"Cookie":            cookieHeader,
-		"X-Agora-Interface": "1",
+		"Cookie":           cookieHeader,
+		"X-Odea-Interface": "1",
 	}
 
 	var ownerUserID int64
@@ -119,7 +119,7 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(tokBody, &tokOut)
-	machHeaders := map[string]string{"X-Agora-Token": tokOut.Token}
+	machHeaders := map[string]string{"X-Odea-Token": tokOut.Token}
 
 	var machineID int64
 	if err := pool.QueryRow(ctx, `SELECT id FROM machines WHERE owner_user_id = $1 AND name = 'demo'`, ownerUserID).Scan(&machineID); err != nil {
@@ -142,8 +142,8 @@ func TestWindowsRepoPathCaseInsensitiveLaunchPG17(t *testing.T) {
 	}
 	_ = json.Unmarshal(declBody, &declOut)
 	agentHeaders := map[string]string{
-		"X-Agora-Token":   tokOut.Token,
-		"X-Agora-Session": fmt.Sprintf("%d", declOut.SessionID),
+		"X-Odea-Token":   tokOut.Token,
+		"X-Odea-Session": fmt.Sprintf("%d", declOut.SessionID),
 	}
 
 	resp, raw := rtJSON(t, srv, http.MethodPut, "/api/v3/connector/installations", map[string]any{

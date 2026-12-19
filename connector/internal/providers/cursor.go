@@ -56,7 +56,7 @@ func (*Cursor) WhyNot() map[string]string {
 }
 
 func (*Cursor) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/account.quota.read": {
+	return map[string]contract.Means{"odea/account.quota.read": {
 		Via:         "GET cursor.com/api/usage-summary (internal dashboard endpoint)",
 		Reliability: contract.Observed,
 	}}

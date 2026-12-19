@@ -41,43 +41,43 @@ func rules(ctx any) *Rules { r, _ := ctx.(*Rules); return r }
 
 // Vocabulary: the 15 capabilities, in the order of capacites.yaml.
 var Vocabulary = []Capability{
-	{"agora/session.wake.push", LevelTool, ScopeSession, "AdaptateurOutil.livrer",
+	{"odea/session.wake.push", LevelTool, ScopeSession, "AdaptateurOutil.livrer",
 		func(a any) bool { _, ok := a.(Delivers); return ok },
 		func(a, c any) string { return a.(Delivers).DeliverCondition(sess(c)) }},
-	{"agora/session.context.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_contexte",
+	{"odea/session.context.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_contexte",
 		func(a any) bool { _, ok := a.(ReadsContext); return ok },
 		func(a, c any) string { return a.(ReadsContext).ReadContextCondition(sess(c)) }},
-	{"agora/session.model.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_modele",
+	{"odea/session.model.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_modele",
 		func(a any) bool { _, ok := a.(ReadsModel); return ok },
 		func(a, c any) string { return a.(ReadsModel).ReadModelCondition(sess(c)) }},
-	{"agora/session.busy.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_etat_du_tour",
+	{"odea/session.busy.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_etat_du_tour",
 		func(a any) bool { _, ok := a.(ReadsTurnState); return ok },
 		func(a, c any) string { return a.(ReadsTurnState).ReadTurnStateCondition(sess(c)) }},
-	{"agora/session.activity.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_activite",
+	{"odea/session.activity.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_activite",
 		func(a any) bool { _, ok := a.(ReadsActivity); return ok },
 		func(a, c any) string { return a.(ReadsActivity).ReadActivityCondition(sess(c)) }},
-	{"agora/session.tokens.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_tokens",
+	{"odea/session.tokens.read", LevelTool, ScopeSession, "AdaptateurOutil.lire_tokens",
 		func(a any) bool { _, ok := a.(ReadsTokens); return ok },
 		func(a, c any) string { return a.(ReadsTokens).ReadTokensCondition(sess(c)) }},
-	{"agora/session.permission.answer", LevelTool, ScopeSession, "AdaptateurOutil.repondre_permission",
+	{"odea/session.permission.answer", LevelTool, ScopeSession, "AdaptateurOutil.repondre_permission",
 		func(a any) bool { _, ok := a.(AnswersPermission); return ok },
 		func(a, c any) string { return a.(AnswersPermission).AnswerPermissionCondition(sess(c)) }},
-	{"agora/session.compact.trigger", LevelTool, ScopeSession, "AdaptateurOutil.compacter",
+	{"odea/session.compact.trigger", LevelTool, ScopeSession, "AdaptateurOutil.compacter",
 		func(a any) bool { _, ok := a.(Compacts); return ok },
 		func(a, c any) string { return a.(Compacts).CompactCondition(sess(c)) }},
-	{"agora/host.session.spawn", LevelTool, ScopeInstallation, "AdaptateurOutil.lancer",
+	{"odea/host.session.spawn", LevelTool, ScopeInstallation, "AdaptateurOutil.lancer",
 		func(a any) bool { _, ok := a.(Launches); return ok },
 		func(a, c any) string { return a.(Launches).LaunchCondition(inst(c)) }},
-	{"agora/session.terminate", LevelTool, ScopeInstallation, "AdaptateurOutil.terminer",
+	{"odea/session.terminate", LevelTool, ScopeInstallation, "AdaptateurOutil.terminer",
 		func(a any) bool { _, ok := a.(Terminates); return ok },
 		func(a, c any) string { return a.(Terminates).TerminateCondition(inst(c)) }},
-	{"agora/session.effort.set", LevelTool, ScopeInstallation, "AdaptateurOutil.poser_raisonnement",
+	{"odea/session.effort.set", LevelTool, ScopeInstallation, "AdaptateurOutil.poser_raisonnement",
 		func(a any) bool { _, ok := a.(SetsReasoning); return ok },
 		func(a, c any) string { return a.(SetsReasoning).SetReasoningCondition(sess(c)) }},
-	{"agora/host.sessions.list", LevelTool, ScopeInstallation, "AdaptateurOutil.lister_sessions",
+	{"odea/host.sessions.list", LevelTool, ScopeInstallation, "AdaptateurOutil.lister_sessions",
 		func(a any) bool { _, ok := a.(ListsSessions); return ok },
 		func(a, c any) string { return a.(ListsSessions).ListSessionsCondition(inst(c)) }},
-	{"agora/host.models.list", LevelTool, ScopeInstallation, "AdaptateurOutil.catalogue_modeles",
+	{"odea/host.models.list", LevelTool, ScopeInstallation, "AdaptateurOutil.catalogue_modeles",
 		func(a any) bool {
 			if _, ok := a.(ModelCatalog); ok {
 				return true
@@ -86,10 +86,10 @@ var Vocabulary = []Capability{
 			return ok
 		},
 		func(a, c any) string { return "" }},
-	{"agora/host.fs.browse", LevelMachine, ScopeMachine, "AdaptateurMachine.parcourir",
+	{"odea/host.fs.browse", LevelMachine, ScopeMachine, "AdaptateurMachine.parcourir",
 		func(a any) bool { _, ok := a.(Browses); return ok },
 		func(a, c any) string { return a.(Browses).BrowseCondition(rules(c)) }},
-	{"agora/account.quota.read", LevelProvider, ScopeAccount, "AdaptateurFournisseur.lire_quotas",
+	{"odea/account.quota.read", LevelProvider, ScopeAccount, "AdaptateurFournisseur.lire_quotas",
 		func(a any) bool { _, ok := a.(ReadsQuotas); return ok },
 		func(a, c any) string { return a.(ReadsQuotas).ReadQuotasCondition(account(c)) }},
 }
@@ -195,7 +195,7 @@ func missingNotHeld(c Capability, meth string, meta adapterMeta) No {
 		reason += " : " + more
 	}
 	no := No{Reason: reason, Kind: apiv3.CapabilityUnsupported}
-	if c.ID == "agora/account.quota.read" {
+	if c.ID == "odea/account.quota.read" {
 		no.Code = apiv3.QuotaReadUnmeasured
 	}
 	return no
@@ -215,7 +215,7 @@ func missingByCondition(c Capability, a, ctx any, meth string, nonCtx *No) (No, 
 		Reason: Truncate(strings.Join(strings.Fields(r), " "), MaxReason),
 		Kind:   apiv3.CapabilityUnavailable,
 	}
-	if c.ID == "agora/account.quota.read" {
+	if c.ID == "odea/account.quota.read" {
 		no.Code = resolveQuotaConditionCode(a, ctx)
 	}
 	return no, true

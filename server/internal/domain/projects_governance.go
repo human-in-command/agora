@@ -28,7 +28,7 @@ func CheckCollectorOnly(actor Actor) *Refusal {
 		return Forbidden(
 			apiv3.CodeCollectorOnly,
 			"This endpoint is reserved for the machine collector and cannot be called by an agent session.",
-			"Authenticate with the machine token alone (without X-Agora-Session).",
+			"Authenticate with the machine token alone (without X-Odea-Session).",
 		)
 	}
 	return nil

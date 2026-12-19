@@ -50,7 +50,7 @@ func CanDetachDeck(in DetachDeckInput) *Refusal {
 		return Forbidden(
 			apiv3.CodeSessionRequired,
 			"A participating session or operator credential is required.",
-			"Provide X-Agora-Session or sign in as an operator.",
+			"Provide X-Odea-Session or sign in as an operator.",
 		)
 	}
 	if !in.ActorInTargetScope && !in.ActorInOriginScope {
@@ -217,7 +217,7 @@ func CanChangeDeckAttachmentAccessMode(in ChangeDeckAccessModeInput) *Refusal {
 		return Forbidden(
 			apiv3.CodeSessionRequired,
 			"A participating session or operator credential is required.",
-			"Provide X-Agora-Session or sign in as an operator.",
+			"Provide X-Odea-Session or sign in as an operator.",
 		)
 	}
 	if !in.ActorInOriginScope {

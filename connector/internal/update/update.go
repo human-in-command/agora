@@ -202,7 +202,7 @@ var ErrNoVersion = errors.New("no machine client version published")
 func ReadManifest(agoraURL, token string) (*Manifest, error) {
 	var headers map[string]string
 	if token != "" {
-		headers = map[string]string{"X-Agora-Token": token}
+		headers = map[string]string{"X-Odea-Token": token}
 	}
 	status, raw, err := api.Request("GET", strings.TrimRight(agoraURL, "/")+"/api/v3/onboarding/agora/versions",
 		nil, headers, 30*time.Second, nil)

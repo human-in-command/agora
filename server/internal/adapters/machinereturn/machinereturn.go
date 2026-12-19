@@ -71,10 +71,10 @@ func ClosePending(ctx context.Context, tx Tx, machineID int64, now time.Time) er
 			    result = COALESCE(a.result, '{}'::jsonb) || jsonb_build_object('reason', 'machine_retired')
 			WHERE a.state = 'requested'
 			  AND a.type IN (
-			      'agora/host.session.spawn', 'launch', 'spawn',
-			      'agora/session.terminate', 'terminate',
-			      'agora/session.effort.set', 'effort',
-			      'agora/host.fs.browse', 'browse'
+			      'odea/host.session.spawn', 'launch', 'spawn',
+			      'odea/session.terminate', 'terminate',
+			      'odea/session.effort.set', 'effort',
+			      'odea/host.fs.browse', 'browse'
 			  )
 			  AND (
 			      EXISTS (SELECT 1 FROM installations i WHERE i.id = a.target_installation_id AND i.machine_id = $1)

@@ -82,7 +82,7 @@ func (s *OrchestrationService) PutConnectorActivity(
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may push session activity.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	now := s.clock.Now().UTC()

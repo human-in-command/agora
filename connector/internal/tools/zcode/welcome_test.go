@@ -155,7 +155,7 @@ func TestZCodeWelcomeSheetCommand(t *testing.T) {
 	if sheet != a.WelcomeSheetPath(80, "startup") || !strings.Contains(sheet, "access=command") {
 		t.Errorf("fiche demandée : %q (chemins : %v)", sheet, paths)
 	}
-	for _, missing := range []string{"curl", "X-Agora-Token", "Rappel de conduite"} {
+	for _, missing := range []string{"curl", "X-Odea-Token", "Rappel de conduite"} {
 		if strings.Contains(r.Output, missing) {
 			t.Errorf("%q dans la sortie : %s", missing, r.Output)
 		}

@@ -126,7 +126,7 @@ func renderWelcomeTaskContractFinish(b WelcomeBirth, contract *TaskContract, cmd
 	} else {
 		parts = append(parts, fmt.Sprintf(
 			"Deliver (validated against the schema; 409 lets you fix and resubmit):\n"+
-				"curl -s -X POST -H \"X-Agora-Token: %s\" -H \"X-Agora-Session: %s\" -H 'Content-Type: application/json' \\\n"+
+				"curl -s -X POST -H \"X-Odea-Token: %s\" -H \"X-Odea-Session: %s\" -H 'Content-Type: application/json' \\\n"+
 				"     -d '{\"output\": {...}}' %s/api/v3/sessions/me/deliver",
 			tok, code, baseURL,
 		))

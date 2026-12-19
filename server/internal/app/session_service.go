@@ -129,7 +129,7 @@ func validateDeclareSessionInput(actor domain.Actor, in DeclareSessionInput) (de
 		return declareSessionIdentity{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"A machine token is required to declare a session.",
-			"Authenticate with X-Agora-Token from an enrolled machine.",
+			"Authenticate with X-Odea-Token from an enrolled machine.",
 		)
 	}
 	agentType := strings.TrimSpace(in.AgentType)
@@ -457,7 +457,7 @@ func (s *SessionService) ListConnectorSessions(ctx context.Context, actor domain
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"A machine token is required to list connector sessions.",
-			"Authenticate with X-Agora-Token from an enrolled machine.",
+			"Authenticate with X-Odea-Token from an enrolled machine.",
 		)
 	}
 	return s.sessions.ListActiveSessions(ctx, domain.SessionFilter{

@@ -39,7 +39,7 @@ func (s *OrchestrationService) AckConnectorDelivery(
 		return nil, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may submit delivery acknowledgements.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	now := s.clock.Now().UTC()
@@ -257,7 +257,7 @@ func (s *OrchestrationService) loadAnnounceTurnSession(ctx context.Context, acto
 		return domain.SessionDetail{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may announce pending turn waits.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	if len(messageIDs) == 0 {
@@ -407,7 +407,7 @@ func (s *OrchestrationService) MarkTurnWaitDelivered(ctx context.Context, actor 
 		return false, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may mark turn waits delivered.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	sess, err := s.sessions.GetSessionByID(ctx, sessionID)
@@ -490,7 +490,7 @@ func (s *OrchestrationService) SaveServedWelcome(ctx context.Context, actor doma
 		return domain.ServedWelcome{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may save served welcomes.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	sess, err := s.sessions.GetSessionByID(ctx, sessionID)

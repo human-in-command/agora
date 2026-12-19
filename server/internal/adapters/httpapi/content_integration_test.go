@@ -220,7 +220,7 @@ func TestContentAndAccessIntegration(t *testing.T) {
 		"display_name":      "Operator",
 		"organization_name": "Test Org",
 		"personal_code":     "operator-secret-code-2026",
-	}, map[string]string{"X-Agora-Interface": "1"})
+	}, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status = %d, body = %s", setupResp.StatusCode, string(setupRaw))
 	}
@@ -235,8 +235,8 @@ func TestContentAndAccessIntegration(t *testing.T) {
 	}
 	opUserID := int64(setupJSON["user"].(map[string]any)["id"].(float64))
 	opHeaders := map[string]string{
-		"Cookie":            "odea_interface=" + opCookie,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + opCookie,
+		"X-Odea-Interface": "1",
 	}
 
 	_, enrJSON, enrRaw := doJSON(http.MethodPost, "/api/v3/enroll", map[string]any{
@@ -264,14 +264,14 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			"name":       name,
 			"repo":       "agora",
 			"role":       role,
-		}, map[string]string{"X-Agora-Token": machineToken})
+		}, map[string]string{"X-Odea-Token": machineToken})
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("declare session %s: status = %d, body = %s", name, resp.StatusCode, string(raw))
 		}
 		sid := int64(out["session_id"].(float64))
 		return sid, map[string]string{
-			"X-Agora-Token":   machineToken,
-			"X-Agora-Session": strconv.FormatInt(sid, 10),
+			"X-Odea-Token":   machineToken,
+			"X-Odea-Session": strconv.FormatInt(sid, 10),
 		}
 	}
 
@@ -432,7 +432,7 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			t.Fatalf("downloaded bytes mismatch: got %d, want %d", len(rawDown), len(pngBytes))
 		}
 
-		// Issue signed ?token= and download with browser session cookie ONLY (no X-Agora-Interface header),
+		// Issue signed ?token= and download with browser session cookie ONLY (no X-Odea-Interface header),
 		// mimicking <img>/<a> subresource requests.
 		respTok, tokJSON, rawTok := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/ui/threads/%d/attachments/%d/token", threadAID, attID), nil, opHeaders)
 		if respTok.StatusCode != http.StatusOK {
@@ -619,7 +619,7 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			t.Fatalf("new gateway to_send = %q, want it to contain doc_link %q", toSend, docLink)
 		}
 		docMD, _ := gwJSON["doc"].(string)
-		if !strings.Contains(docMD, "/api/v3/gateway/activate") || !strings.Contains(docMD, "X-Agora-Passerelle") || !strings.Contains(docMD, "wait_s") || strings.Contains(docMD, "/api/passerelle/") {
+		if !strings.Contains(docMD, "/api/v3/gateway/activate") || !strings.Contains(docMD, "X-Odea-Passerelle") || !strings.Contains(docMD, "wait_s") || strings.Contains(docMD, "/api/passerelle/") {
 			t.Fatalf("new gateway doc field invalid or outdated: %q", docMD)
 		}
 
@@ -635,7 +635,7 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			if docResp.StatusCode != http.StatusOK {
 				t.Fatalf("GET %s status = %d, want 200", docPath, docResp.StatusCode)
 			}
-			for _, needle := range []string{"/api/v3/gateway/activate", "X-Agora-Passerelle", "wait_s"} {
+			for _, needle := range []string{"/api/v3/gateway/activate", "X-Odea-Passerelle", "wait_s"} {
 				if !strings.Contains(docBody, needle) {
 					t.Fatalf("GET %s missing %q", docPath, needle)
 				}
@@ -692,7 +692,7 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			t.Fatalf("activate gateway status = %d, body = %s", respAct.StatusCode, string(rawAct))
 		}
 		gwToken := actJSON["token"].(string)
-		gwHdr := map[string]string{"X-Agora-Passerelle": gwToken}
+		gwHdr := map[string]string{"X-Odea-Passerelle": gwToken}
 
 		// Re-using code is rejected with uniform 401 (anti-oracle).
 		respReuse, _, _ := doJSON(http.MethodPost, "/api/v3/gateway/activate", map[string]any{"code": code}, nil)
@@ -812,7 +812,7 @@ func TestContentAndAccessIntegration(t *testing.T) {
 		if respPagAct.StatusCode != http.StatusOK {
 			t.Fatalf("activate pagination gateway status = %d, body = %s", respPagAct.StatusCode, string(rawPagAct))
 		}
-		pagHdr := map[string]string{"X-Agora-Passerelle": pagActJSON["token"].(string)}
+		pagHdr := map[string]string{"X-Odea-Passerelle": pagActJSON["token"].(string)}
 
 		for i := 1; i <= 52; i++ {
 			rMsg, _, rawM := doJSON(http.MethodPost, "/api/v3/gateway/messages", map[string]any{
@@ -980,7 +980,7 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			"name":       "outsider",
 			"repo":       "agora",
 			"role":       "guest-collab",
-		}, map[string]string{"X-Agora-Token": otherMachineTok})
+		}, map[string]string{"X-Odea-Token": otherMachineTok})
 		if otherSessResp.StatusCode != http.StatusOK {
 			t.Fatalf("declare other tenant session status = %d, body = %s", otherSessResp.StatusCode, string(otherSessRaw))
 		}
@@ -996,8 +996,8 @@ func TestContentAndAccessIntegration(t *testing.T) {
 			t.Fatalf("add cross-tenant participant: %v", err)
 		}
 		otherHdr := map[string]string{
-			"X-Agora-Token":   otherMachineTok,
-			"X-Agora-Session": strconv.FormatInt(otherSessID, 10),
+			"X-Odea-Token":   otherMachineTok,
+			"X-Odea-Session": strconv.FormatInt(otherSessID, 10),
 		}
 		respListOther, listOtherJSON, rawListOther := doJSON(http.MethodGet, fmt.Sprintf("/api/v3/threads/%d/gateways", threadAID), nil, otherHdr)
 		if respListOther.StatusCode != http.StatusOK {

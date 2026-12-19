@@ -16,7 +16,7 @@ type Yes struct {
 	Via         string
 	Reliability string
 	Detail      string
-	// Modes: the sub-capabilities held (`agora/session.terminate` → `cle`,
+	// Modes: the sub-capabilities held (`odea/session.terminate` → `cle`,
 	// `pid`), declared in the entry itself (`presentes.<id>.modes`); empty:
 	// none, field omitted.
 	Modes []string

@@ -68,7 +68,7 @@ func TestMeRequestsIntegration(t *testing.T) {
 		"personal_code": "super-secret-code-1234"
 	}`)))
 	setupReq.Header.Set("Content-Type", "application/json")
-	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupReq.Header.Set("X-Odea-Interface", "1")
 	setupResp, err := client.http.Do(setupReq)
 	if err != nil {
 		t.Fatalf("setup request: %v", err)
@@ -89,8 +89,8 @@ func TestMeRequestsIntegration(t *testing.T) {
 		t.Fatalf("missing interface cookie from setup")
 	}
 	opHeaders := map[string]string{
-		"Cookie":            opCookie,
-		"X-Agora-Interface": "1",
+		"Cookie":           opCookie,
+		"X-Odea-Interface": "1",
 	}
 
 	enr := client.mustJSON(http.MethodPost, "/api/v3/enroll", nil, map[string]any{
@@ -108,28 +108,28 @@ func TestMeRequestsIntegration(t *testing.T) {
 	machineToken := tokRes["token"].(string)
 
 	// 2. Declare two sessions: sender and receiver.
-	s1 := client.mustJSON(http.MethodPost, "/api/v3/sessions", map[string]string{"X-Agora-Token": machineToken}, map[string]any{
+	s1 := client.mustJSON(http.MethodPost, "/api/v3/sessions", map[string]string{"X-Odea-Token": machineToken}, map[string]any{
 		"name":       "sender",
 		"agent_type": "claude-code",
 		"repo":       "demo",
 		"role":       "coordinator",
 	}, http.StatusOK)
 	s1Code := s1["code"].(string)
-	s1Headers := map[string]string{"X-Agora-Token": machineToken, "X-Agora-Session": s1Code}
+	s1Headers := map[string]string{"X-Odea-Token": machineToken, "X-Odea-Session": s1Code}
 
-	s2 := client.mustJSON(http.MethodPost, "/api/v3/sessions", map[string]string{"X-Agora-Token": machineToken}, map[string]any{
+	s2 := client.mustJSON(http.MethodPost, "/api/v3/sessions", map[string]string{"X-Odea-Token": machineToken}, map[string]any{
 		"name":       "receiver",
 		"agent_type": "claude-code",
 		"repo":       "demo",
 		"role":       "worker",
 	}, http.StatusOK)
 	s2Code := s2["code"].(string)
-	s2Headers := map[string]string{"X-Agora-Token": machineToken, "X-Agora-Session": s2Code}
+	s2Headers := map[string]string{"X-Odea-Token": machineToken, "X-Odea-Session": s2Code}
 
 	// Unauthenticated request -> 401.
 	client.mustJSON(http.MethodGet, "/api/v3/me/requests", nil, nil, http.StatusUnauthorized)
 	// Bare machine token without session -> 403 session_required.
-	client.mustJSON(http.MethodGet, "/api/v3/me/requests", map[string]string{"X-Agora-Token": machineToken}, nil, http.StatusForbidden)
+	client.mustJSON(http.MethodGet, "/api/v3/me/requests", map[string]string{"X-Odea-Token": machineToken}, nil, http.StatusForbidden)
 	// Invalid state filter -> 422.
 	client.mustJSON(http.MethodGet, "/api/v3/me/requests?state=invalid", s2Headers, nil, http.StatusUnprocessableEntity)
 

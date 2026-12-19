@@ -86,7 +86,7 @@ func newWave4CEnv(t *testing.T) *wave4cEnv {
 		"organization_name": "Test Org", "personal_code": "super-secret-code-1234"
 	}`)))
 	setupReq.Header.Set("Content-Type", "application/json")
-	setupReq.Header.Set("X-Agora-Interface", "1")
+	setupReq.Header.Set("X-Odea-Interface", "1")
 	setupResp, err := client.http.Do(setupReq)
 	if err != nil {
 		t.Fatalf("setup request: %v", err)
@@ -98,7 +98,7 @@ func newWave4CEnv(t *testing.T) *wave4cEnv {
 			opCookie = ck.Name + "=" + ck.Value
 		}
 	}
-	opHeaders := map[string]string{"Cookie": opCookie, "X-Agora-Interface": "1"}
+	opHeaders := map[string]string{"Cookie": opCookie, "X-Odea-Interface": "1"}
 
 	enr := client.mustJSON(http.MethodPost, "/api/v3/enroll", nil, map[string]any{
 		"machine": "workstation", "account": "owner", "kind": "machine",
@@ -110,7 +110,7 @@ func newWave4CEnv(t *testing.T) *wave4cEnv {
 
 	env := &wave4cEnv{
 		t: t, pool: pool, client: client, srvURL: srv.URL, opHeaders: opHeaders,
-		machHeaders: map[string]string{"X-Agora-Token": tok["token"].(string)},
+		machHeaders: map[string]string{"X-Odea-Token": tok["token"].(string)},
 	}
 	if err := pool.QueryRow(ctx, `SELECT id FROM users WHERE login = 'owner'`).Scan(&env.ownerID); err != nil {
 		t.Fatalf("query owner: %v", err)

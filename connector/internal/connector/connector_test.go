@@ -37,7 +37,7 @@ func TestRestraint(t *testing.T) {
 			t.Errorf("%s : %v", c.name, got)
 		}
 	}
-	p, a := ToOrderedDeclaration(map[string]contract.State{"agora/session.busy.read": contract.Yes{Via: "x", Reliability: "observe"}})
+	p, a := ToOrderedDeclaration(map[string]contract.State{"odea/session.busy.read": contract.Yes{Via: "x", Reliability: "observe"}})
 	e1 := &Item{SessionID: int64(61), Tool: "claude-code", Version: "2.1", Present: p, Missing: a, Metrics: base}
 	e2 := *e1
 	if !ToRepeat(nil, e1, 0) || ToRepeat(e1, &e2, 10) || !ToRepeat(e1, &e2, 120) {

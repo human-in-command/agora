@@ -61,7 +61,7 @@ func (*Google) Label() string             { return "Google" }
 func (*Google) WhyNot() map[string]string { return nil }
 
 func (*Google) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/account.quota.read": {
+	return map[string]contract.Means{"odea/account.quota.read": {
 		Via: "agy -p /usage (Antigravity CLI, no model call): Gemini and Claude/GPT groups", Reliability: contract.Observed,
 	}}
 }

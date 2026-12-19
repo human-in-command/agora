@@ -243,7 +243,7 @@ func TestWelcomeSheetShortAndAPIMode(t *testing.T) {
 	if strings.Contains(out, "/v2/") || strings.Contains(out, `"en_cours"`) {
 		t.Errorf("welcome sheet must not contain legacy /v2/ URLs or en_cours:\n%s", out)
 	}
-	if !strings.Contains(out, "curl -s -H \"X-Agora-Token:") {
+	if !strings.Contains(out, "curl -s -H \"X-Odea-Token:") {
 		t.Errorf("expected curl write example in API mode, got:\n%s", out)
 	}
 }

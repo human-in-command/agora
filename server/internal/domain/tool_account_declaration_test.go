@@ -10,7 +10,7 @@ import (
 func TestMergeToolAccountDeclarationFreshAccount(t *testing.T) {
 	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
 	present := map[string]any{
-		"agora/account.quota.read": map[string]any{"via": "oauth", "reliability": "official"},
+		"odea/account.quota.read": map[string]any{"via": "oauth", "reliability": "official"},
 	}
 	missing := map[string]any{}
 
@@ -39,7 +39,7 @@ func TestMergeToolAccountDeclarationFreshAccount(t *testing.T) {
 	if doc["contract"] != "agora/capabilities/v1" {
 		t.Fatalf("contract = %v, want agora/capabilities/v1", doc["contract"])
 	}
-	if _, ok := doc["present"].(map[string]any)["agora/account.quota.read"]; !ok {
+	if _, ok := doc["present"].(map[string]any)["odea/account.quota.read"]; !ok {
 		t.Fatalf("present missing quota capability: %v", doc["present"])
 	}
 	if m, ok := doc["missing"].(map[string]any); !ok || len(m) != 0 {
@@ -141,8 +141,8 @@ func TestMergeToolAccountDeclarationDeferredKeepsErrorAndNonDeferredClearsIt(t *
 		State:        "confirmed",
 		Error:        "temporary failure (429)",
 		ErrorCode:    "rate_limited",
-		Missing:      map[string]any{"agora/account.quota.read": "rate limited"},
-		MissingCodes: map[string]string{"agora/account.quota.read": "rate_limited"},
+		Missing:      map[string]any{"odea/account.quota.read": "rate limited"},
+		MissingCodes: map[string]string{"odea/account.quota.read": "rate_limited"},
 	}, t1)
 
 	// Deferred push without error or plan preserves both.
@@ -169,7 +169,7 @@ func TestMergeToolAccountDeclarationDeferredKeepsErrorAndNonDeferredClearsIt(t *
 		t.Fatalf("deferred push cleared previous error_code: %v", hostA["error_code"])
 	}
 	mc, _ := doc["missing_codes"].(map[string]any)
-	if mc["agora/account.quota.read"] != "rate_limited" {
+	if mc["odea/account.quota.read"] != "rate_limited" {
 		t.Fatalf("missing_codes = %v, want rate_limited", mc)
 	}
 
@@ -203,7 +203,7 @@ func TestMergeToolAccountDeclarationMigratesLegacyFrenchKeys(t *testing.T) {
 	now := time.Date(2026, 12, 13, 11, 0, 0, 0, time.UTC)
 	legacy := []byte(`{
 		"provider_libelle": "Old Label",
-		"presentes": {"agora/account.quota.read": {"via": "oauth"}},
+		"presentes": {"odea/account.quota.read": {"via": "oauth"}},
 		"absentes": {"agora/other": "old"},
 		"recul": {"n": 1, "jusqua": "2026-12-13T11:10:00Z"},
 		"postes": {
@@ -218,7 +218,7 @@ func TestMergeToolAccountDeclarationMigratesLegacyFrenchKeys(t *testing.T) {
 		Tools:         []string{"grok-build"},
 		State:         "confirme",
 		Present:       map[string]any{},
-		Missing:       map[string]any{"agora/account.quota.read": "not supported"},
+		Missing:       map[string]any{"odea/account.quota.read": "not supported"},
 	}, now)
 
 	var doc map[string]any
@@ -246,7 +246,7 @@ func TestMergeToolAccountDeclarationMigratesLegacyFrenchKeys(t *testing.T) {
 	if len(doc["present"].(map[string]any)) != 0 {
 		t.Fatalf("present should have been replaced with empty map: %v", doc["present"])
 	}
-	if doc["missing"].(map[string]any)["agora/account.quota.read"] != "not supported" {
+	if doc["missing"].(map[string]any)["odea/account.quota.read"] != "not supported" {
 		t.Fatalf("missing = %v, want quota read reason", doc["missing"])
 	}
 }

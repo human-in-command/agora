@@ -222,7 +222,7 @@ func TestUIOverviewLeftLinksPG17(t *testing.T) {
 		t.Helper()
 		req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/v3/ui/overview?window_h=3", nil)
 		req.Header.Set("Cookie", "odea_interface="+ownerTok)
-		req.Header.Set("X-Agora-Interface", "1")
+		req.Header.Set("X-Odea-Interface", "1")
 		resp, err := srv.Client().Do(req)
 		if err != nil {
 			t.Fatalf("GET /api/v3/ui/overview: %v", err)

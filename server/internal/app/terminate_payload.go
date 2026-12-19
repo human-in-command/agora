@@ -8,7 +8,7 @@ import (
 )
 
 // terminatePayloadInput holds the session metadata and optional spawn action
-// needed to build a connector-compatible agora/session.terminate payload.
+// needed to build a connector-compatible odea/session.terminate payload.
 type terminatePayloadInput struct {
 	MachineID  int64
 	SessionID  int64
@@ -23,7 +23,7 @@ type terminatePayloadInput struct {
 }
 
 // buildTerminateActionParams constructs the parameters map for an
-// agora/session.terminate action. When a spawn action with a recorded job is
+// odea/session.terminate action. When a spawn action with a recorded job is
 // available, it emits launch-mode parameters; otherwise it emits
 // outside_launch parameters matching the connector contract.
 func buildTerminateActionParams(in terminatePayloadInput) map[string]any {

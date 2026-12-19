@@ -302,15 +302,15 @@ func (c *Codex) LocalSession(ref contract.SessionRef) (*contract.LocalSession, *
 func (*Codex) AllMeans() map[string]contract.Means {
 	o := contract.Observed
 	return map[string]contract.Means{
-		"agora/session.wake.push": {Via: "Codex daemon (app-server-control socket): thread/queue/add while idle, " +
+		"odea/session.wake.push": {Via: "Codex daemon (app-server-control socket): thread/queue/add while idle, " +
 			"turn/steer during a turn; without daemon, Stop hook (end of turn only)", Reliability: o},
-		"agora/host.session.spawn":    {Via: "Codex daemon: thread/start + turn/start (the role and action reach the SessionStart hook through a file)", Reliability: o},
-		"agora/session.terminate":     {Via: "Codex daemon: thread/archive", Reliability: o},
-		"agora/session.busy.read":     {Via: "Codex daemon: thread/status/changed (active/idle)", Reliability: o},
-		"agora/session.activity.read": {Via: "Codex daemon: active status and waitingOnApproval/waitingOnUserInput flags; pending command via PermissionRequest hook", Reliability: o},
-		"agora/session.context.read":  {Via: "Codex daemon: thread/tokenUsage/updated (last request fill)", Reliability: o},
-		"agora/session.model.read":    {Via: "Codex daemon: thread/read (model); spawn record without daemon", Reliability: o},
-		"agora/session.tokens.read":   {Via: "Codex daemon: thread/tokenUsage/updated (cumulated total per thread)", Reliability: o},
+		"odea/host.session.spawn":    {Via: "Codex daemon: thread/start + turn/start (the role and action reach the SessionStart hook through a file)", Reliability: o},
+		"odea/session.terminate":     {Via: "Codex daemon: thread/archive", Reliability: o},
+		"odea/session.busy.read":     {Via: "Codex daemon: thread/status/changed (active/idle)", Reliability: o},
+		"odea/session.activity.read": {Via: "Codex daemon: active status and waitingOnApproval/waitingOnUserInput flags; pending command via PermissionRequest hook", Reliability: o},
+		"odea/session.context.read":  {Via: "Codex daemon: thread/tokenUsage/updated (last request fill)", Reliability: o},
+		"odea/session.model.read":    {Via: "Codex daemon: thread/read (model); spawn record without daemon", Reliability: o},
+		"odea/session.tokens.read":   {Via: "Codex daemon: thread/tokenUsage/updated (cumulated total per thread)", Reliability: o},
 	}
 }
 
@@ -318,15 +318,15 @@ func (*Codex) AllMeans() map[string]contract.Means {
 func (*Codex) WhyNot() map[string]string {
 	step := "not yet implemented in the Codex adapter ("
 	return map[string]string{
-		"agora/session.compact.trigger": step + "thread/compact/start)",
-		"agora/host.sessions.list":      step + "thread/loaded/list)",
+		"odea/session.compact.trigger": step + "thread/compact/start)",
+		"odea/host.sessions.list":      step + "thread/loaded/list)",
 	}
 }
 
 // Detail: contract.Details (an open delivery only).
 func (c *Codex) Detail(id string, ctx any) string {
 	s, _ := ctx.(*contract.LocalSession)
-	if id != "agora/session.wake.push" || s == nil {
+	if id != "odea/session.wake.push" || s == nil {
 		return ""
 	}
 	if liv := c.deliveries.De(s); liv != nil {

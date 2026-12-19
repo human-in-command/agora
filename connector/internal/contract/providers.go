@@ -12,7 +12,7 @@ type Provider interface {
 	Identifier(c LocalAccount) string // never a token nor its fingerprint; "": none
 }
 
-// ReadsQuotas: agora/account.quota.read.
+// ReadsQuotas: odea/account.quota.read.
 type ReadsQuotas interface {
 	ReadQuotas(c LocalAccount) (*Quotas, error)
 	ReadQuotasCondition(c LocalAccount) string

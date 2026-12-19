@@ -218,7 +218,7 @@ func renderWelcomeNaming(d WelcomeData, role string, cmd bool, sid int64, tok, c
 		lines = append(lines, `odea role "<role>"`)
 	} else {
 		lines = append(lines, fmt.Sprintf(
-			"curl -s -X PATCH -H \"X-Agora-Token: %s\" -H \"X-Agora-Session: %s\" "+
+			"curl -s -X PATCH -H \"X-Odea-Token: %s\" -H \"X-Odea-Session: %s\" "+
 				"-H 'Content-Type: application/json' \\\n"+
 				"     -d '{\"role\": \"...\"}' %s/api/v3/sessions/%d",
 			tok, code, d.BaseURL, sid))
@@ -259,7 +259,7 @@ func renderWelcomeAskHuman(d WelcomeData, cmd, ps bool, humanName, humanHandle, 
 			"(otherwise go through your parent session, never invite them). Ready to copy:",
 		humanName)}
 	lines = append(lines, fmt.Sprintf(
-		"curl -s -H \"X-Agora-Token: %s\" -H \"X-Agora-Session: %s\" "+
+		"curl -s -H \"X-Odea-Token: %s\" -H \"X-Odea-Session: %s\" "+
 			"-H 'Content-Type: application/json' \\\n"+
 			"     -d '{\"content\": \"The problem: ...; what it changes: ...\", "+
 			"\"request\": {\"question\": true, \"recipients\": [\"%s\"], "+
@@ -313,11 +313,11 @@ func renderWelcomeWritesAndFinish(lines []string, d WelcomeData, cmd, ps bool, s
 	}
 
 	lines = append(lines, fmt.Sprintf(
-		"Access: headers X-Agora-Token (the machine's token, %s) and X-Agora-Session: %d (the number or the code %q); read GET /api/v3/threads/<id>/messages.",
+		"Access: headers X-Odea-Token (the machine's token, %s) and X-Odea-Session: %d (the number or the code %q); read GET /api/v3/threads/<id>/messages.",
 		tok, sid, code))
 	lines = append(lines, "Write (raw text — accents, quotes, line breaks as is):")
 	lines = append(lines, fmt.Sprintf(
-		"curl -s -H \"X-Agora-Token: %s\" -H \"X-Agora-Session: %s\" "+
+		"curl -s -H \"X-Odea-Token: %s\" -H \"X-Odea-Session: %s\" "+
 			"-H 'Content-Type: text/plain' \\\n"+
 			"     --data-binary @- %s/api/v3/threads/<id>/messages <<'EOF'\n"+
 			"your text, accents and line breaks included\n"+

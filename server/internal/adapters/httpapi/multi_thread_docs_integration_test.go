@@ -149,12 +149,12 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 		t.Fatalf("seed ui sessions: %v", err)
 	}
 	ownerUIHdr := map[string]string{
-		"Cookie":            "odea_interface=" + ownerUITok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + ownerUITok,
+		"X-Odea-Interface": "1",
 	}
 	outsiderUIHdr := map[string]string{
-		"Cookie":            "odea_interface=" + outsiderUITok,
-		"X-Agora-Interface": "1",
+		"Cookie":           "odea_interface=" + outsiderUITok,
+		"X-Odea-Interface": "1",
 	}
 
 	// Seed machine + two agents (agentA, agentB) for ownerUser, and one outsider agent.
@@ -225,16 +225,16 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	}
 
 	leadHdr := map[string]string{
-		"X-Agora-Token":   ownerMachineTok,
-		"X-Agora-Session": "lead1",
+		"X-Odea-Token":   ownerMachineTok,
+		"X-Odea-Session": "lead1",
 	}
 	subHdr := map[string]string{
-		"X-Agora-Token":   ownerMachineTok,
-		"X-Agora-Session": "sub01",
+		"X-Odea-Token":   ownerMachineTok,
+		"X-Odea-Session": "sub01",
 	}
 	outsiderHdr := map[string]string{
-		"X-Agora-Token":   outsiderMachineTok,
-		"X-Agora-Session": "ext01",
+		"X-Odea-Token":   outsiderMachineTok,
+		"X-Odea-Session": "ext01",
 	}
 
 	// -------------------------------------------------------------------------
@@ -519,7 +519,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("activate gateway: status=%d body=%s", code, raw)
 	}
-	gwHdr := map[string]string{"X-Agora-Passerelle": gwActBody["token"].(string)}
+	gwHdr := map[string]string{"X-Odea-Passerelle": gwActBody["token"].(string)}
 
 	clk.Advance(1 * time.Minute)
 
@@ -658,7 +658,7 @@ func TestMultiThreadDocumentsIntegration(t *testing.T) {
 	}
 	// Verify connector action payload includes the attached doc hint in instruction.
 	code, actionsBody, raw := doJSON(http.MethodGet, "/api/v3/connector/actions", nil, map[string]string{
-		"X-Agora-Token": ownerMachineTok,
+		"X-Odea-Token": ownerMachineTok,
 	})
 	if code != http.StatusOK {
 		t.Fatalf("list connector actions: status=%d body=%s", code, raw)

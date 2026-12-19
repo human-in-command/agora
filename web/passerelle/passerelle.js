@@ -7,7 +7,7 @@
 import { effectiveLanguage, readLanguage, setAppLanguage, tp } from '/static/js/i18n-pure.js';
 
 const API = '/api/v3/gateway';
-const HEADER = 'X-Agora-Passerelle';
+const HEADER = 'X-Odea-Passerelle';
 const KEY = 'odea-passerelle-jeton';
 const $ = (id) => document.getElementById(id);
 

@@ -31,7 +31,7 @@ func (*Zai) Label() string { return "Z.ai" }
 func (*Zai) WhyNot() map[string]string { return nil }
 
 func (*Zai) AllMeans() map[string]contract.Means {
-	return map[string]contract.Means{"agora/account.quota.read": {
+	return map[string]contract.Means{"odea/account.quota.read": {
 		Via:         "api.z.ai/api/monitor/usage/quota/limit, using the plan key in ZCode vault",
 		Reliability: contract.Observed}}
 }

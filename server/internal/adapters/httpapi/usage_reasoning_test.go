@@ -102,7 +102,7 @@ func TestUIUsageReasoningBreakdownIntegration(t *testing.T) {
 		}
 		if cookie != nil {
 			req.AddCookie(cookie)
-			req.Header.Set("X-Agora-Interface", "1")
+			req.Header.Set("X-Odea-Interface", "1")
 		}
 		for k, v := range headers {
 			req.Header.Set(k, v)
@@ -126,7 +126,7 @@ func TestUIUsageReasoningBreakdownIntegration(t *testing.T) {
 		"display_name":      "Reasoning Operator",
 		"organization_name": "Reasoning Org",
 		"personal_code":     "reas-secret-code-2026",
-	}, nil, map[string]string{"X-Agora-Interface": "1"})
+	}, nil, map[string]string{"X-Odea-Interface": "1"})
 	if setupResp.StatusCode != http.StatusCreated {
 		t.Fatalf("setup status=%d body=%v", setupResp.StatusCode, setupOut)
 	}
@@ -160,7 +160,7 @@ func TestUIUsageReasoningBreakdownIntegration(t *testing.T) {
 	`, machID, hex.EncodeToString(mHash[:])); err != nil {
 		t.Fatalf("seed machine_token: %v", err)
 	}
-	machHeaders := map[string]string{"X-Agora-Token": rawMachTok}
+	machHeaders := map[string]string{"X-Odea-Token": rawMachTok}
 
 	// Declare session 1 (will switch from medium -> high mid-life).
 	resp, decl1 := doReq(http.MethodPost, "/api/v3/sessions", map[string]any{

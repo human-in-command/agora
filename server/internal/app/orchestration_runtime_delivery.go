@@ -23,7 +23,7 @@ func (s *OrchestrationService) WaitConnectorDelivery(
 		return ConnectorDeliveryWaitResult{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may call /api/v3/connector/wait.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	wait := in.Wait
@@ -351,7 +351,7 @@ func (s *OrchestrationService) ClaimSessionDelivery(ctx context.Context, actor d
 		return domain.SessionDeliverer{}, domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may claim session delivery.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	deliverer = strings.TrimSpace(deliverer)
@@ -420,7 +420,7 @@ func (s *OrchestrationService) ReleaseSessionDelivery(ctx context.Context, actor
 		return domain.Forbidden(
 			apiv3.CodeConnectorOnly,
 			"Only enrolled machine connectors may release session delivery.",
-			"Authenticate with a machine X-Agora-Token.",
+			"Authenticate with a machine X-Odea-Token.",
 		)
 	}
 	sess, err := s.sessions.GetSessionByID(ctx, sessionID)
