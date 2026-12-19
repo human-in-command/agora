@@ -308,8 +308,14 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 	a.Declare = func(sig contract.Signal) (contract.Declared, error) {
 		return contract.Declared{SessionID: 42, Code: "cold", Welcome: "welcome"}, nil
 	}
+	briefAckedAtStart := map[string]bool{}
 	a.Start = func(_ []string, _ string, _ []string) (currentTurn, error) {
 		mu.Lock()
+		for k := range a.Convs {
+			// the turn is running: the brief must already be delivered, or a delivery
+			// right now would hand it to the session a second time
+			briefAckedAtStart[k] = turnspine.AlreadyAcked(&a.Core, k, "197746")
+		}
 		attempts++
 		n := attempts
 		mu.Unlock()
@@ -324,7 +330,8 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 		mu.Unlock()
 	})
 
-	_, err := a.Launch(contract.Launch{
+	res, err := a.Launch(contract.Launch{
+		BriefMsg:        197746,
 		Folder:          repo,
 		Repository:      "demo",
 		Name:            "cold-local",
@@ -339,6 +346,28 @@ func TestColdStartMarginAnd503ShortBackoffDistinctFrom429(t *testing.T) {
 		t.Fatalf("Launch: %v", err)
 	}
 	a.Jobs.Wait()
+
+	// The brief the launch prompt carried is delivered by it: acknowledged before the turn
+	// started, a later delivery is dropped; the "joined" line (not in the prompt) stays queued.
+	if !briefAckedAtStart[res.Job] {
+		t.Fatal("the brief must be acknowledged BEFORE the turn starts")
+	}
+	if _, err := turnspine.OpenDelivery(&a.Core, a, &contract.LocalSession{Key: res.Job}, contract.Signal{}); err != nil {
+		t.Fatal(err)
+	}
+	q, ok := a.Queues.ByKey(res.Job).(*turnspine.Queue[*conversation])
+	if !ok {
+		t.Fatal("no queue for the launched session")
+	}
+	q.SetAfterFunc(func(time.Duration, func()) *time.Timer { return nil })
+	a.PrepareTurn = func(string, []turnspine.Entry) (turnspine.TurnPrep[*conversation], int, bool) {
+		return turnspine.TurnPrep[*conversation]{}, turnspine.TurnWaiting, false
+	}
+	_ = q.Deliver("the brief", map[string]any{"id": "197746"})
+	_ = q.Deliver("joined", map[string]any{"id": "197749"})
+	if q.Pending() != 1 {
+		t.Fatalf("the brief is dropped, joined waits: pending=%d", q.Pending())
+	}
 
 	if attempts != 2 {
 		t.Fatalf("attempts = %d, want 2 (1 transient 503 + 1 success)", attempts)

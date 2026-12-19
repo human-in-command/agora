@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -348,6 +349,10 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	if err != nil {
 		return nil, contract.NewFailure("session not declared to Odea, opencode not started: %v", err)
 	}
+	// Right after the declaration, before anything else: the brief reaches the session's
+	// queue as soon as the session is declared; the prompt will carry it, so it must be
+	// delivered before anything can hand it to a turn a second time.
+	a.acknowledgeBrief(job, l.BriefMsg)
 	prompt, note := firstPrompt(d.Welcome, func() string { return a.shortSheet(c.SpineSID()) }, l.Instruction, resend, a.Goos)
 	if note != "" {
 		a.journal("launch %s: %s (session %d)", job, note, c.SpineSID())
@@ -434,4 +439,15 @@ func readHead(path string, max int) string {
 		return s[:i]
 	}
 	return ""
+}
+
+// acknowledgeBrief: the brief the launch prompt carries in full is delivered by that very
+// prompt — its message is marked delivered, so the queue never hands it to the session a
+// second time. The messages deposited after the prompt was written (the "joined" line)
+// are not in it and stay queued.
+func (a *Agent) acknowledgeBrief(job string, brief int64) {
+	if brief <= 0 {
+		return
+	}
+	turnspine.Acknowledge(&a.Core, job, []string{strconv.FormatInt(brief, 10)})
 }

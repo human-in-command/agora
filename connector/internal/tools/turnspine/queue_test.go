@@ -1,6 +1,7 @@
 package turnspine
 
 import (
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -318,4 +319,105 @@ func TestQueueGaveUpDropsBatch(t *testing.T) {
 		t.Fatalf("after a gave-up batch the queue runs normally: batches=%d pending=%d", len(h.batches), q.Pending())
 	}
 	_ = q.Close()
+}
+
+// ackingHooks: a batch whose run acknowledges a message WHILE it is out of the queue (the
+// launch brief acknowledged as the first delivery tries to start a turn); `drain` calls
+// Entered() right after, as the reporting loop does.
+type ackingHooks struct {
+	*fakeHooks
+	ack   string
+	drain bool
+	q     *Queue[*fakeConv]
+	done  bool
+}
+
+func (h *ackingHooks) RunBatch(key string, batch []Entry) BatchResult {
+	if !h.done {
+		h.done = true
+		Acknowledge[*fakeConv](h, key, []string{h.ack})
+		if h.drain {
+			h.q.Entered()
+		}
+	}
+	return h.fakeHooks.RunBatch(key, batch)
+}
+
+func ackedWhileOut(t *testing.T, outcome int, drain bool) (*ackingHooks, *Queue[*fakeConv]) {
+	t.Helper()
+	h := &ackingHooks{fakeHooks: newFakeHooks(), ack: "1", drain: drain}
+	h.outcome = outcome
+	h.convs["k"] = &fakeConv{key: "k"}
+	q := NewQueue[*fakeConv](h, "k")
+	h.q = q
+	q.SetAfterFunc(func(time.Duration, func()) *time.Timer { return nil })
+	h.deliv.Keep("k", q)
+	return h, q
+}
+
+// The brief is acknowledged while its batch is out: whether the turn is busy or failed, whether
+// Entered() was drained meanwhile, only the unacknowledged messages come back, in order.
+func TestQueueDoesNotGiveBackWhatWasAcknowledgedMeanwhile(t *testing.T) {
+	t.Parallel()
+	for _, outcome := range []int{TurnWaiting, TurnFailed} {
+		for _, drain := range []bool{false, true} {
+			h, q := ackedWhileOut(t, outcome, drain)
+			// one delivery, one batch: the brief, a message without id, a message after it
+			q.mu.Lock()
+			q.file = []Entry{{ID: "1", Text: "brief"}, {Text: "no id"}, {ID: "2", Text: "joined"}}
+			q.mu.Unlock()
+			q.push()
+			if len(h.batches) != 1 || len(h.batches[0]) != 3 {
+				t.Fatalf("one batch of three: %v", h.batches)
+			}
+			q.mu.Lock()
+			var got []string
+			for _, e := range q.file {
+				got = append(got, e.Text)
+			}
+			q.mu.Unlock()
+			if strings.Join(got, "|") != "no id|joined" {
+				t.Fatalf("outcome %d drain %v: %v", outcome, drain, got)
+			}
+		}
+	}
+}
+
+// A batch handed to a turn in flight and acknowledged meanwhile does not come back doubled,
+// whether released or reclaimed.
+func TestQueueHandedBatchDropsAcknowledged(t *testing.T) {
+	t.Parallel()
+	for _, reclaim := range []bool{false, true} {
+		h := newFakeHooks()
+		h.convs["k"] = &fakeConv{key: "k"}
+		q := NewQueue[*fakeConv](h, "k")
+		q.SetAfterFunc(func(time.Duration, func()) *time.Timer { return nil })
+		h.deliv.Keep("k", q)
+		q.mu.Lock()
+		q.file = []Entry{{ID: "1", Text: "brief"}, {ID: "2", Text: "joined"}}
+		q.mu.Unlock()
+		batch, hand := q.TakeInTurn(time.Nanosecond)
+		if len(batch) != 2 {
+			t.Fatal(batch)
+		}
+		Acknowledge[*fakeConv](h, "k", []string{"1"})
+		q.Entered() // drained: the trace must stay
+		if reclaim {
+			q.mu.Lock()
+			q.reclaimLocked(time.Now().Add(time.Second))
+			q.mu.Unlock()
+		} else {
+			h.outcome = TurnWaiting
+			q.ReleaseInTurn(hand)
+		}
+		q.mu.Lock()
+		var got []string
+		for _, e := range q.file {
+			got = append(got, e.ID)
+		}
+		q.mu.Unlock()
+		if strings.Join(got, ",") != "2" {
+			t.Fatalf("reclaim=%v: %v", reclaim, got)
+		}
+	}
 }
