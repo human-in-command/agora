@@ -1,10 +1,17 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"odea/server/internal/domain"
 )
+
+// uiTelemetryAcceptedResponse is POST /api/v3/ui/telemetry. All fields are
+// always present.
+type uiTelemetryAcceptedResponse struct {
+	Accepted int `json:"accepted"`
+}
 
 func (rt *Router) handleUITelemetry(w http.ResponseWriter, r *http.Request) {
 	if _, err := rt.requireUIOperator(r); err != nil {
@@ -12,7 +19,7 @@ func (rt *Router) handleUITelemetry(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var payload struct {
-		Events []map[string]any `json:"events"`
+		Events []map[string]json.RawMessage `json:"events"`
 	}
 	if err := DecodeJSON(w, r, &payload, defaultMaxJSONBytes); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -55,7 +62,7 @@ func (rt *Router) handleUITelemetry(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	WriteJSON(w, http.StatusAccepted, map[string]any{"accepted": accepted})
+	WriteJSON(w, http.StatusAccepted, uiTelemetryAcceptedResponse{Accepted: accepted})
 }
 
 func (rt *Router) handleUIResetTelemetry(w http.ResponseWriter, r *http.Request) {
