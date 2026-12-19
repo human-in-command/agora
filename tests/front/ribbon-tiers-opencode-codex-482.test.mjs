@@ -50,8 +50,9 @@ test('providerBillingTier resolves Local -> Free -> Paid hierarchy cleanly', () 
   assert.equal(providerBillingTier([{ provider: 'local-llm', type: 'local', billing_tier: 'local' }]), 'local');
   assert.equal(providerBillingTier([{ provider: 'local-llm', type: 'local' }]), 'local');
   assert.equal(providerBillingTier([{ provider: 'opencode', billing_tier: 'free' }]), 'free');
-  assert.equal(providerBillingTier([{ provider: 'openrouter', plan: 'free' }]), 'free');
-  assert.equal(providerBillingTier([{ provider: 'mistral', plan: 'trial' }]), 'free');
+  assert.equal(providerBillingTier([{ provider: 'openrouter', billing_tier: 'free', plan: 'free' }]), 'free');
+  // The plan label is free text: without a tier from the server it does not make an account free.
+  assert.equal(providerBillingTier([{ provider: 'mistral', plan: 'trial' }]), 'paid');
   assert.equal(providerBillingTier([{ provider: 'anthropic', billing_tier: 'paid', plan: 'max' }]), 'paid');
   assert.equal(providerBillingTier([{ provider: 'anthropic', billing_tier: 'paid', plan: 'free' }]), 'paid');
   assert.equal(providerBillingTier([{ provider: 'anthropic', plan: 'max' }]), 'paid');

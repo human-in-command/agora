@@ -43,9 +43,9 @@ test('orderSubscriptionAccounts follows the ribbon groups, then canonical name, 
   assert.deepEqual(orderSubscriptionAccounts(input).map((a) => a.id), [1, 2, 3, 4, 5, 6]);
   assert.deepEqual(input.map((a) => a.id), [6, 5, 3, 4, 2, 1], 'the input is left untouched');
 
-  // The owner's tier override and a free-sounding plan name count as free.
+  // The owner's tier override counts as free; a plan label alone never does (it is free text).
   const overridden = { id: 7, provider: 'custom', billing_tier: 'paid', billing_tier_override: 'free', provider_label: 'Quebec' };
-  const freePlan = { id: 8, provider: 'custom', plan: 'Free', provider_label: 'Romeo' };
+  const freePlan = { id: 8, provider: 'custom', billing_tier: 'free', plan: 'Free', provider_label: 'Romeo' };
   assert.deepEqual(orderSubscriptionAccounts([paid, freePlan, overridden]).map((a) => a.id), [7, 8, 3]);
 
   // Within a group: canonical name, then id; identical keys keep their relative order.
