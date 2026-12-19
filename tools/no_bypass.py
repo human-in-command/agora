@@ -3,14 +3,19 @@
 
 The branch is compared with its base. The check fails when the change:
 - raises a ceiling or adds an entry to an exception list (JSON ceilings, the line-1
-  `// typecheck-ceiling: N` of `web/js` modules, `tools/leak-gate-allow.txt`);
-- adds `t.Skip`, `test.skip`, `nolint`, `@ts-ignore` or `@ts-nocheck`;
+  `// typecheck-ceiling: N` of `web/js` modules, `tools/leak-gate-allow.txt`), or deletes a
+  ceiling file;
+- adds a test skip or a linter/type silencer (`t.Skip`, `test.skip`, `nolint`, `@ts-ignore`, ...);
 - removes a test without removing the code it covers;
 - modifies or deletes a migration already present on the base;
-- adds a dependency (Go module, GitHub Action) without a `## Dependency` section in the PR body.
+- adds a dependency (Go module, `replace`, `tool`, GitHub Action) without a `## Dependency`
+  section in the PR description;
+- touches this check or the files that run or configure it.
 
-A maintainer accepts an exception by putting the `guard-exception` label on the pull request.
-Agents never set it. The decision functions are pure; only `collect` and `main` touch git.
+A maintainer accepts an exception with the `guard-exception` label. Agents never set it; the
+label is a convention, not an access control. CI runs this script taken from the base commit, so
+a pull request cannot switch it off; touching the check is itself refused without the label.
+The decision functions are pure; only `collect` and `main` touch git.
 
 Usage: python3 tools/no_bypass.py check --base <rev>   # PR_BODY and PR_LABELS (JSON list) from env
 """
@@ -19,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
+import fnmatch
 import json
 import os
 import re
@@ -35,28 +41,37 @@ CEILING_JSONS = (
     "tests/front/types/api-untyped-ceiling.json",
 )
 EXCEPTION_LIST_FILES = ("tools/leak-gate-allow.txt",)
+PROTECTED = ("tools/no_bypass*.py", "tools/pr_title.py", ".github/workflows/ci.yml", ".golangci.yml")
 MIGRATIONS_DIR = "server/db/migrations/"
-GO_MODS = ("server/go.mod", "connector/go.mod", "shared/go.mod")
-SCANNED_EXT = (".go", ".js", ".mjs", ".cjs", ".ts", ".tsx")
+DEP_FILES = ("go.mod", "go.work")
+ACTION_DIRS = (".github/workflows/", ".github/actions/")
+GENERIC_STEMS = frozenset({"index", "main", "mod", "utils", "util", "helpers", "common", "types", "app", "init"})
 
 _CEILING_LINE = re.compile(r"^// typecheck-ceiling: (\d+)")
-_SKIP_RE = re.compile(
-    r"\b[tb]\.Skip(?:f|Now)?\(|\b(?:test|it|describe)\.skip\(|nolint|@ts-ignore|@ts-nocheck"
-)
+_COMMON_SILENCER = r"nolint|@ts-ignore|@ts-nocheck|@ts-expect-error|eslint-disable|lint:ignore|nosec"
+_SILENCERS = {
+    (".go",): re.compile(_COMMON_SILENCER + r"|\.Skip(?:f|Now)?\s*\("),
+    (".js", ".mjs", ".cjs", ".ts", ".tsx"): re.compile(
+        _COMMON_SILENCER
+        + r"|\b(?:xit|xdescribe|xtest)\s*\(|\b(?:test|it|describe)\.(?:skip|todo|fixme|only)\b"
+        + r"|\bskip\s*:\s*(?!false\b)[^\s,}]"
+    ),
+    (".py",): re.compile(r"\bunittest\.skip|pytest\.mark\.(?:skip|xfail)|\.skipTest\s*\("),
+}
 _GO_TEST = re.compile(r"^\s*func (Test\w+)\(")
 _JS_TEST = re.compile(r"""^\s*(?:test|it)\(\s*(['"`])(.+?)\1""")
 _PY_TEST = re.compile(r"^\s*def (test_\w+)\(")
-_GO_REQUIRE = re.compile(r"^\s*(?:require\s+)?([\w.\-~]+\.[\w.\-]+/[\w.\-/~]+)\s+v\d")
-_ACTION_USE = re.compile(r"^\s*(?:-\s+)?uses:\s*([\w.\-]+/[\w.\-]+)(?:/[\w.\-/]+)?@", re.M)
-_DIFF_HEADER = re.compile(r"^diff --git a/(.+) b/(.+)$")
+_GO_KIND = re.compile(r"^(require|replace|tool|use)\b\s*(\(|.*)$")
+_ACTION_USE = re.compile(r"""\buses:\s*["']?([\w.\-]+/[\w.\-]+)(?:/[^\s@"']*)?@""")
 
 
 @dataclass
 class Change:
     """What the branch changed, as plain data so every rule is testable without git."""
 
-    statuses: dict[str, str] = field(default_factory=dict)  # path -> A, M or D
-    base: dict[str, str] = field(default_factory=dict)  # path -> text on the base
+    statuses: dict[str, str] = field(default_factory=dict)  # path -> A, M, D or R
+    renamed: dict[str, str] = field(default_factory=dict)  # new path -> old path
+    base: dict[str, str] = field(default_factory=dict)  # path -> text on the base (old path for a rename)
     head: dict[str, str] = field(default_factory=dict)  # path -> text on the branch
     added: dict[str, list[str]] = field(default_factory=dict)  # path -> added lines
     removed: dict[str, list[str]] = field(default_factory=dict)  # path -> removed lines
@@ -70,6 +85,17 @@ def is_test_path(path: str) -> bool:
         or name.endswith("_test.py")
         or name.startswith("test_")
     )
+
+
+def is_protected(path: str) -> bool:
+    return any(fnmatch.fnmatchcase(path, pattern) for pattern in PROTECTED)
+
+
+def _basename(path: str) -> str:
+    return path.rsplit("/", 1)[-1]
+
+
+# --- ceilings and exception lists -----------------------------------------------------------
 
 
 def _flatten(node: object, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], int]:
@@ -87,14 +113,32 @@ def _flatten(node: object, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...]
     return {}
 
 
-def check_json_ceiling(path: str, base_text: str | None, head_text: str | None) -> list[str]:
+def _base_value(key: tuple[str, ...], base: dict[tuple[str, ...], int], renamed: dict[str, str]) -> int:
+    """Base value of a ceiling key; a key naming a renamed file reads the old file's value."""
+    if key in base:
+        return base[key]
+    for new, old in renamed.items():
+        for was, now in ((new, old), (_basename(new), _basename(old))):
+            if was in key:
+                alt = tuple(now if part == was else part for part in key)
+                if alt in base:
+                    return base[alt]
+    return 0
+
+
+def check_json_ceiling(path: str, base_text: str | None, head_text: str | None,
+                       renamed: dict[str, str] | None = None) -> list[str]:
     """A number may go down, never up; a new key counts from zero; a list may not grow."""
     if head_text is None:
         return []
-    base = _flatten(json.loads(base_text)) if base_text else {}
+    try:
+        base = _flatten(json.loads(base_text)) if base_text else {}
+        head = _flatten(json.loads(head_text))
+    except ValueError:
+        return [f"{path}: not valid JSON, the ceilings cannot be compared"]
     errors = []
-    for key, value in sorted(_flatten(json.loads(head_text)).items()):
-        before = base.get(key, 0)
+    for key, value in sorted(head.items()):
+        before = _base_value(key, base, renamed or {})
         if value > before:
             errors.append(f"{path}: ceiling or exception {'/'.join(key)} goes from {before} to {value}")
     return errors
@@ -117,20 +161,41 @@ def check_exception_list(path: str, added: list[str]) -> list[str]:
     return [f"{path}: adds exception entry {line.strip()!r}" for line in entries]
 
 
+def check_deleted_ceilings(statuses: dict[str, str], renamed: dict[str, str]) -> list[str]:
+    gone = {p for p, st in statuses.items() if st == "D"} | set(renamed.values())
+    return [f"{p}: ceiling file deleted" for p in CEILING_JSONS if p in gone]
+
+
+# --- silencers, protected files, migrations ------------------------------------------------
+
+
 def check_silencers(path: str, added: list[str]) -> list[str]:
-    if not path.endswith(SCANNED_EXT):
+    if is_protected(path):
         return []
-    return [f"{path}: adds {m.group(0).rstrip('(')!r} ({line.strip()[:60]})"
-            for line in added if (m := _SKIP_RE.search(line))]
+    for exts, regex in _SILENCERS.items():
+        if path.endswith(exts):
+            return [f"{path}: adds {m.group(0).strip('( ')!r} ({line.strip()[:60]})"
+                    for line in added if (m := regex.search(line))]
+    return []
 
 
-def check_migrations(statuses: dict[str, str]) -> list[str]:
-    return [f"{path}: released migration {'deleted' if st == 'D' else 'modified'}; add a new numbered one"
-            for path, st in sorted(statuses.items())
-            if path.startswith(MIGRATIONS_DIR) and st in ("M", "D")]
+def check_protected(change: Change) -> list[str]:
+    touched = set(change.statuses) | set(change.renamed.values())
+    return [f"{p}: changes the check itself or its configuration" for p in sorted(touched) if is_protected(p)]
 
 
-def _test_names(path: str, lines: list[str]) -> set[str]:
+def check_migrations(statuses: dict[str, str], renamed: dict[str, str] | None = None) -> list[str]:
+    errors = [f"{p}: released migration {'deleted' if st == 'D' else 'modified'}; add a new numbered one"
+              for p, st in sorted(statuses.items()) if p.startswith(MIGRATIONS_DIR) and st in ("M", "D")]
+    errors += [f"{old}: released migration moved away; add a new numbered one"
+               for old in sorted((renamed or {}).values()) if old.startswith(MIGRATIONS_DIR)]
+    return errors
+
+
+# --- removed tests ----------------------------------------------------------------------------
+
+
+def _test_names(lines: list[str]) -> set[str]:
     names = set()
     for line in lines:
         for regex, group in ((_GO_TEST, 1), (_JS_TEST, 2), (_PY_TEST, 1)):
@@ -142,45 +207,79 @@ def _test_names(path: str, lines: list[str]) -> set[str]:
 
 def _covered_by_deletion(test_path: str, base_text: str, deleted: list[str]) -> bool:
     """True when a source file this test covers is deleted in the same change."""
-    directory, _, name = test_path.rpartition("/")
+    directory = test_path.rpartition("/")[0]
     for source in deleted:
         src_dir, _, src_name = source.rpartition("/")
         stem = src_name.rsplit(".", 1)[0]
         if test_path.endswith("_test.go"):
-            if src_dir == directory and src_name == name[: -len("_test.go")] + ".go":
+            if src_dir == directory and src_name == _basename(test_path)[: -len("_test.go")] + ".go":
                 return True
-        elif re.search(r"(?<![\w-])" + re.escape(src_name if src_name.endswith(".js") else stem) + r"(?![\w-])", base_text):
-            return True
+        elif stem not in GENERIC_STEMS:
+            token = src_name if src_name.endswith((".js", ".mjs", ".ts")) else stem
+            if re.search(r"(?<![\w-])" + re.escape(token) + r"(?![\w-])", base_text):
+                return True
     return False
 
 
 def check_removed_tests(change: Change) -> list[str]:
     deleted = [p for p, st in change.statuses.items() if st == "D" and not is_test_path(p)]
-    readded = set().union(*(_test_names(p, ls) for p, ls in change.added.items())) if change.added else set()
+    readded = set().union(*(_test_names(ls) for ls in change.added.values())) if change.added else set()
     errors = []
     for path, status in sorted(change.statuses.items()):
-        if not is_test_path(path) or path not in change.removed and status != "D":
+        if not is_test_path(path) or (path not in change.removed and status != "D"):
             continue
-        lost = _test_names(path, change.removed.get(path, [])) - readded
-        if status == "D" and not lost:
+        removed = _test_names(change.removed.get(path, []))
+        lost = removed - readded
+        if status == "D" and not removed:
             lost = {"(whole file)"}
+        # Tests renamed in place: as many new names in the same file as lost ones.
+        if status != "D" and len(_test_names(change.added.get(path, [])) - removed) >= len(lost):
+            continue
         if lost and not _covered_by_deletion(path, change.base.get(path, ""), deleted):
             errors.append(f"{path}: removes test(s) {', '.join(sorted(lost))} without removing the code they cover")
     return errors
 
 
-def _go_modules(text: str | None) -> set[str]:
-    return {m.group(1) for line in (text or "").splitlines() if (m := _GO_REQUIRE.match(line))}
+# --- dependencies -----------------------------------------------------------------------------
+
+
+def _go_entries(text: str | None) -> dict[tuple[str, str], bool]:
+    """(kind, name) -> is_indirect for require, replace, tool and use directives."""
+    entries: dict[tuple[str, str], bool] = {}
+    block = None
+    for raw in (text or "").splitlines():
+        line = raw.split("//")[0].strip()
+        if not line:
+            continue
+        if block and line == ")":
+            block = None
+            continue
+        if block:
+            kind, rest = block, line
+        else:
+            match = _GO_KIND.match(line)
+            if not match:
+                continue
+            if match.group(2) == "(":
+                block = match.group(1)
+                continue
+            kind, rest = match.group(1), match.group(2).strip()
+        name = rest if kind == "replace" else rest.split()[0]
+        entries[(kind, name)] = "// indirect" in raw
+    return entries
 
 
 def added_dependencies(change: Change) -> list[str]:
     found = []
-    for path in change.head:
-        if path in GO_MODS:
-            found += [f"{path}: {m}" for m in sorted(_go_modules(change.head[path]) - _go_modules(change.base.get(path)))]
-        elif path.startswith(".github/workflows/") and path.endswith((".yml", ".yaml")):
-            old = set(_ACTION_USE.findall(change.base.get(path, "")))
-            found += [f"{path}: action {a}" for a in sorted(set(_ACTION_USE.findall(change.head[path])) - old)]
+    for path in sorted(change.head):
+        if _basename(path) in DEP_FILES:
+            old = _go_entries(change.base.get(path))
+            new = _go_entries(change.head[path])
+            found += [f"{path}: {kind} {name}" for (kind, name), indirect in sorted(new.items())
+                      if (kind, name) not in old and not indirect]
+        elif path.startswith(ACTION_DIRS) and path.endswith((".yml", ".yaml")):
+            old_actions = set(_ACTION_USE.findall(change.base.get(path, "")))
+            found += [f"{path}: action {a}" for a in sorted(set(_ACTION_USE.findall(change.head[path])) - old_actions)]
     return found
 
 
@@ -191,13 +290,17 @@ def check_dependencies(change: Change, body: str) -> list[str]:
     return []
 
 
+# --- orchestration ----------------------------------------------------------------------------
+
+
 def run_checks(change: Change, body: str) -> list[str]:
-    errors = check_migrations(change.statuses)
+    errors = check_migrations(change.statuses, change.renamed) + check_protected(change)
+    errors += check_deleted_ceilings(change.statuses, change.renamed)
     for path, status in sorted(change.statuses.items()):
         if status == "D":
             continue
         if path in CEILING_JSONS:
-            errors += check_json_ceiling(path, change.base.get(path), change.head.get(path))
+            errors += check_json_ceiling(path, change.base.get(path), change.head.get(path), change.renamed)
         if path.startswith("web/js/") and path.endswith(".js"):
             errors += check_typecheck_ceiling(path, change.base.get(path), change.head.get(path))
         if path in EXCEPTION_LIST_FILES:
@@ -216,21 +319,32 @@ def decide(errors: list[str], labels: list[str]) -> int:
     for err in errors:
         print(f"ERROR: {err}", file=sys.stderr)
     if errors:
-        print(f"Fix the cause, not the check. Only a maintainer may accept it with the '{EXCEPTION_LABEL}' label.",
-              file=sys.stderr)
+        print(f"Fix the cause, not the check. Only a maintainer may accept it with the '{EXCEPTION_LABEL}' "
+              "label, then re-run this job.", file=sys.stderr)
         return 1
     print("OK: no check weakened")
     return 0
 
 
 def parse_diff(diff_text: str) -> tuple[dict[str, list[str]], dict[str, list[str]]]:
+    """Added and removed lines per file; paths come from the ---/+++ headers (spaces are safe)."""
     added: dict[str, list[str]] = {}
     removed: dict[str, list[str]] = {}
-    path, in_hunk = None, False
+    old_path: str | None = None
+    path: str | None = None
+    in_hunk = False
+
+    def name(raw: str) -> str | None:
+        raw = raw.rstrip("\t")
+        return None if raw.startswith('"') or raw == "/dev/null" else raw[2:]
+
     for line in diff_text.splitlines():
-        header = _DIFF_HEADER.match(line)
-        if header:
-            path, in_hunk = header.group(2), False
+        if line.startswith("diff --git "):
+            old_path, path, in_hunk = None, None, False
+        elif not in_hunk and line.startswith("--- "):
+            old_path = name(line[4:])
+        elif not in_hunk and line.startswith("+++ "):
+            path = name(line[4:]) or old_path
         elif line.startswith("@@"):
             in_hunk = True
         elif in_hunk and path and line[:1] == "+":
@@ -240,32 +354,57 @@ def parse_diff(diff_text: str) -> tuple[dict[str, list[str]], dict[str, list[str
     return added, removed
 
 
-def _git(*args: str) -> str:
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+def parse_name_status(raw: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Parse `git diff --name-status -z -M`: statuses by path, and new path -> old path."""
+    tokens = raw.split("\0")
+    statuses: dict[str, str] = {}
+    renamed: dict[str, str] = {}
+    i = 0
+    while i < len(tokens) and tokens[i]:
+        status = tokens[i][:1]
+        if status in ("R", "C"):
+            old, new = tokens[i + 1], tokens[i + 2]
+            statuses[new] = "R" if status == "R" else "A"
+            if status == "R":
+                renamed[new] = old
+            i += 3
+        else:
+            statuses[tokens[i + 1]] = status
+            i += 2
+    return statuses, renamed
 
 
-def _show(rev: str, path: str) -> str | None:
-    run = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True)
+def _wants_text(path: str) -> bool:
+    return (is_test_path(path) or path in CEILING_JSONS or _basename(path) in DEP_FILES
+            or path.startswith(ACTION_DIRS + ("web/js/",)))
+
+
+def _git(cwd: str | None, *args: str) -> str:
+    return subprocess.run(["git", "-c", "core.quotepath=off", *args], check=True, capture_output=True,
+                          text=True, cwd=cwd).stdout
+
+
+def _show(cwd: str | None, rev: str, path: str) -> str | None:
+    run = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True, cwd=cwd)
     return run.stdout if run.returncode == 0 else None
 
 
-def collect(base_rev: str) -> Change:
-    mb = _git("merge-base", base_rev, "HEAD").strip()
+def collect(base_rev: str, cwd: str | None = None) -> Change:
+    mb = _git(cwd, "merge-base", base_rev, "HEAD").strip()
     change = Change()
-    for line in _git("diff", "--name-status", "--no-renames", mb, "HEAD").splitlines():
-        status, _, path = line.partition("\t")
-        change.statuses[path] = status[:1]
-    change.added, change.removed = parse_diff(_git("diff", "-U0", "--no-renames", "--no-color", mb, "HEAD"))
+    change.statuses, change.renamed = parse_name_status(
+        _git(cwd, "diff", "--name-status", "-z", "-M", mb, "HEAD"))
+    change.added, change.removed = parse_diff(_git(cwd, "diff", "-U0", "-M", "--no-color", mb, "HEAD"))
     for path, status in change.statuses.items():
+        if not _wants_text(path):
+            continue
         if status != "A":
-            text = _show(mb, path)
-            if text is not None and (is_test_path(path) or path in CEILING_JSONS or path in GO_MODS
-                                     or path.startswith((".github/workflows/", "web/js/"))):
+            text = _show(cwd, mb, change.renamed.get(path, path))
+            if text is not None:
                 change.base[path] = text
         if status != "D":
-            text = _show("HEAD", path)
-            if text is not None and (path in CEILING_JSONS or path in GO_MODS
-                                     or path.startswith((".github/workflows/", "web/js/"))):
+            text = _show(cwd, "HEAD", path)
+            if text is not None:
                 change.head[path] = text
     return change
 

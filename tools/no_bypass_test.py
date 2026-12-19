@@ -4,9 +4,13 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import no_bypass as nb  # noqa: E402
@@ -124,7 +128,7 @@ class RemovedTestTests(unittest.TestCase):
 
 
 GO_MOD_BASE = "module x\n\nrequire (\n\tgithub.com/a/b v1.0.0\n)\n"
-GO_MOD_HEAD = GO_MOD_BASE.replace(")\n", "\tgithub.com/c/d v0.2.0 // indirect\n)\n")
+GO_MOD_HEAD = GO_MOD_BASE.replace(")\n", "\tgithub.com/c/d v0.2.0\n)\n")
 
 
 class DependencyTests(unittest.TestCase):
@@ -177,6 +181,170 @@ class ParseDiffTests(unittest.TestCase):
         added, removed = nb.parse_diff(diff)
         self.assertEqual(added, {"a.go": ["new"]})
         self.assertEqual(removed, {"a.go": ["old"], "b.txt": ["++ gone"]})
+
+
+class ReviewFixesTests(unittest.TestCase):
+    def test_renamed_file_keeps_its_ceiling_key(self) -> None:
+        base = js({"large_files": {"server/old.go": 5}})
+        self.assertEqual(nb.check_json_ceiling(BASELINE, base, js({"large_files": {"server/new.go": 5}}),
+                                               {"server/new.go": "server/old.go"}), [])
+        self.assertEqual(len(nb.check_json_ceiling(BASELINE, base, js({"large_files": {"server/new.go": 6}}),
+                                                   {"server/new.go": "server/old.go"})), 1)
+
+    def test_deleted_ceiling_file_refused_other_deletion_accepted(self) -> None:
+        self.assertEqual(len(nb.check_deleted_ceilings({CEIL: "D"}, {})), 1)
+        self.assertEqual(nb.check_deleted_ceilings({"docs/a.md": "D"}, {}), [])
+
+    def test_malformed_json_refused_valid_accepted(self) -> None:
+        self.assertEqual(len(nb.check_json_ceiling(CEIL, js({"a": 1}), "{not json")), 1)
+        self.assertEqual(nb.check_json_ceiling(CEIL, js({"a": 1}), js({"a": 1})), [])
+
+    def test_touching_the_check_refused_other_tool_accepted(self) -> None:
+        for path in ("tools/no_bypass.py", "tools/no_bypass_test.py", "tools/pr_title.py",
+                     ".github/workflows/ci.yml", ".golangci.yml"):
+            with self.subTest(path=path):
+                self.assertEqual(len(nb.check_protected(nb.Change(statuses={path: "M"}))), 1)
+        self.assertEqual(nb.check_protected(nb.Change(statuses={"tools/leak_gate.py": "M"})), [])
+
+    def test_protected_file_renamed_away_refused(self) -> None:
+        change = nb.Change(statuses={"tools/x.py": "R"}, renamed={"tools/x.py": "tools/no_bypass.py"})
+        self.assertEqual(len(nb.check_protected(change)), 1)
+
+    def test_moved_migration_refused(self) -> None:
+        self.assertEqual(len(nb.check_migrations({"server/x.sql": "R"}, {"server/x.sql": "server/db/migrations/000001_a.sql"})), 1)
+
+    def test_wider_skip_forms_refused(self) -> None:
+        cases = {
+            "a_test.go": ["tt.Skip(\"x\")", "t.Skip (\"x\")", "//lint:ignore SA1019 reason"],
+            "a.test.mjs": ["xit('x', () => {})", "xdescribe('x', f)", "xtest('x', f)", "it.todo('x')",
+                           "test.fixme('x')", "test('x', { skip: true }, f)", "test.only('x', f)",
+                           "// @ts-expect-error", "/* eslint-disable no-undef */"],
+            "a_test.py": ["@unittest.skip('x')", "@pytest.mark.skip", "self.skipTest('x')"],
+        }
+        for path, lines in cases.items():
+            for line in lines:
+                with self.subTest(path=path, line=line):
+                    self.assertEqual(len(nb.check_silencers(path, [line])), 1)
+
+    def test_skip_false_and_plain_code_accepted(self) -> None:
+        self.assertEqual(nb.check_silencers("a.test.mjs", ["test('x', { skip: false }, f)", "const skipped = 1"]), [])
+        self.assertEqual(nb.check_silencers("a_test.py", ["self.assertEqual(1, 1)"]), [])
+
+    def test_silencers_in_a_protected_file_left_to_the_protected_rule(self) -> None:
+        self.assertEqual(nb.check_silencers("tools/no_bypass.py", ["x = 'nolint'"]), [])
+
+    def test_renamed_test_in_place_accepted_dropped_test_refused(self) -> None:
+        renamed = nb.Change(statuses={"a_test.go": "M"}, base={"a_test.go": ""},
+                            removed={"a_test.go": ["func TestOld(t *testing.T) {"]},
+                            added={"a_test.go": ["func TestNew(t *testing.T) {"]})
+        self.assertEqual(nb.check_removed_tests(renamed), [])
+        dropped = nb.Change(statuses={"a_test.go": "M"}, base={"a_test.go": ""},
+                            removed={"a_test.go": ["func TestOld(t *testing.T) {"]})
+        self.assertEqual(len(nb.check_removed_tests(dropped)), 1)
+
+    def test_generic_stem_is_not_covered_code(self) -> None:
+        change = nb.Change(
+            statuses={"tests/front/a.test.mjs": "D", "web/js/index.js": "D"},
+            base={"tests/front/a.test.mjs": "import x from './index.js';"},
+            removed={"tests/front/a.test.mjs": ["test('x', () => {});"]})
+        self.assertEqual(len(nb.check_removed_tests(change)), 1)
+
+    def test_indirect_requirement_needs_no_section_direct_does(self) -> None:
+        indirect = GO_MOD_BASE.replace(")\n", "\tgithub.com/c/d v0.2.0 // indirect\n)\n")
+        change = nb.Change(statuses={"server/go.mod": "M"}, base={"server/go.mod": GO_MOD_BASE},
+                           head={"server/go.mod": indirect})
+        self.assertEqual(nb.check_dependencies(change, ""), [])
+
+    def test_replace_tool_and_workspace_use_need_section(self) -> None:
+        for path, extra in (("tests/contract/go.mod", "replace github.com/a/b => ../b\n"),
+                            ("server/go.mod", "tool (\n\tgolang.org/x/tools/cmd/stringer\n)\n"),
+                            ("go.work", "use ./tests/contract\n")):
+            with self.subTest(path=path):
+                change = nb.Change(statuses={path: "M"}, base={path: "module x\n"}, head={path: "module x\n" + extra})
+                self.assertEqual(len(nb.check_dependencies(change, "")), 1)
+                self.assertEqual(nb.check_dependencies(change, "## Dependency\nwhy\n"), [])
+
+    def test_quoted_and_composite_actions_detected(self) -> None:
+        for path, line in ((".github/workflows/ci.yml", '      - uses: "acme/tool@abc"\n'),
+                           (".github/actions/x/action.yml", "    - uses: acme/tool/sub@abc\n")):
+            with self.subTest(path=path):
+                change = nb.Change(statuses={path: "M"}, base={path: "name: x\n"}, head={path: "name: x\n" + line})
+                self.assertEqual(len(nb.check_dependencies(change, "")), 1)
+        local = nb.Change(statuses={"w.yml": "M"}, head={".github/workflows/w.yml": "- uses: ./.github/actions/x\n"})
+        self.assertEqual(nb.check_dependencies(local, ""), [])
+
+
+class ParsingTests(unittest.TestCase):
+    def test_name_status_with_rename_and_spaces(self) -> None:
+        raw = "M\0web/js/a b.js\0R092\0old/x.go\0new/x.go\0D\0gone.go\0"
+        statuses, renamed = nb.parse_name_status(raw)
+        self.assertEqual(statuses, {"web/js/a b.js": "M", "new/x.go": "R", "gone.go": "D"})
+        self.assertEqual(renamed, {"new/x.go": "old/x.go"})
+
+    def test_diff_paths_with_spaces_attributed_to_the_right_file(self) -> None:
+        diff = ("diff --git a/a b.go b/a b.go\n--- a/a b.go\t\n+++ b/a b.go\t\n@@ -0,0 +1 @@\n+one\n"
+                "diff --git a/c.go b/c.go\n--- a/c.go\n+++ b/c.go\n@@ -0,0 +1 @@\n+two\n")
+        added, _ = nb.parse_diff(diff)
+        self.assertEqual(added, {"a b.go": ["one"], "c.go": ["two"]})
+
+    def test_moved_file_adds_nothing_from_its_old_content(self) -> None:
+        diff = "diff --git a/old.go b/new.go\nsimilarity index 100%\nrename from old.go\nrename to new.go\n"
+        self.assertEqual(nb.parse_diff(diff), ({}, {}))
+
+
+def git(cwd: str, *args: str) -> None:
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test",
+           "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.test"}
+    subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True)
+
+
+class GitLayerTests(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+        git(self.dir, "init", "-q", "-b", "main")
+        self.write("web/js/a.js", "// typecheck-ceiling: 2\nexport const a = 1;\n")
+        self.write("server/db/migrations/000001_x.sql", "select 1;\n")
+        self.write(CEIL, js({"large_files": {"a.js": 3}}))
+        git(self.dir, "add", "-A")
+        git(self.dir, "commit", "-q", "-m", "base")
+
+    def write(self, rel: str, text: str) -> None:
+        path = Path(self.dir, rel)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def commit(self) -> None:
+        git(self.dir, "add", "-A")
+        git(self.dir, "commit", "-q", "-m", "change")
+
+    def test_clean_move_is_accepted(self) -> None:
+        git(self.dir, "mv", "web/js/a.js", "web/js/b.js")
+        self.write(CEIL, js({"large_files": {"b.js": 3}}))
+        self.commit()
+        change = nb.collect("main~1", cwd=self.dir)
+        self.assertEqual(change.renamed, {"web/js/b.js": "web/js/a.js"})
+        self.assertEqual(nb.run_checks(change, ""), [])
+
+    def test_weakening_is_refused(self) -> None:
+        self.write("web/js/a.js", "// typecheck-ceiling: 3\nexport const a = 1;\n")
+        self.write("server/db/migrations/000001_x.sql", "select 2;\n")
+        self.write("x_test.go", "package x\nfunc TestX(t *testing.T) { t.Skip(\"no\") }\n")
+        self.commit()
+        errors = nb.run_checks(nb.collect("main~1", cwd=self.dir), "")
+        self.assertEqual(len(errors), 3, errors)
+
+    def test_main_reads_labels_and_body_from_env(self) -> None:
+        self.write("x_test.go", "package x\nfunc TestX(t *testing.T) { t.Skip(\"no\") }\n")
+        self.commit()
+        old = os.getcwd()
+        os.chdir(self.dir)
+        self.addCleanup(os.chdir, old)
+        with mock.patch.dict(os.environ, {"PR_LABELS": "[]", "PR_BODY": ""}):
+            self.assertEqual(nb.main(["check", "--base", "main~1"]), 1)
+        with mock.patch.dict(os.environ, {"PR_LABELS": js([nb.EXCEPTION_LABEL]), "PR_BODY": ""}):
+            self.assertEqual(nb.main(["check", "--base", "main~1"]), 0)
 
 
 if __name__ == "__main__":

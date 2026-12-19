@@ -5,7 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
+    types: [opened, edited, synchronize, reopened]
 
 permissions: {}
 
@@ -104,6 +104,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -126,9 +127,25 @@ jobs:
       - name: Refuse a change that weakens a check
         if: github.event_name == 'pull_request'
         env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_BODY: ${{ github.event.pull_request.body }}
-          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
-        run: python3 tools/no_bypass.py check --base HEAD^1
+        run: |
+          set -euo pipefail
+          # The check runs from the base commit, so a pull request cannot switch it off.
+          if ! git cat-file -e HEAD^1:tools/no_bypass.py 2>/dev/null; then
+            echo "::notice::tools/no_bypass.py is not on the base yet; check skipped."
+            exit 0
+          fi
+          guard="$RUNNER_TEMP/guard"
+          mkdir -p "$guard"
+          git show HEAD^1:tools/no_bypass.py > "$guard/no_bypass.py"
+          git show HEAD^1:tools/pr_title.py > "$guard/pr_title.py"
+          # Live labels, so a maintainer who labels then re-runs this job is taken into account.
+          PR_LABELS=$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/labels" --jq '[.[].name]' || echo '[]')
+          export PR_LABELS
+          python3 "$guard/no_bypass.py" check --base HEAD^1
 
   frontend:
     name: Frontend Tests
