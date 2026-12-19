@@ -84,6 +84,7 @@
     "../../web/js/machines-view-pure.js",
     "../../web/js/machines-withdraw-pure.js",
     "../../web/js/markdown-pure.js",
+    "../../web/js/message-length-pure.js",
     "../../web/js/model-pure.js",
     "../../web/js/model-selection-pure.js",
     "../../web/js/mounting-pure.js",

@@ -12,6 +12,7 @@
 
 import { tn, tp } from './i18n-pure.js';
 import { parisParts } from './formats-pure.js';
+import { MESSAGE_MAX } from './message-length-pure.js';
 
 /**
  * "delivered to 2 sessions · received by 1" / "nobody listening": whom an occurrence was
@@ -89,10 +90,11 @@ export function daysCsv(days) {
 }
 
 /**
- * The cap of a message (`messages.content_max`: the text of a wake-up follows it, a preset
- * goes in); the server remains the judge.
+ * The cap of a wake-up body (`messages.content_max`: the text of a wake-up follows it, a
+ * preset goes in); the server remains the judge. The value lives once in
+ * message-length-pure.js.
  */
-export const TEXT_MAX = 32000;
+export const TEXT_MAX = MESSAGE_MAX;
 export const TIMES_MAX = 10000;
 
 /**
