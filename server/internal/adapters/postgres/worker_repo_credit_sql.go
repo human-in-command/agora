@@ -102,11 +102,14 @@ const listOpenCreditSessionsSQL = `
 		           ORDER BY wt.last_activity_at DESC, wt.id DESC
 		           LIMIT 3
 		       ),
-		       (SELECT la.parameters FROM actions la
-		        WHERE (la.id = s.spawn_action_id
-		               OR (s.spawn_action_id IS NULL AND la.target_session_id = s.id))
-		          AND la.type IN ('agora/host.session.spawn', 'launch', 'spawn')
-		        ORDER BY la.id DESC LIMIT 1)
+		       COALESCE(
+		         (SELECT la.parameters FROM actions la
+		          WHERE la.id = s.spawn_action_id
+		            AND la.type IN ('agora/host.session.spawn', 'launch', 'spawn')),
+		         (SELECT la.parameters FROM actions la
+		          WHERE s.spawn_action_id IS NULL AND la.target_session_id = s.id
+		            AND la.type IN ('agora/host.session.spawn', 'launch', 'spawn')
+		          ORDER BY la.id DESC LIMIT 1))
 		FROM sessions s
 		JOIN agents a ON a.id = s.agent_id
 		JOIN machines m ON m.id = a.machine_id
