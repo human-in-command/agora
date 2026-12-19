@@ -23,7 +23,7 @@ test('version labels read "Version N" in both languages', () => {
 });
 
 test('diff is hidden by default and the toggle starts off', () => {
-  const src = deckScreenSource()   // the screen and the factories cut out of it;
+  const src = deckScreenSource() + read('decks-screen-work.js'); // the screen, its factories and its lifecycle module
   assert.match(src, /masquerDiff: true/);
   assert.doesNotMatch(src, /masquerDiff: false/);
   assert.match(src, /'trv-toggle-b trv-diff-btn'/);
