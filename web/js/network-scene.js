@@ -17,29 +17,30 @@ import { G5 } from './network-g5-pure.js';
 import { humanPresenceLine, humanThreadIdsByUser } from './human-presence-pure.js';
 import { graph } from './network-graph.js';
 import { backgroundTexture } from './network-textures.js';
-import { forgetMetalConfig, disposeEditorialPbr, syncEditorialPbr } from './network-metal.js';
-import { renderedName, selectRendered, rendered } from './network-renders.js';
+import { forgetMetalConfig, disposeEditorialPbr } from './network-metal.js';
+import { renderedName, rendered } from './network-renders.js';
 import { humKey, sessKey } from './network-facts.js';
 import { updateCaption } from './network-caption.js';
 import { guestTag, humLabel, threadTag } from './network-names.js';
 import { hideTip, placeTip } from './network-tips.js';
-import { sessionSceneColor, sessionSceneState } from './network-session-state.js';
+import { sessionSceneColor } from './network-session-state.js';
 import { nodeRadius, radiusHuman, radiusOf, threadRadius } from './network-sizes.js';
-import { activeLayers, discardGlow, linkColor, linkMaterial, linkWidth, updateGlows, usesVaultArc } from './network-links.js';
+import { activeLayers, discardGlow, linkColor, linkMaterial, linkWidth, usesVaultArc } from './network-links.js';
 import { buildGeometries } from './network-geometries.js';
 import { buildToolbar } from './network-toolbar.js';
 import { startSceneLoop } from './network-loop.js';
-import { adjustForces, installForces } from './network-force-fields.js';
+import { installForces } from './network-force-fields.js';
 import { resumeElectrons } from './network-electrons.js';
 import { G5_CAMERA } from './network-g5-facts.js';
 import { sessionTag } from './network-tags.js';
-import { agentViz, dressThread, redress, threadViz, vizHuman } from './network-viz.js';
+import { dressThread, redress } from './network-viz.js';
 import { frameView } from './network-frame.js';
 import { followNew, linkSerie, releaseArrival, setArrival, verifyNew } from './network-arrival.js';
-import { finishG5, setColumn, setG5 } from './network-g5.js';
-import { releaseIslets, setIslets } from './network-islets.js';
+import { finishG5, setG5 } from './network-g5.js';
+import { setIslets } from './network-islets.js';
 import { activateNode, highlight, onLinkClick, onLinkHover, onNodeHover, screenTarget } from './network-pointer.js';
 import { bundle3d, noWebglMessage, resumeScene, webglOk, whenBundle3d } from './network-bundle.js';
+import { adjustGleam, applyRendered, pinHuman, setScene, threeOf } from './network-render-switch.js';
 export { networkActivity } from './network-electrons.js';   // read by app.js, which loads the scene lazily
 export { loadBundle3d, pauseScene, resumeScene } from './network-bundle.js';   // read by app.js, which loads the scene lazily
 export { closeDialogOneForOne } from './network-one-to-one.js';   // read by app.js, which loads the scene lazily
@@ -53,89 +54,6 @@ export { graph };
 // thread: threads are the anchors (charge -150; short links), a radial force attracts active
 // ones to the center and pushes off ones to the edge; sessions group around the threads
 // where they speak, a very connected session places itself between several threads.
-/**
- * Change rendering: background and glow, then the objects of all nodes are remade (the
- * library calls `threeOf` again); positions, forces and camera do not move.
- */
-function applyRendered(name) {
-  if (!selectRendered(name)) return;
-  pinHuman();
-  if (!graph.G) return;
-  adjustGleam(setScene(graph.G, graph.V));
-  graph.aviz.clear(); graph.hviz.clear(); graph.tviz.clear();
-  if (graph.linkMats) graph.linkMats.clear();
-  // Kapsule ignores `nodeThreeObject(threeOf)` if the function reference is identical
-  // (`state.nodeThreeObject === threeOf`), leaving old Three.js objects with destroyed
-  // textures on screen during a hot switch on `/reseau`! New wrappers force immediate
-  // reconstruction of nodes and links at the current frame.
-  graph.G.nodeThreeObject((n) => threeOf(n))
-    .linkVisibility((l) => !usesVaultArc(l))
-    .linkMaterial((l) => linkMaterial(l))
-    .linkCurvature(0)
-    .linkColor((l) => linkColor(l))
-    .linkWidth((l) => linkWidth(l));
-  adjustForces(graph.G);
-  graph.G.refresh();
-  if (graph.G.d3ReheatSimulation) graph.G.d3ReheatSimulation();
-  if (rendered().ilots) setIslets(true);
-  if (rendered().g5) { graph.ilesSig = null; setG5(); }   // islands and plates in theme colors
-  else if (graph.ilots) releaseIslets();
-  const R = rendered(), now = performance.now();
-  for (const v of graph.aviz.values()) {
-    if (v.n && v.n.sess) R.peindreSession(v, sessionSceneState(v.n), now);
-    setColumn(v);
-  }
-  updateGlows();
-  resumeScene();
-}
-
-/**
- * The "Plain" rendering puts the user at the center: a single human is pinned to the origin
- * (the `__epure` mark only pins what it pinned); otherwise they are released.
- */
-function pinHuman() {
-  const humans = graph.humains || [];
-  // in G5, the human has their place in the layout (`setG5`)
-  const center = rendered().epure && !rendered().g5 && humans.length === 1;
-  for (const n of graph.nodes.values()) {
-    if (!n.humain) continue;
-    if (center && n.fx === undefined) { n.fx = 0; n.fy = 0; n.fz = 0; n.__epure = true; }
-    else if (!center && n.__epure) { delete n.fx; delete n.fy; delete n.fz; n.__epure = false; }
-  }
-}
-
-/** Background, mist and decor of the chosen rendering; the previous one's goes away. */
-function setScene(G, V) {
-  const panel = document.getElementById('graph-wrap');
-  if (panel) panel.classList.toggle('rendered-plain', !!rendered().epure);   // the mockup pills
-  for (const o of graph.decor || []) { G.scene().remove(o); }
-  const conf = rendered().scene(G, V) || {};
-  syncEditorialPbr(G, V);
-  graph.decor = conf.decor || [];
-  for (const o of graph.decor) G.scene().add(o);
-  return conf;
-}
-
-/**
- * The rendering glow, cut off in Simple mode (the pass no longer runs), and pixel density
- * (1 in Simple, that of the screen otherwise).
- */
-function adjustGleam(conf) {
-  const b = conf.bloom;
-  if (graph.bloom) {
-    graph.bloom.enabled = !!b;
-    if (b) { graph.bloom.strength = b[0]; graph.bloom.radius = b[1]; graph.bloom.threshold = b[2]; }
-  }
-  try {
-    graph.G.renderer().setPixelRatio(rendered().simple ? 1 : (window.devicePixelRatio || 1));
-  } catch (e) { /* renderer not there yet */ }
-}
-
-function threeOf(n) {
-  if (n.fil) return threadViz(n);
-  if (n.humain) return vizHuman(n);
-  return agentViz(n);
-}
 
 function initGraph() {
   const V = window.AgoraVendor3D;
