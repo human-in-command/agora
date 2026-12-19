@@ -25,13 +25,13 @@ import (
 // forbidden: import path → functions that start a process, start a server or
 // really wait.
 var forbidden = map[string]map[string]string{
-	"os/exec":           {"Command": "lance un processus", "CommandContext": "lance un processus", "LookPath": "cherche un binaire à lancer"},
-	"os":                {"StartProcess": "lance un processus", "Executable": "relance le binaire de test", "Args": "relance le binaire de test"},
-	"syscall":           {"ForkExec": "lance un processus", "Exec": "relance un binaire", "StartProcess": "lance un processus"},
-	"net/http/httptest": {"NewServer": "démarre un serveur", "NewTLSServer": "démarre un serveur", "NewUnstartedServer": "démarre un serveur"},
-	"net":               {"Listen": "démarre un serveur", "ListenTCP": "démarre un serveur", "ListenUnix": "démarre un serveur", "ListenPacket": "démarre un serveur", "Dial": "ouvre une connexion réelle"},
-	"net/http":          {"ListenAndServe": "démarre un serveur", "Serve": "démarre un serveur"},
-	"time":              {"Sleep": "dort pour de vrai", "NewTimer": "attend un minuteur réel", "NewTicker": "attend un minuteur réel", "Tick": "attend un minuteur réel", "AfterFunc": "attend un minuteur réel"},
+	"os/exec":           {"Command": "starts a process", "CommandContext": "starts a process", "LookPath": "looks up an executable to run"},
+	"os":                {"StartProcess": "starts a process", "Executable": "restarts the test binary", "Args": "restarts the test binary"},
+	"syscall":           {"ForkExec": "starts a process", "Exec": "restarts a binary", "StartProcess": "starts a process"},
+	"net/http/httptest": {"NewServer": "starts a server", "NewTLSServer": "starts a server", "NewUnstartedServer": "starts a server"},
+	"net":               {"Listen": "starts a server", "ListenTCP": "starts a server", "ListenUnix": "starts a server", "ListenPacket": "starts a server", "Dial": "opens a real connection"},
+	"net/http":          {"ListenAndServe": "starts a server", "Serve": "starts a server"},
+	"time":              {"Sleep": "sleeps in real time", "NewTimer": "waits for a real timer", "NewTicker": "waits for a real timer", "Tick": "waits for a real timer", "AfterFunc": "waits for a real timer"},
 }
 
 // script: an executable written by the test, which the code will run.
@@ -43,7 +43,7 @@ func TestNoTestStartsServerProcessOrWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-		t.Fatalf("racine du module introuvable : %v", err)
+		t.Fatalf("cannot find the module root: %v", err)
 	}
 	self, _ := filepath.Abs("guard_test.go")
 	var faults []string
@@ -67,12 +67,12 @@ func TestNoTestStartsServerProcessOrWait(t *testing.T) {
 		t.Fatal(err)
 	}
 	if nb < 50 {
-		t.Fatalf("seulement %d fichiers de test lus sous %s : la garde ne voit pas le module", nb, root)
+		t.Fatalf("read only %d test files under %s: the guard cannot see the whole module", nb, root)
 	}
 	if len(faults) > 0 {
-		t.Errorf("%d motif(s) interdit(s) dans les tests Go.\n"+
-			"Règle (README « Tests ») : un test est unitaire et quasi instantané, "+
-			"ni processus, ni serveur, ni attente réelle. Un test qui le fait n'est ni ajouté ni adapté : on le supprime.\n  %s",
+		t.Errorf("Found %d forbidden pattern(s) in Go tests.\n"+
+			"Rule (README, “Tests”): unit tests must be nearly instantaneous. "+
+			"Do not start processes or servers or wait in real time. Remove tests that do.\n  %s",
 			len(faults), strings.Join(faults, "\n  "))
 	}
 }
@@ -81,7 +81,7 @@ func read(t *testing.T, p, rel string) []string {
 	fset := token.NewFileSet()
 	af, err := parser.ParseFile(fset, p, nil, 0)
 	if err != nil {
-		t.Fatalf("%s : %v", rel, err)
+		t.Fatalf("%s: %v", rel, err)
 	}
 	names := map[string]string{} // local name → import path
 	for _, im := range af.Imports {
@@ -101,11 +101,11 @@ func read(t *testing.T, p, rel string) []string {
 				return true
 			}
 			if pattern, ok := forbidden[names[id.Name]][v.Sel.Name]; ok {
-				faults = append(faults, fset.Position(v.Pos()).String()[len(p)-len(rel):]+" : "+id.Name+"."+v.Sel.Name+" "+pattern)
+				faults = append(faults, fset.Position(v.Pos()).String()[len(p)-len(rel):]+": "+id.Name+"."+v.Sel.Name+" "+pattern)
 			}
 		case *ast.BasicLit:
 			if v.Kind == token.STRING && strings.Contains(v.Value, script) {
-				faults = append(faults, fset.Position(v.Pos()).String()[len(p)-len(rel):]+" : script exécutable écrit pour être lancé")
+				faults = append(faults, fset.Position(v.Pos()).String()[len(p)-len(rel):]+": writes an executable script to run")
 			}
 		}
 		return true
