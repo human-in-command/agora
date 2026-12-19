@@ -15,6 +15,7 @@ If the server must be reachable over the public internet, put a reverse proxy (C
 
 - Set `ODEA_PUBLIC_URL` to the public HTTPS URL and `ODEA_PASSKEY_RP_ID` to its domain.
 - Enrollment codes, Guest Gateway links and the connector's first contact all go through the same proxy.
+- When `ODEA_PUBLIC_URL` is set, the Guest Gateway entry link, the message to send and the agent guide always carry that address, whichever address the host member used to create the invitation. It must be a bare origin (`https://host[:port]`); any other value is ignored and the address of the request is used. It also fixes the passkey origin, so a passkey registered on another address of the instance stops working.
 
 ## What to know before you expose anything
 

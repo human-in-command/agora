@@ -46,7 +46,7 @@ func TestParseConfig(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parseConfig env+flag: %v", err)
 		}
-		if cfg.Mode != modeAPI || cfg.ListenAddr != "0.0.0.0:9090" || cfg.ShutdownTimeout != 5*time.Second || cfg.StaticDir != "/srv/agora/static" || cfg.BinariesDir != "/srv/agora/binaries" || cfg.WorkerFastInterval != 2*time.Second || cfg.PasskeyRPID != "odea.example.com" || cfg.PasskeyOrigin != "https://odea.example.com" {
+		if cfg.Mode != modeAPI || cfg.ListenAddr != "0.0.0.0:9090" || cfg.ShutdownTimeout != 5*time.Second || cfg.StaticDir != "/srv/agora/static" || cfg.BinariesDir != "/srv/agora/binaries" || cfg.WorkerFastInterval != 2*time.Second || cfg.PasskeyRPID != "odea.example.com" || cfg.PublicURL != "https://odea.example.com" {
 			t.Fatalf("unexpected config: %+v", cfg)
 		}
 	})
@@ -61,8 +61,8 @@ func TestParseConfig(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parseConfig passkey flags: %v", err)
 		}
-		if cfg.PasskeyRPID != "flag.example.com" || cfg.PasskeyOrigin != "https://flag.example.com" {
-			t.Fatalf("unexpected passkey config: rp=%q origin=%q", cfg.PasskeyRPID, cfg.PasskeyOrigin)
+		if cfg.PasskeyRPID != "flag.example.com" || cfg.PublicURL != "https://flag.example.com" {
+			t.Fatalf("unexpected passkey config: rp=%q origin=%q", cfg.PasskeyRPID, cfg.PublicURL)
 		}
 	})
 

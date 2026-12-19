@@ -52,6 +52,7 @@ type Dependencies struct {
 	BinariesDir          string
 	PasskeyRPID          string
 	PasskeyOrigin        string
+	PublicURL            string // public address handed to guests; same option as PasskeyOrigin
 }
 
 const (

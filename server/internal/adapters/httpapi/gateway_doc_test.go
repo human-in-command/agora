@@ -118,3 +118,41 @@ func TestGatewayDocRoutesPublic(t *testing.T) {
 		}
 	})
 }
+
+func TestGatewayDocUsesPublicURLWhenConfigured(t *testing.T) {
+	get := func(publicURL string) string {
+		router := httpapi.NewRouter(httpapi.Dependencies{PublicURL: publicURL})
+		req := httptest.NewRequest(http.MethodGet, "/gateway/doc.md", nil)
+		req.Host = "192.0.2.10:7820"
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200", rec.Code)
+		}
+		return rec.Body.String()
+	}
+
+	if body := get("https://odea.example.com"); !strings.Contains(body, "https://odea.example.com/api/v3/gateway/activate") || strings.Contains(body, "192.0.2.10") {
+		t.Fatalf("guide must use the public address everywhere, got:\n%s", body)
+	}
+	if body := get(""); !strings.Contains(body, "http://192.0.2.10:7820/api/v3/gateway/activate") {
+		t.Fatalf("guide must use the request address without a public address, got:\n%s", body)
+	}
+}
+
+func TestGatewayDocIgnoresForgedForwardingHeadersWithPublicURL(t *testing.T) {
+	router := httpapi.NewRouter(httpapi.Dependencies{PublicURL: "https://odea.example.com"})
+	for _, target := range []string{"/gateway/doc.md", "/gateway/doc"} {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Host = "forged.example.net:9"
+		req.Header.Set("X-Forwarded-Proto", "http")
+		req.Header.Set("X-Forwarded-Host", "forged.example.net")
+		req.Header.Set("Accept", "text/html")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || strings.Contains(body, "forged.example.net") || !strings.Contains(body, "https://odea.example.com") {
+			t.Fatalf("%s: status %d, forged address leaked or public address missing:\n%s", target, rec.Code, body)
+		}
+	}
+}

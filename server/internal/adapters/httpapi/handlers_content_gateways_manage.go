@@ -58,7 +58,7 @@ func (rt *Router) handleCreateGateway(w http.ResponseWriter, r *http.Request) {
 // gatewayWithCodeJSON renders a freshly created gateway with its one-time code,
 // the entry link, the ready-to-send message, and the Markdown API guide.
 func (rt *Router) gatewayWithCodeJSON(r *http.Request, res app.CreateGatewayResult) gatewayResponse {
-	return gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC()).withEntryLink(res.Code, requestBaseURL(r))
+	return gatewayToJSON(res.Gateway, rt.deps.Clock.Now().UTC()).withEntryLink(res.Code, rt.entryBaseURL(r))
 }
 
 // gatewayProposalToJSON renders a proposal. It never carries a code: none
@@ -187,7 +187,7 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := rt.deps.Clock.Now().UTC()
-	baseURL := requestBaseURL(r)
+	baseURL := rt.entryBaseURL(r)
 	isOperator := actor.Kind == domain.ActorOperator || actor.CanAdmin()
 	isPersonalAgent := !isOperator && isPersonalAgentSession(actor)
 	var threadOwnerUserID *int64
@@ -196,7 +196,6 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]gatewayResponse, 0, len(list))
 	for _, gw := range list {
-		item := gatewayToJSON(gw, now).withHiddenEntryLink(baseURL)
 		canSeeSecrets := isOperator
 		if !canSeeSecrets && isPersonalAgent {
 			if gw.CreatedByUserID != nil && *gw.CreatedByUserID > 0 {
@@ -205,12 +204,11 @@ func (rt *Router) handleListGateways(w http.ResponseWriter, r *http.Request) {
 				canSeeSecrets = *threadOwnerUserID == actor.UserID
 			}
 		}
+		code, hasCode := "", false
 		if canSeeSecrets {
-			if code, ok := rt.deps.Content.RecomputeGatewayCode(gw, now); ok {
-				item = gatewayToJSON(gw, now).withEntryLink(code, baseURL)
-			}
+			code, hasCode = rt.deps.Content.RecomputeGatewayCode(gw, now)
 		}
-		items = append(items, item)
+		items = append(items, gatewayListItem(gw, now, baseURL, code, hasCode))
 	}
 	WriteJSON(w, http.StatusOK, gatewayListResponse{Gateways: items})
 }
