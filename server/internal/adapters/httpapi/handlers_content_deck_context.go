@@ -50,7 +50,7 @@ func (rt *Router) loadThreadForDeckAction(ctx context.Context, actor domain.Acto
 			return domain.ThreadSummary{}, err
 		}
 		if requireOpen && t.State != "open" {
-			return domain.ThreadSummary{}, domain.Conflict(apiv3.CodeThreadClosed, "This thread is closed or archived.", "Reopen the thread before modifying its documents.")
+			return domain.ThreadSummary{}, deckThreadClosedConflict()
 		}
 		return domain.ThreadSummary{
 			ID:          t.ID,
@@ -61,42 +61,52 @@ func (rt *Router) loadThreadForDeckAction(ctx context.Context, actor domain.Acto
 		}, nil
 	}
 	if actor.Kind == domain.ActorSession && actor.AgentID > 0 {
-		var ts domain.ThreadSummary
-		if rt.deps.Content != nil {
-			loaded, err := rt.deps.Content.RequireThreadReadable(ctx, actor, threadID)
-			if err != nil {
-				return domain.ThreadSummary{}, err
-			}
-			ts = loaded
-		} else {
-			err := rt.deps.DB.QueryRow(ctx, `
-				SELECT id, scope, owner_user_id, team_id, subject, state
-				FROM threads
-				WHERE id = $1
-			`, threadID).Scan(&ts.ID, &ts.Scope, &ts.OwnerUserID, &ts.TeamID, &ts.Subject, &ts.State)
-			if err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
-				}
-				return domain.ThreadSummary{}, fmt.Errorf("load thread %d: %w", threadID, err)
-			}
-			var participant bool
-			_ = rt.deps.DB.QueryRow(ctx, `
-				SELECT EXISTS(SELECT 1 FROM thread_participants WHERE thread_id = $1 AND agent_id = $2)
-			`, threadID, actor.AgentID).Scan(&participant)
-			if !participant {
-				if !domain.IsThreadInSessionScope(actor, ts, false) {
-					return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
-				}
-				return domain.ThreadSummary{}, domain.Forbidden(apiv3.CodeNotParticipant, "You are not a participant of this thread.", "Join the thread first.")
-			}
+		ts, err := rt.readSessionDeckThread(ctx, actor, threadID)
+		if err != nil {
+			return domain.ThreadSummary{}, err
 		}
 		if requireOpen && ts.State != "open" {
-			return domain.ThreadSummary{}, domain.Conflict(apiv3.CodeThreadClosed, "This thread is closed or archived.", "Reopen the thread before modifying its documents.")
+			return domain.ThreadSummary{}, deckThreadClosedConflict()
 		}
 		return ts, nil
 	}
 	return domain.ThreadSummary{}, domain.ErrUnauthorized
+}
+
+func deckThreadClosedConflict() error {
+	return domain.Conflict(apiv3.CodeThreadClosed, "This thread is closed or archived.", "Reopen the thread before modifying its documents.")
+}
+
+// readSessionDeckThread loads the thread a session works in: through the content
+// service when there is one, else straight from the database with the
+// participation and scope checks.
+func (rt *Router) readSessionDeckThread(ctx context.Context, actor domain.Actor, threadID int64) (domain.ThreadSummary, error) {
+	if rt.deps.Content != nil {
+		return rt.deps.Content.RequireThreadReadable(ctx, actor, threadID)
+	}
+	var ts domain.ThreadSummary
+	err := rt.deps.DB.QueryRow(ctx, `
+		SELECT id, scope, owner_user_id, team_id, subject, state
+		FROM threads
+		WHERE id = $1
+	`, threadID).Scan(&ts.ID, &ts.Scope, &ts.OwnerUserID, &ts.TeamID, &ts.Subject, &ts.State)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
+		}
+		return domain.ThreadSummary{}, fmt.Errorf("load thread %d: %w", threadID, err)
+	}
+	var participant bool
+	_ = rt.deps.DB.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM thread_participants WHERE thread_id = $1 AND agent_id = $2)
+	`, threadID, actor.AgentID).Scan(&participant)
+	if !participant {
+		if !domain.IsThreadInSessionScope(actor, ts, false) {
+			return domain.ThreadSummary{}, domain.NotFound(apiv3.CodeNotFound, "Thread not found.", "Verify the thread ID.")
+		}
+		return domain.ThreadSummary{}, domain.Forbidden(apiv3.CodeNotParticipant, "You are not a participant of this thread.", "Join the thread first.")
+	}
+	return ts, nil
 }
 
 func (rt *Router) insertDeckSystemMessage(ctx context.Context, tx pgx.Tx, th domain.ThreadSummary, causedByAgent int64, content string, eventData map[string]any, now time.Time) (int64, error) {
