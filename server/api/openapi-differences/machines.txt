@@ -40,3 +40,4 @@ POST /api/v3/ui/machines/projects/dismiss $: spec lists no required keys, the co
 route missing from code: POST /api/v3/ui/machines/repositories/dismiss
 route missing from spec: GET /api/v3/ui/machines
 route missing from spec: GET /api/v3/ui/machines/choices
+PUT /api/v3/ui/machines/{id}/launches-elsewhere $: spec lists no required keys, the code requires some

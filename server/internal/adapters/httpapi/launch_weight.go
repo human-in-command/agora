@@ -11,6 +11,13 @@ import (
 	"odea/shared/apiv3"
 )
 
+// toolAccountWeightResponse is the updated launch weight of an account's provider.
+type toolAccountWeightResponse struct {
+	AccountID int64               `json:"account_id"`
+	Provider  string              `json:"provider"`
+	Weight    domain.LaunchWeight `json:"weight"`
+}
+
 // handleUISetToolAccountWeight sets how often the owner wants a subscription picked
 // against their others (domain/launch_share.go). It holds for the account's provider.
 func (rt *Router) handleUISetToolAccountWeight(w http.ResponseWriter, r *http.Request) {
@@ -58,5 +65,5 @@ func (rt *Router) handleUISetToolAccountWeight(w http.ResponseWriter, r *http.Re
 		WriteError(w, r, rt.deps.Logger, fmt.Errorf("set launch weight: %w", err))
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"account_id": accountID, "provider": provider, "weight": weight})
+	WriteJSON(w, http.StatusOK, toolAccountWeightResponse{AccountID: accountID, Provider: provider, Weight: weight})
 }

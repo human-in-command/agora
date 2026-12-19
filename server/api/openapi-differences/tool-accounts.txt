@@ -17,3 +17,4 @@ POST /api/v3/ui/tool-accounts/{account_id}/suspended $: spec lists no required k
 route missing from spec: GET /api/v3/ui/tool-accounts
 route missing from spec: POST /api/v3/ui/tool-accounts/{account_id}/auto-pick
 route missing from spec: POST /api/v3/ui/tool-accounts/{account_id}/preferred-tool
+POST /api/v3/ui/tool-accounts/{account_id}/weight $: spec lists no required keys, the code requires some

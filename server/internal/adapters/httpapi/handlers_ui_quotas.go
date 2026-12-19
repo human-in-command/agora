@@ -270,18 +270,11 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	now := rt.deps.Clock.Now().UTC()
-	accounts := make([]uiQuotaAccountItem, 0)
-	if rt.deps.DB == nil {
-		WriteJSON(w, http.StatusOK, uiQuotasDegradedResponse{
-			Now:          now.Format(time.RFC3339Nano),
-			Accounts:     accounts,
-			ToolAccounts: accounts,
-			Items:        accounts,
-			Scopes:       []any{},
-		})
+	if err := rt.requireDB(); err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
+	now := rt.deps.Clock.Now().UTC()
 
 	accountsIn, err := rt.loadQuotaAccounts(r.Context(), actor.UserID)
 	if err != nil {
@@ -301,7 +294,7 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 	if rt.deps.Sessions != nil {
 		usageSummary = rt.deps.Sessions.GetOwnerAccountUsageSummary(r.Context(), actor.UserID, now)
 	}
-	accounts = rt.assembleQuotaAccounts(r.Context(), actor.UserID, now, accountsIn, dedupByAcc, dedupOrder, usageSummary)
+	accounts := rt.assembleQuotaAccounts(r.Context(), actor.UserID, now, accountsIn, dedupByAcc, dedupOrder, usageSummary)
 	WriteJSON(w, http.StatusOK, uiQuotasResponse{
 		Now:          now.Format(time.RFC3339Nano),
 		ToolAccounts: accounts,
@@ -311,6 +304,10 @@ func (rt *Router) handleUIQuotas(w http.ResponseWriter, r *http.Request) {
 func (rt *Router) handleUIQuotasHistory(w http.ResponseWriter, r *http.Request) {
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
+		WriteError(w, r, rt.deps.Logger, err)
+		return
+	}
+	if err := rt.requireDB(); err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
@@ -325,49 +322,47 @@ func (rt *Router) handleUIQuotasHistory(w http.ResponseWriter, r *http.Request) 
 	since := now.Add(-time.Duration(sinceMin) * time.Minute)
 	points := make([]uiQuotaHistoryPoint, 0)
 
-	if rt.deps.DB != nil {
-		rows, err := rt.deps.DB.Query(r.Context(), `
-			SELECT tool_account_id, scope, window_name, utilization, resets_at, measured_at
-			FROM (
-				SELECT id, tool_account_id, scope, window_name, utilization, resets_at, measured_at
-				FROM quota_history
-				WHERE owner_user_id = $1 AND measured_at >= $2
-				ORDER BY measured_at DESC, id DESC
-				LIMIT 20000
-			) recent
-			ORDER BY measured_at ASC, id ASC
-		`, actor.UserID, since)
-		if err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("query quota history: %w", err))
+	rows, err := rt.deps.DB.Query(r.Context(), `
+		SELECT tool_account_id, scope, window_name, utilization, resets_at, measured_at
+		FROM (
+			SELECT id, tool_account_id, scope, window_name, utilization, resets_at, measured_at
+			FROM quota_history
+			WHERE owner_user_id = $1 AND measured_at >= $2
+			ORDER BY measured_at DESC, id DESC
+			LIMIT 20000
+		) recent
+		ORDER BY measured_at ASC, id ASC
+	`, actor.UserID, since)
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("query quota history: %w", err))
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			accID             int64
+			scope, windowName string
+			util              *float64
+			resetsAt          *time.Time
+			measuredAt        time.Time
+		)
+		if err := rows.Scan(&accID, &scope, &windowName, &util, &resetsAt, &measuredAt); err != nil {
+			WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan quota history: %w", err))
 			return
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var (
-				accID             int64
-				scope, windowName string
-				util              *float64
-				resetsAt          *time.Time
-				measuredAt        time.Time
-			)
-			if err := rows.Scan(&accID, &scope, &windowName, &util, &resetsAt, &measuredAt); err != nil {
-				WriteError(w, r, rt.deps.Logger, fmt.Errorf("scan quota history: %w", err))
-				return
-			}
-			points = append(points, uiQuotaHistoryPoint{
-				AccountID:     accID,
-				ToolAccountID: accID,
-				Scope:         scope,
-				Window:        normalizeQuotaWindow(windowName),
-				Utilization:   util,
-				ResetsAt:      formatTimePtr(resetsAt),
-				MeasuredAt:    measuredAt.UTC().Format(time.RFC3339Nano),
-			})
-		}
-		if err := rows.Err(); err != nil {
-			WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate quota history: %w", err))
-			return
-		}
+		points = append(points, uiQuotaHistoryPoint{
+			AccountID:     accID,
+			ToolAccountID: accID,
+			Scope:         scope,
+			Window:        normalizeQuotaWindow(windowName),
+			Utilization:   util,
+			ResetsAt:      formatTimePtr(resetsAt),
+			MeasuredAt:    measuredAt.UTC().Format(time.RFC3339Nano),
+		})
+	}
+	if err := rows.Err(); err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("iterate quota history: %w", err))
+		return
 	}
 
 	WriteJSON(w, http.StatusOK, uiQuotaHistoryResponse{

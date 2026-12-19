@@ -12,3 +12,36 @@ GET /api/v3/ui/quotas/history $.measurements[].account_id: field missing from sp
 GET /api/v3/ui/quotas/history $.measurements[].unit: field missing from code
 GET /api/v3/ui/quotas/history $.measurements[]: spec lists no required keys, the code requires some
 GET /api/v3/ui/quotas/history $: spec lists no required keys, the code requires some
+GET /api/v3/ui/quotas $.tool_accounts: nullable in code, not in spec
+GET /api/v3/ui/quotas $.tool_accounts[].attached: field missing from code
+GET /api/v3/ui/quotas $.tool_accounts[].auto_pick: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].billing_tier: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].billing_tier_override: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].billing_tier_override_at: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].created_at: field missing from code
+GET /api/v3/ui/quotas $.tool_accounts[].declaration: field missing from code
+GET /api/v3/ui/quotas $.tool_accounts[].detected_billing_tier: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].effective_billing_tier: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].filling_known: field missing from code
+GET /api/v3/ui/quotas $.tool_accounts[].key: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].local_to: field missing from code
+GET /api/v3/ui/quotas $.tool_accounts[].machines: nullable in code, not in spec
+GET /api/v3/ui/quotas $.tool_accounts[].machines[].error: nullable in spec, not in code
+GET /api/v3/ui/quotas $.tool_accounts[].machines[].seen_at: nullable in spec, not in code
+GET /api/v3/ui/quotas $.tool_accounts[].machines[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/quotas $.tool_accounts[].main: field missing from code
+GET /api/v3/ui/quotas $.tool_accounts[].preferred_tool: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].quota_readable: spec lists no required keys, the code requires some
+GET /api/v3/ui/quotas $.tool_accounts[].quotas: nullable in code, not in spec
+GET /api/v3/ui/quotas $.tool_accounts[].retry_at: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].retry_attempt: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].retry_reason: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].stable_identifier: field missing from code
+GET /api/v3/ui/quotas $.tool_accounts[].supervised: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].suspended: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].usage_24h: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].usage_7d: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].windows: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[].zdr: field missing from spec
+GET /api/v3/ui/quotas $.tool_accounts[]: spec lists no required keys, the code requires some
+GET /api/v3/ui/quotas $: spec lists no required keys, the code requires some
