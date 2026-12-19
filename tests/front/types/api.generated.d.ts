@@ -5181,26 +5181,6 @@ export interface SessionCapabilitiesResponse {
   wakeup: SessionWakeupSummaryJSON;
 }
 
-/** Go: odea/server/internal/adapters/httpapi.sessionCapabilitiesResponse */
-export interface SessionCapabilitiesResponse {
-  agent_type: string;
-  capabilities: Record<string, CapabilityEntryJSON> | null;
-  code: string;
-  declaration: CapabilityDeclarationJSON | null;
-  effort: SessionEffortSummaryJSON | null;
-  handle: string;
-  launched: SessionLaunchedItemJSON[] | null;
-  metrics: SessionMetricsView;
-  quota: SessionQuotaSummaryJSON | null;
-  session_id: number;
-  source: string | null;
-  usage: SessionUsageSummaryJSON | null;
-  vocabulary_version: number;
-  waiting: string | null;
-  wake_mode: string;
-  wakeup: SessionWakeupSummaryJSON;
-}
-
 /** Go: odea/server/internal/adapters/httpapi.sessionCapabilitiesSummaryJSON */
 export interface SessionCapabilitiesSummaryJSON {
   no: Record<string, string> | null;
