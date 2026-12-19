@@ -256,6 +256,9 @@ class DependencyTests(unittest.TestCase):
             with self.subTest(path=path):
                 change = nb.Change(statuses={path: "M"}, base={path: "name: x\n"}, head={path: "name: x\n" + line})
                 self.assertEqual(len(nb.check_dependencies(change, "")), 1)
+        reused = nb.Change(statuses={".github/workflows/n.yml": "A"}, known_actions={"acme/tool"},
+                           head={".github/workflows/n.yml": "- uses: acme/tool@abc\n"})
+        self.assertEqual(nb.check_dependencies(reused, ""), [])
         local = nb.Change(statuses={"w.yml": "M"}, head={".github/workflows/w.yml": "- uses: ./.github/actions/x\n"})
         self.assertEqual(nb.check_dependencies(local, ""), [])
 

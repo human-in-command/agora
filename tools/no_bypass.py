@@ -81,6 +81,7 @@ class Change:
     head: dict[str, str] = field(default_factory=dict)  # path -> text on the branch
     added: dict[str, list[str]] = field(default_factory=dict)  # path -> added lines
     removed: dict[str, list[str]] = field(default_factory=dict)  # path -> removed lines
+    known_actions: set[str] = field(default_factory=set)  # actions already used somewhere on the base
 
 
 def is_test_path(path: str) -> bool:
@@ -325,7 +326,7 @@ def added_dependencies(change: Change) -> list[str]:
             found += [f"{path}: {kind} {name}" for (kind, name), indirect in sorted(new.items())
                       if (kind, name) not in old and not indirect]
         elif path.startswith(ACTION_DIRS) and path.endswith((".yml", ".yaml")):
-            old_actions = set(_ACTION_USE.findall(change.base.get(path, "")))
+            old_actions = set(_ACTION_USE.findall(change.base.get(path, ""))) | change.known_actions
             found += [f"{path}: action {a}" for a in sorted(set(_ACTION_USE.findall(change.head[path])) - old_actions)]
     return found
 
@@ -444,6 +445,8 @@ def collect(base_rev: str, cwd: str | None = None, head: str = "HEAD") -> Change
     change.statuses, change.renamed = parse_name_status(
         _git(cwd, "diff", "--name-status", "-z", "-M", mb, head))
     change.added, change.removed = parse_diff(_git(cwd, "diff", "-U0", "-M", "--no-color", mb, head))
+    grep = subprocess.run(["git", "grep", "-h", "uses:", mb, "--", ".github"], capture_output=True, text=True, cwd=cwd)
+    change.known_actions = set(_ACTION_USE.findall(grep.stdout))
     for path, status in change.statuses.items():
         if not _wants_text(path):
             continue
