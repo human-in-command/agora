@@ -20224,7 +20224,7 @@ components:
               id: {type: integer}
               at: {type: string, format: date-time}
               name: {type: string}
-              trigger: {type: string, enum: [auto, manual]}
+              trigger: {type: string, enum: [auto, hibernate, manual]}
               from:
                 type: object
                 properties:
