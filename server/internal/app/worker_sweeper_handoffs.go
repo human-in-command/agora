@@ -221,7 +221,7 @@ func (s *WorkerService) launchPendingHandoffEnd(txCtx context.Context, pe ports.
 		spawnCopy := spawnAct
 		spawnActPtr = &spawnCopy
 	}
-	params, _ := json.Marshal(buildTerminateActionParams(terminatePayloadInput{
+	params, pErr := marshalTerminateActionParams(terminatePayloadInput{
 		MachineID:  pe.MachineID,
 		SessionID:  pe.SessionID,
 		Tool:       inferSessionTool(pe.Adapter, pe.AgentType),
@@ -229,9 +229,13 @@ func (s *WorkerService) launchPendingHandoffEnd(txCtx context.Context, pe ports.
 		Code:       pe.Code,
 		PID:        pe.PID,
 		CWD:        pe.CWD,
+		EndReason:  apiv3.SessionEndHandoff,
 		HandoffID:  pe.ID,
 		SpawnAct:   spawnActPtr,
-	}))
+	})
+	if pErr != nil {
+		return pErr
+	}
 	var txErr error
 	*act, txErr = s.repo.CreateWorkerAction(txCtx, domain.Action{
 		Type:            domain.ActionTypeSessionTerminate,

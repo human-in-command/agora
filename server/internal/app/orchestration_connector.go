@@ -202,7 +202,9 @@ func (s *OrchestrationService) ReportActionResult(ctx context.Context, actor dom
 	}
 	s.publishPostedActionFailures(ctx, updated, postedFailures, now)
 	updated = s.attachSpawnedSessionByKeyAfterResult(ctx, actor, updated, payload)
-	s.closeTerminatedSessionAfterResult(ctx, updated, now)
+	if err := s.closeTerminatedSessionAfterResult(ctx, updated, now); err != nil {
+		return domain.Action{}, err
+	}
 	s.updateFreeAccountBackoffAfterAction(ctx, actor, updated, in, payload, now)
 	return updated, nil
 }
@@ -413,18 +415,27 @@ func (s *OrchestrationService) attachSpawnedSessionByKeyAfterResult(ctx context.
 }
 
 // closeTerminatedSessionAfterResult marks the target session as ended when a
-// terminate action finishes cleanly.
-func (s *OrchestrationService) closeTerminatedSessionAfterResult(ctx context.Context, updated domain.Action, now time.Time) {
+// terminate action finishes cleanly, using the written end_reason stored on the
+// action's parameters. Missing or invalid reasons return an error without
+// falling back to a default.
+func (s *OrchestrationService) closeTerminatedSessionAfterResult(ctx context.Context, updated domain.Action, now time.Time) error {
 	if !isTerminateActionType(updated.Type) || updated.State != domain.ActionStateDone || s.sessions == nil {
-		return
+		return nil
 	}
 	targetSessionID := terminateResultSessionID(updated)
 	if targetSessionID <= 0 {
-		return
+		return nil
+	}
+	endReason, err := terminateActionEndReason(updated)
+	if err != nil {
+		return err
 	}
 	if sess, sErr := s.sessions.GetSessionByID(ctx, targetSessionID); sErr == nil && sess.EndedAt == nil {
-		_, _ = s.sessions.CloseSession(ctx, targetSessionID, "detached", now)
+		if _, cErr := s.sessions.CloseSession(ctx, targetSessionID, endReason, now); cErr != nil {
+			return cErr
+		}
 	}
+	return nil
 }
 
 func terminateResultSessionID(updated domain.Action) int64 {

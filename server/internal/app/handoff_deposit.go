@@ -327,7 +327,7 @@ func (s *OrchestrationService) depositHibernateHandoffNote(ctx context.Context, 
 	s.publishHandoffStageLines(ctx, updatedHandoff.ID, stageLines, now)
 	ownerID := sess.OwnerUserID
 	recordHandoffNoteConduct(ctx, s.conductRepo, s.logger, trimmed, sess.AgentID, sess.ID, &ownerID, now)
-	termAct, termErr := s.TerminateSession(ctx, actor, sess.ID, "Warm hibernation: handoff note deposited.")
+	termAct, termErr := s.terminateSessionWithReason(ctx, actor, sess.ID, "Warm hibernation: handoff note deposited.", apiv3.SessionEndHibernated)
 	if termErr != nil {
 		var domErr *domain.Refusal
 		if !errors.As(termErr, &domErr) || domErr.Code != apiv3.CodeSessionEnded {

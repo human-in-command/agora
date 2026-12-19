@@ -13,6 +13,7 @@ import (
 
 	"odea/server/internal/domain"
 	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // --- 5. End-Without-Thread Loop ---
@@ -215,7 +216,7 @@ func (s *WorkerService) requestThreadlessTermination(ctx context.Context, c port
 		spawnCopy := spawnAct
 		spawnActPtr = &spawnCopy
 	}
-	params, _ := json.Marshal(buildTerminateActionParams(terminatePayloadInput{
+	params, err := marshalTerminateActionParams(terminatePayloadInput{
 		MachineID:  c.MachineID,
 		SessionID:  c.SessionID,
 		Tool:       inferSessionTool(c.Adapter, c.AgentType),
@@ -224,10 +225,14 @@ func (s *WorkerService) requestThreadlessTermination(ctx context.Context, c port
 		PID:        c.PID,
 		CWD:        c.CWD,
 		Reason:     "no open thread left",
+		EndReason:  apiv3.SessionEndStopRequested,
 		SpawnAct:   spawnActPtr,
-	}))
+	})
+	if err != nil {
+		return nil, err
+	}
 	var act domain.Action
-	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var txErr error
 		act, txErr = s.repo.CreateWorkerAction(txCtx, domain.Action{
 			Type:            domain.ActionTypeSessionTerminate,

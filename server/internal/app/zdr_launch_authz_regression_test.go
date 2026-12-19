@@ -238,7 +238,7 @@ func (r *lot1aMsgRepo) CreateMessage(_ context.Context, m domain.Message) (domai
 type lot1aSessionRepo struct {
 	ports.SessionRepository
 	sessions map[int64]domain.SessionDetail
-	closed   map[int64]string
+	closed   map[int64]apiv3.SessionEndReason
 }
 
 func (r *lot1aSessionRepo) GetSessionByID(_ context.Context, id int64) (domain.SessionDetail, error) {
@@ -248,9 +248,9 @@ func (r *lot1aSessionRepo) GetSessionByID(_ context.Context, id int64) (domain.S
 	return domain.SessionDetail{}, domain.ErrNotFound
 }
 
-func (r *lot1aSessionRepo) CloseSession(_ context.Context, id int64, reason string, now time.Time) (domain.SessionDetail, error) {
+func (r *lot1aSessionRepo) CloseSession(_ context.Context, id int64, reason apiv3.SessionEndReason, now time.Time) (domain.SessionDetail, error) {
 	if r.closed == nil {
-		r.closed = make(map[int64]string)
+		r.closed = make(map[int64]apiv3.SessionEndReason)
 	}
 	r.closed[id] = reason
 	s := r.sessions[id]
@@ -791,8 +791,8 @@ func TestTerminateAuthZAndAgoraSeulMode(t *testing.T) {
 	if params["mode"] != domain.TerminateModeAgoraOnly {
 		t.Fatalf("expected mode=%q, got %v", domain.TerminateModeAgoraOnly, params["mode"])
 	}
-	if sessRepo.closed[300] != "detached" {
-		t.Fatalf("expected session 300 closed as detached, got %q", sessRepo.closed[300])
+	if sessRepo.closed[300] != apiv3.SessionEndStopRequested {
+		t.Fatalf("expected session 300 closed as stop_requested, got %q", sessRepo.closed[300])
 	}
 	if len(orchRepo.removedSessions) != 1 || orchRepo.removedSessions[0] != 300 {
 		t.Fatalf("expected session 300 removed from open threads, got %v", orchRepo.removedSessions)

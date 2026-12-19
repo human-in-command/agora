@@ -205,7 +205,7 @@ type Session struct {
 	StartedAt     time.Time
 	LastSeenAt    time.Time
 	EndedAt       *time.Time
-	EndReason     string
+	EndReason     apiv3.SessionEndReason
 	RelaunchState string
 	PID           *int
 	CWD           string

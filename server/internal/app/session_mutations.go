@@ -223,14 +223,22 @@ func (s *SessionService) CloseSession(ctx context.Context, actor domain.Actor, s
 	if detail.EndedAt != nil {
 		return detail, nil
 	}
-	endReason := "detached"
-	switch strings.ToLower(strings.TrimSpace(reason)) {
-	case "restarted", "detached", "expired", "token_revoked":
-		endReason = strings.ToLower(strings.TrimSpace(reason))
-	}
 	now := s.clock.Now().UTC()
 	var closed domain.SessionDetail
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+		openAct, findErr := s.sessions.FindOpenTerminateAction(txCtx, sessionID)
+		if findErr != nil {
+			return findErr
+		}
+		var openStop *apiv3.SessionEndReason
+		if openAct != nil {
+			r, rErr := terminateActionEndReason(*openAct)
+			if rErr != nil {
+				return rErr
+			}
+			openStop = &r
+		}
+		endReason := domain.ResolveObservedEnd(openStop)
 		var txErr error
 		closed, txErr = s.sessions.CloseSession(txCtx, sessionID, endReason, now)
 		return txErr

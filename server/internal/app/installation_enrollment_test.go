@@ -125,7 +125,7 @@ func (s *installMachineStub) GetMachineKindAndInterface(context.Context, int64) 
 	return s.selfRevokeInfo, s.selfRevokeErr
 }
 
-func (s *installMachineStub) EndMachineSessions(context.Context, int64, string, time.Time) (int64, error) {
+func (s *installMachineStub) EndMachineSessions(context.Context, int64, apiv3.SessionEndReason, time.Time) (int64, error) {
 	return s.endedSessions, nil
 }
 

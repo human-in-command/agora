@@ -2,6 +2,10 @@ package domain
 
 import "odea/shared/apiv3"
 
+// SessionEndReason aliases apiv3.SessionEndReason so ports (which may only
+// import domain and the standard library) can use the closed list directly.
+type SessionEndReason = apiv3.SessionEndReason
+
 // ResolveObservedEnd chooses the end reason when a session departure is
 // observed (DELETE /api/v3/sessions/{id}). If an open odea/session.terminate
 // action exists for the session, its requested end reason wins so an

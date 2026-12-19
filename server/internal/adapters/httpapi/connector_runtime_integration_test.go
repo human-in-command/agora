@@ -736,11 +736,11 @@ func TestConnectorRuntimeAndCLIIntegration(t *testing.T) {
 			t.Fatalf("unexpected terminate launch response: %v", termResp)
 		}
 
-		// DELETE /api/v3/sessions/{id} closes session cleanly.
+		// DELETE /api/v3/sessions/{id} closes session cleanly with session_left.
 		delSess := client.mustJSON(http.MethodDelete, fmt.Sprintf("/api/v3/sessions/%d", s2ID), s2Headers, map[string]any{
 			"reason": "detached",
 		}, http.StatusOK)
-		if delSess["end_reason"] != "detached" || delSess["ended_at"] == nil {
+		if delSess["end_reason"] != "session_left" || delSess["ended_at"] == nil {
 			t.Fatalf("unexpected delete session response: %v", delSess)
 		}
 		_ = s1Code

@@ -338,7 +338,7 @@ func (s *EnrollmentService) RevokeConnectorSelf(ctx context.Context, actor domai
 		if txErr != nil {
 			return txErr
 		}
-		endedCount, txErr = s.machines.EndMachineSessions(txCtx, actor.MachineID, "token_revoked", now)
+		endedCount, txErr = s.machines.EndMachineSessions(txCtx, actor.MachineID, apiv3.SessionEndTokenRevoked, now)
 		return txErr
 	})
 	if err != nil {

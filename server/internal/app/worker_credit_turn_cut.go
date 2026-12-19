@@ -15,6 +15,7 @@ import (
 
 	"odea/server/internal/domain"
 	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // creditLineThreads are the threads a line about a blocked session goes to: the one
@@ -164,7 +165,7 @@ func (s *WorkerService) endDuplicateRelaunchSession(ctx context.Context, c credi
 		spawnActPtr = &cp
 	}
 	label := fmt.Sprintf("%s@%s#%s", sess.AgentName, sess.MachineName, sess.Code)
-	params, _ := json.Marshal(buildTerminateActionParams(terminatePayloadInput{
+	params, err := marshalTerminateActionParams(terminatePayloadInput{
 		MachineID:  sess.MachineID,
 		SessionID:  sess.SessionID,
 		Tool:       c.tool,
@@ -172,10 +173,14 @@ func (s *WorkerService) endDuplicateRelaunchSession(ctx context.Context, c credi
 		Code:       sess.Code,
 		CWD:        sess.CWD,
 		Reason:     "the same work was launched again in the same thread",
+		EndReason:  apiv3.SessionEndFailed,
 		SpawnAct:   spawnActPtr,
-	}))
+	})
+	if err != nil {
+		return nil, err
+	}
 	var act domain.Action
-	err := s.tx.WithinTx(ctx, func(txCtx context.Context) error {
+	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
 		var txErr error
 		act, txErr = s.repo.CreateWorkerAction(txCtx, domain.Action{
 			Type:            domain.ActionTypeSessionTerminate,

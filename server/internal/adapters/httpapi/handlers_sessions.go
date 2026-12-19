@@ -337,7 +337,7 @@ func (rt *Router) handleDeleteSession(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, deleteSessionResponseJSON{
 		SessionID: closed.ID,
 		EndedAt:   nullableTime(closed.EndedAt),
-		EndReason: nullableString(closed.EndReason),
+		EndReason: nullableString(string(closed.EndReason)),
 		Reason:    nullableString(strings.TrimSpace(body.Reason)),
 	})
 }

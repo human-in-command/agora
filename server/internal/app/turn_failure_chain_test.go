@@ -16,7 +16,7 @@ import (
 
 type chainClose struct {
 	id     int64
-	reason string
+	reason apiv3.SessionEndReason
 }
 
 type chainSessions struct {
@@ -32,7 +32,7 @@ func (r *chainSessions) FindActiveSessionByKey(_ context.Context, machineID int6
 	return *r.sess, nil
 }
 
-func (r *chainSessions) CloseSession(_ context.Context, sessionID int64, reason string, _ time.Time) (domain.SessionDetail, error) {
+func (r *chainSessions) CloseSession(_ context.Context, sessionID int64, reason apiv3.SessionEndReason, _ time.Time) (domain.SessionDetail, error) {
 	r.closed = append(r.closed, chainClose{sessionID, reason})
 	return domain.SessionDetail{Session: domain.Session{ID: sessionID}}, nil
 }
@@ -94,12 +94,23 @@ func TestReportTurnFailureChainRetriesOnNextSubscription(t *testing.T) {
 		t.Fatalf("created actions = %d, want 2 (terminate + next launch): %+v", len(created), created)
 	}
 	var next domain.Action
+	var term domain.Action
 	for _, a := range created {
 		if a.Type == domain.ActionTypeSessionSpawn {
 			next = a
-		} else if a.Type == domain.ActionTypeSessionTerminate && (a.TargetSessionID == nil || *a.TargetSessionID != 5) {
-			t.Fatalf("terminate targets %v, want the failed session 5", a.TargetSessionID)
+		} else if a.Type == domain.ActionTypeSessionTerminate {
+			if a.TargetSessionID == nil || *a.TargetSessionID != 5 {
+				t.Fatalf("terminate targets %v, want the failed session 5", a.TargetSessionID)
+			}
+			term = a
 		}
+	}
+	var tp map[string]any
+	if err := json.Unmarshal(term.Parameters, &tp); err != nil {
+		t.Fatalf("unmarshal terminate parameters: %v", err)
+	}
+	if tp["end_reason"] != string(apiv3.SessionEndFailed) {
+		t.Fatalf("terminate end_reason = %v, want %q", tp["end_reason"], apiv3.SessionEndFailed)
 	}
 	if next.ID == 0 {
 		t.Fatalf("no spawn action created: %+v", created)
@@ -141,10 +152,9 @@ func TestReportTurnFailureChainRetriesOnNextSubscription(t *testing.T) {
 	if len(refusals) != 1 || refusals[0].Provider != "anthropic" || refusals[0].Cause != "quota exhausted" {
 		t.Errorf("the retry must carry the refusal, got %+v", refusals)
 	}
-	// The failed session left the thread and ended, in the same transaction
-	// (CloseSession only knows "detached"; the real reason is in the terminate).
-	if len(sessions.closed) != 1 || sessions.closed[0].id != 5 || sessions.closed[0].reason != "detached" {
-		t.Errorf("closed sessions = %+v, want session 5 detached", sessions.closed)
+	// The failed session left the thread and ended with reason failed, in the same transaction.
+	if len(sessions.closed) != 1 || sessions.closed[0].id != 5 || sessions.closed[0].reason != apiv3.SessionEndFailed {
+		t.Errorf("closed sessions = %+v, want session 5 failed", sessions.closed)
 	}
 	if len(repo.removedSessions) != 1 || repo.removedSessions[0] != 5 {
 		t.Errorf("removed from threads = %+v, want session 5", repo.removedSessions)

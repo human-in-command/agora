@@ -23,6 +23,7 @@ import (
 	"odea/server/internal/app"
 	"odea/server/internal/domain"
 	"odea/server/internal/ports"
+	"odea/shared/apiv3"
 )
 
 // -- Lightweight in-memory fakes for UI, Auth, and EventBus tests ------------
@@ -150,7 +151,7 @@ func (f *fakeMachineRepo) HasActiveMachineToken(context.Context, int64) (bool, e
 func (f *fakeMachineRepo) ApproveEnrollmentWithOptions(context.Context, int64, int64, string, bool, string, time.Time) (domain.Enrollment, error) {
 	return domain.Enrollment{}, domain.ErrNotFound
 }
-func (f *fakeMachineRepo) EndMachineSessions(context.Context, int64, string, time.Time) (int64, error) {
+func (f *fakeMachineRepo) EndMachineSessions(context.Context, int64, apiv3.SessionEndReason, time.Time) (int64, error) {
 	return 0, nil
 }
 func (f *fakeMachineRepo) LockMachineReturn(context.Context, int64) (domain.MachineReturn, error) {

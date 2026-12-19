@@ -14,6 +14,13 @@ import (
 
 // TerminateSession queues a terminate action for an open session and wakes its machine connector.
 func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domain.Actor, sessionID int64, reason string) (domain.Action, error) {
+	return s.terminateSessionWithReason(ctx, actor, sessionID, reason, apiv3.SessionEndStopRequested)
+}
+
+func (s *OrchestrationService) terminateSessionWithReason(ctx context.Context, actor domain.Actor, sessionID int64, reason string, endReason apiv3.SessionEndReason) (domain.Action, error) {
+	if !endReason.IsWritten() {
+		return domain.Action{}, fmt.Errorf("terminate session %d: invalid end_reason %q", sessionID, endReason)
+	}
 	sess, sleeping, err := s.loadTerminableSession(ctx, actor, sessionID)
 	if err != nil {
 		return domain.Action{}, err
@@ -54,9 +61,9 @@ func (s *OrchestrationService) TerminateSession(ctx context.Context, actor domai
 		return created, nil
 	}
 	if s.isDeadSessionForTermination(ctx, sess, now) {
-		return s.closeDeadSessionTermination(ctx, actor, sess, reason, now, termCtx)
+		return s.closeDeadSessionTermination(ctx, actor, sess, reason, endReason, now, termCtx)
 	}
-	created, err := s.queueTerminateAction(ctx, actor, sess, tool, reason, now, termCtx)
+	created, err := s.queueTerminateAction(ctx, actor, sess, tool, reason, endReason, now, termCtx)
 	if err != nil {
 		return domain.Action{}, err
 	}
@@ -237,15 +244,15 @@ func (s *OrchestrationService) terminationPresence(ctx context.Context, sessionI
 // closeDeadSessionTermination applies the dead-session termination mode
 // (agora_seul): if the underlying process is dead and non-wakeable, close
 // immediately in Odea without dispatching a host action.
-func (s *OrchestrationService) closeDeadSessionTermination(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, reason string, now time.Time, termCtx terminationContext) (domain.Action, error) {
+func (s *OrchestrationService) closeDeadSessionTermination(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, reason string, endReason apiv3.SessionEndReason, now time.Time, termCtx terminationContext) (domain.Action, error) {
 	deadReason := "dead or non-wakeable process: closed in Odea only"
-	agoraParamsJSON, agoraResultJSON, err := agoraOnlyTerminatePayloads(deadReason, sess.ID, reason)
+	agoraParamsJSON, agoraResultJSON, err := agoraOnlyTerminatePayloads(deadReason, sess.ID, reason, endReason)
 	if err != nil {
 		return domain.Action{}, err
 	}
 	var created domain.Action
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
-		c, txErr := s.closeDeadSessionInTx(txCtx, actor, sess, agoraParamsJSON, agoraResultJSON, now, termCtx)
+		c, txErr := s.closeDeadSessionInTx(txCtx, actor, sess, endReason, agoraParamsJSON, agoraResultJSON, now, termCtx)
 		created = c
 		return txErr
 	})
@@ -255,7 +262,7 @@ func (s *OrchestrationService) closeDeadSessionTermination(ctx context.Context, 
 	return created, nil
 }
 
-func (s *OrchestrationService) closeDeadSessionInTx(txCtx context.Context, actor domain.Actor, sess domain.SessionDetail, agoraParamsJSON, agoraResultJSON []byte, now time.Time, termCtx terminationContext) (domain.Action, error) {
+func (s *OrchestrationService) closeDeadSessionInTx(txCtx context.Context, actor domain.Actor, sess domain.SessionDetail, endReason apiv3.SessionEndReason, agoraParamsJSON, agoraResultJSON []byte, now time.Time, termCtx terminationContext) (domain.Action, error) {
 	sid := sess.ID
 	finishedAt := now
 	created, txErr := s.repo.CreateAction(txCtx, domain.Action{
@@ -277,7 +284,7 @@ func (s *OrchestrationService) closeDeadSessionInTx(txCtx context.Context, actor
 	if txErr != nil {
 		return domain.Action{}, txErr
 	}
-	if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, "detached", now); txErr != nil {
+	if _, txErr = s.sessions.CloseSession(txCtx, sess.ID, endReason, now); txErr != nil {
 		return domain.Action{}, txErr
 	}
 	if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, sess.ID); txErr != nil {
@@ -288,11 +295,15 @@ func (s *OrchestrationService) closeDeadSessionInTx(txCtx context.Context, actor
 
 // agoraOnlyTerminatePayloads builds the parameters and the result of a terminate
 // gesture that stays in Odea because there is no process to ask.
-func agoraOnlyTerminatePayloads(detail string, sessionID int64, comment string) ([]byte, []byte, error) {
+func agoraOnlyTerminatePayloads(detail string, sessionID int64, comment string, endReason apiv3.SessionEndReason) ([]byte, []byte, error) {
+	if !endReason.IsWritten() {
+		return nil, nil, fmt.Errorf("agora_seul terminate payload: invalid end_reason %q", endReason)
+	}
 	agoraParams := map[string]any{
 		"mode":       domain.TerminateModeAgoraOnly,
 		"reason":     detail,
 		"session_id": sessionID,
+		"end_reason": string(endReason),
 	}
 	if trimmed := strings.TrimSpace(comment); trimmed != "" {
 		agoraParams["comment"] = trimmed
@@ -353,7 +364,7 @@ func sleepCancelReason(handle, reason string) string {
 // wake-up claimed the row first: the wake-up wins, and nothing was moved.
 func (s *OrchestrationService) endSleepingSession(ctx context.Context, in sleepingEndInput, now time.Time) (domain.Action, bool, error) {
 	detail := "sleeping session: sleep cancelled, ended in Odea only"
-	paramsJSON, resultJSON, err := agoraOnlyTerminatePayloads(detail, in.SessionID, in.Reason)
+	paramsJSON, resultJSON, err := agoraOnlyTerminatePayloads(detail, in.SessionID, in.Reason, apiv3.SessionEndStopRequested)
 	if err != nil {
 		return domain.Action{}, false, err
 	}
@@ -389,7 +400,10 @@ func (s *OrchestrationService) endSleepingSession(ctx context.Context, in sleepi
 		if txErr != nil {
 			return txErr
 		}
-		if _, txErr = s.sessions.CloseSession(txCtx, in.SessionID, "detached", now); txErr != nil {
+		if txErr = s.sessions.ReplaceHibernatedEndReason(txCtx, in.SessionID, apiv3.SessionEndStopRequested); txErr != nil {
+			return txErr
+		}
+		if _, txErr = s.sessions.CloseSession(txCtx, in.SessionID, apiv3.SessionEndStopRequested, now); txErr != nil {
 			return txErr
 		}
 		if txErr = s.repo.RemoveSessionFromOpenThreads(txCtx, in.SessionID); txErr != nil {
@@ -439,8 +453,8 @@ func (s *OrchestrationService) EndSleepingSession(ctx context.Context, sessionID
 	return moved, nil
 }
 
-func (s *OrchestrationService) queueTerminateAction(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, tool, reason string, now time.Time, termCtx terminationContext) (domain.Action, error) {
-	paramsMap := buildTerminateActionParams(terminatePayloadInput{
+func (s *OrchestrationService) queueTerminateAction(ctx context.Context, actor domain.Actor, sess domain.SessionDetail, tool, reason string, endReason apiv3.SessionEndReason, now time.Time, termCtx terminationContext) (domain.Action, error) {
+	paramsJSON, err := marshalTerminateActionParams(terminatePayloadInput{
 		MachineID:  sess.MachineID,
 		SessionID:  sess.ID,
 		Tool:       tool,
@@ -449,11 +463,11 @@ func (s *OrchestrationService) queueTerminateAction(ctx context.Context, actor d
 		PID:        sess.PID,
 		CWD:        sess.CWD,
 		Reason:     reason,
+		EndReason:  endReason,
 		SpawnAct:   termCtx.spawnAct,
 	})
-	paramsJSON, err := json.Marshal(paramsMap)
 	if err != nil {
-		return domain.Action{}, fmt.Errorf("marshal terminate parameters: %w", err)
+		return domain.Action{}, err
 	}
 	var created domain.Action
 	err = s.tx.WithinTx(ctx, func(txCtx context.Context) error {
