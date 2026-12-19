@@ -107,6 +107,7 @@ type Queue[C Conv] struct {
 	sid            int64
 	file           []Entry
 	entered        []string
+	acked          map[string]bool // ids acknowledged (ResumeAcks): never given back to the queue, even once Entered() drained them
 	handed         []handedEntry
 	hands          int
 	inProgress     bool
@@ -205,6 +206,22 @@ func (q *Queue[C]) Deliver(text string, msg map[string]any) error {
 	return nil
 }
 
+// withoutAcked: the entries minus the messages acknowledged meanwhile (q.mu held). A batch
+// out of the queue (running, or handed to a turn) is not in `file`, where ResumeAcks looks:
+// it is filtered when it comes back.
+func (q *Queue[C]) withoutAcked(batch []Entry) []Entry {
+	if len(q.acked) == 0 {
+		return batch
+	}
+	kept := batch[:0:0]
+	for _, e := range batch {
+		if e.ID == "" || !q.acked[e.ID] {
+			kept = append(kept, e)
+		}
+	}
+	return kept
+}
+
 // Restart: (re)start the push loop in the background.
 func (q *Queue[C]) Restart() { q.hooks.SpineInBackground(q.push) }
 
@@ -232,6 +249,8 @@ func (q *Queue[C]) push() {
 	ok := r.Outcome != TurnFailed && r.Outcome != TurnWaiting
 	q.mu.Lock()
 	q.inProgress = false
+	// What was acknowledged while the batch was out is not given back to the queue.
+	batch = q.withoutAcked(batch)
 	if r.Outcome == TurnWaiting && !q.closed {
 		q.file = append(batch, q.file...)
 		q.afterFunc(ResumeWait, q.push)
@@ -287,8 +306,15 @@ func (q *Queue[C]) ResumeAcks() {
 		}
 		taken[id] = true
 		q.entered = append(q.entered, id)
+		if q.acked == nil {
+			q.acked = map[string]bool{}
+		}
+		q.acked[id] = true
 	}
 	if len(taken) > 0 {
+		for i := range q.handed {
+			q.handed[i].batch = q.withoutAcked(q.handed[i].batch)
+		}
 		rest := q.file[:0]
 		for _, e := range q.file {
 			if e.ID != "" && taken[e.ID] {
@@ -376,7 +402,7 @@ func (q *Queue[C]) ReleaseInTurn(hand string) {
 	q.mu.Lock()
 	for i, h := range q.handed {
 		if h.name == hand {
-			q.file = append(append([]Entry(nil), h.batch...), q.file...)
+			q.file = append(append([]Entry(nil), q.withoutAcked(h.batch)...), q.file...)
 			q.handed = append(q.handed[:i], q.handed[i+1:]...)
 			q.mu.Unlock()
 			q.Restart()
@@ -392,7 +418,7 @@ func (q *Queue[C]) reclaimLocked(now time.Time) {
 	var back []Entry
 	for _, h := range q.handed {
 		if now.Sub(h.at) >= h.wait {
-			back = append(back, h.batch...)
+			back = append(back, q.withoutAcked(h.batch)...)
 		} else {
 			waiting = append(waiting, h)
 		}
