@@ -85,18 +85,18 @@ func TestCapabilitiesOdeaPrefixMigration000064(t *testing.T) {
 	// the new one wins.
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO sessions (agent_id, code, adapter, wake_mode, capabilities)
-		VALUES ($1, 'cap001', 'claude', 'push', $2::jsonb) RETURNING id
+		VALUES ($1, 'cap01', 'claude', 'push', $2::jsonb) RETURNING id
 	`, agentID, `{"agora/session.wake.push": {"yes": false}, "odea/session.wake.push": {"yes": true}, "agora/session.context.read": {"yes": true}}`).Scan(&sessionID); err != nil {
 		t.Fatalf("seed session: %v", err)
 	}
 	var untouchedSessionID int64
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO sessions (agent_id, code, adapter, wake_mode, capabilities)
-		VALUES ($1, 'cap002', 'claude', 'push', $2::jsonb) RETURNING id
+		VALUES ($1, 'cap02', 'claude', 'push', $2::jsonb) RETURNING id
 	`, agentID, `{"odea/session.model.read": {"yes": true}}`).Scan(&untouchedSessionID); err != nil {
 		t.Fatalf("seed session already renamed: %v", err)
 	}
-	if _, err := pool.Exec(ctx, `INSERT INTO sessions (agent_id, code, adapter, wake_mode) VALUES ($1, 'cap003', 'claude', 'push')`, agentID); err != nil {
+	if _, err := pool.Exec(ctx, `INSERT INTO sessions (agent_id, code, adapter, wake_mode) VALUES ($1, 'cap03', 'claude', 'push')`, agentID); err != nil {
 		t.Fatalf("seed session without capabilities: %v", err)
 	}
 
