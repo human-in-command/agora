@@ -10,21 +10,23 @@ import (
 	"odea/shared/apiv3"
 )
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
 type uiForgeAliasItem struct {
-	ID            int64  `json:"id"`
 	AliasHost     string `json:"alias_host"`
 	CanonicalHost string `json:"canonical_host"`
 	CreatedAt     string `json:"created_at"`
 	CreatedBy     string `json:"created_by"`
+	ID            int64  `json:"id"`
 }
 
 type uiForgeAliasesResponse struct {
 	Items []uiForgeAliasItem `json:"items"`
 }
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
 type uiForgeAliasDeleteResponse struct {
-	OK      bool  `json:"ok"`
 	ID      int64 `json:"id"`
+	OK      bool  `json:"ok"`
 	Removed int64 `json:"removed"`
 }
 

@@ -12,24 +12,11 @@ import (
 	"odea/shared/apiv3"
 )
 
-func bootCanonicalJSON(t *testing.T, raw []byte) string {
-	t.Helper()
-	var parsed any
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		t.Fatalf("unmarshal %q: %v", raw, err)
-	}
-	out, err := json.Marshal(parsed)
-	if err != nil {
-		t.Fatalf("marshal canonical: %v", err)
-	}
-	return string(out)
-}
-
 func bootWireBytes(t *testing.T, v any) string {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	WriteJSON(rec, http.StatusOK, v)
-	return bootCanonicalJSON(t, rec.Body.Bytes())
+	return rec.Body.String()
 }
 
 func assertBootSameWire(t *testing.T, name string, before, after any) {
@@ -131,7 +118,7 @@ func TestUIDocumentDetailWireUnchanged(t *testing.T) {
 		"thread_subject": "Subject",
 		"deck_id":        nil,
 		"title":          "Doc",
-		"content":        "Body",
+		"content":        "Body <tag> & more",
 		"version":        1,
 		"audience":       "human",
 		"pinned":         false,
@@ -154,7 +141,7 @@ func TestUIDocumentDetailWireUnchanged(t *testing.T) {
 		ThreadSubject: "Subject",
 		DeckID:        nil,
 		Title:         "Doc",
-		Content:       "Body",
+		Content:       "Body <tag> & more",
 		Version:       1,
 		Audience:      "human",
 		Pinned:        false,
@@ -180,7 +167,7 @@ func TestUIDocumentDetailWireUnchanged(t *testing.T) {
 		"thread_subject": "Subject",
 		"deck_id":        int64(30),
 		"title":          "Doc",
-		"content":        "Body",
+		"content":        "Body <tag> & more",
 		"version":        2,
 		"audience":       "agent",
 		"pinned":         true,
@@ -209,7 +196,7 @@ func TestUIDocumentDetailWireUnchanged(t *testing.T) {
 		ThreadSubject: "Subject",
 		DeckID:        &deckID,
 		Title:         "Doc",
-		Content:       "Body",
+		Content:       "Body <tag> & more",
 		Version:       2,
 		Audience:      "agent",
 		Pinned:        true,
@@ -259,7 +246,7 @@ func TestSSEResponsesWireUnchanged(t *testing.T) {
 		"type":        "thread.created",
 		"occurred_at": now.UTC().Format(time.RFC3339Nano),
 	})
-	if bootCanonicalJSON(t, gotNoPayload) != bootCanonicalJSON(t, wantNoPayload) {
+	if string(gotNoPayload) != string(wantNoPayload) {
 		t.Errorf("sse change no payload:\n got: %s\nwant: %s", gotNoPayload, wantNoPayload)
 	}
 
@@ -275,7 +262,7 @@ func TestSSEResponsesWireUnchanged(t *testing.T) {
 		"occurred_at": now.UTC().Format(time.RFC3339Nano),
 		"payload":     json.RawMessage(raw),
 	})
-	if bootCanonicalJSON(t, gotWithPayload) != bootCanonicalJSON(t, wantWithPayload) {
+	if string(gotWithPayload) != string(wantWithPayload) {
 		t.Errorf("sse change with payload:\n got: %s\nwant: %s", gotWithPayload, wantWithPayload)
 	}
 }

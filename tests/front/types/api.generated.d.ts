@@ -6182,34 +6182,34 @@ export interface UiDisplayResponse {
 
 /** Go: odea/server/internal/adapters/httpapi.uiDocumentAuthor */
 export interface UiDocumentAuthor {
-  handle: string | null;
-  name: string;
-  machine: string | null;
   agent_type: string;
   external?: boolean;
   externe?: boolean;
+  handle: string | null;
+  machine: string | null;
+  name: string;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiDocumentDetailResponse */
 export interface UiDocumentDetailResponse {
-  id: number;
-  thread_id: number;
-  thread_subject: string;
-  deck_id: number | null;
-  title: string;
-  content: string;
-  version: number;
+  archived_at: string | null;
+  archived_by: string;
   audience: string;
+  author: UiDocumentAuthor;
+  blocks?: BlockResponse[];
+  content: string;
+  created_at: string;
+  deck_id: number | null;
+  id: number;
   pinned: boolean;
   pinned_at: string | null;
   pinned_by: string;
-  author: UiDocumentAuthor;
-  created_at: string;
-  archived_at: string | null;
-  archived_by: string;
-  secret_like: Untyped[] | null;
-  blocks?: BlockResponse[];
   refs?: TextRefsResponse;
+  secret_like: Untyped[] | null;
+  thread_id: number;
+  thread_subject: string;
+  title: string;
+  version: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiEnrollmentsResponse */
@@ -6222,18 +6222,18 @@ export interface UiEnrollmentsResponse {
 
 /** Go: odea/server/internal/adapters/httpapi.uiForgeAliasDeleteResponse */
 export interface UiForgeAliasDeleteResponse {
-  ok: boolean;
   id: number;
+  ok: boolean;
   removed: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiForgeAliasItem */
 export interface UiForgeAliasItem {
-  id: number;
   alias_host: string;
   canonical_host: string;
   created_at: string;
   created_by: string;
+  id: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiForgeAliasesResponse */
@@ -7243,12 +7243,12 @@ export interface UiSessionOrigin {
 /** Go: odea/server/internal/adapters/httpapi.uiSessionResponse */
 export interface UiSessionResponse {
   authenticated: boolean;
-  setup_required: boolean;
-  lang: string;
   code_defined: boolean;
-  login_required: boolean;
+  lang: string;
   locked_for_s: number;
+  login_required: boolean;
   passkeys: boolean;
+  setup_required: boolean;
   user: UiSessionUser | null;
 }
 
@@ -7286,9 +7286,9 @@ export interface UiSessionUsage {
 
 /** Go: odea/server/internal/adapters/httpapi.uiSessionUser */
 export interface UiSessionUser {
-  login: string;
   display_name: string;
   email: string;
+  login: string;
   platform_admin: boolean;
   short_code: boolean;
 }
@@ -7590,9 +7590,9 @@ export interface UiUserPresence {
 
 /** Go: odea/server/internal/adapters/httpapi.uiVersionResponse */
 export interface UiVersionResponse {
-  version: string;
-  stylesheets: string[] | null;
   modules: string[] | null;
+  stylesheets: string[] | null;
+  version: string;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.unmergePayload */

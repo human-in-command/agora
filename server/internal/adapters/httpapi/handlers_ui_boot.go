@@ -12,22 +12,24 @@ import (
 	"odea/shared/apiv3"
 )
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
 type uiSessionUser struct {
-	Login         string `json:"login"`
 	DisplayName   string `json:"display_name"`
 	Email         string `json:"email"`
+	Login         string `json:"login"`
 	PlatformAdmin bool   `json:"platform_admin"`
 	ShortCode     bool   `json:"short_code"`
 }
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
 type uiSessionResponse struct {
 	Authenticated bool           `json:"authenticated"`
-	SetupRequired bool           `json:"setup_required"`
-	Lang          string         `json:"lang"`
 	CodeDefined   bool           `json:"code_defined"`
-	LoginRequired bool           `json:"login_required"`
+	Lang          string         `json:"lang"`
 	LockedForS    int            `json:"locked_for_s"`
+	LoginRequired bool           `json:"login_required"`
 	Passkeys      bool           `json:"passkeys"`
+	SetupRequired bool           `json:"setup_required"`
 	User          *uiSessionUser `json:"user"`
 }
 
@@ -35,10 +37,11 @@ type uiDisplayResponse struct {
 	Display string `json:"display"`
 }
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
 type uiVersionResponse struct {
-	Version     string   `json:"version"`
-	Stylesheets []string `json:"stylesheets"`
 	Modules     []string `json:"modules"`
+	Stylesheets []string `json:"stylesheets"`
+	Version     string   `json:"version"`
 }
 
 func (rt *Router) handleUISession(w http.ResponseWriter, r *http.Request) {

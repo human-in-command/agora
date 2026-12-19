@@ -122,34 +122,36 @@ func extractInterfaceCookie(r *http.Request) string {
 	return readInterfaceCookie(r)
 }
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
 type uiDocumentAuthor struct {
-	Handle    *string `json:"handle"`
-	Name      string  `json:"name"`
-	Machine   *string `json:"machine"`
 	AgentType string  `json:"agent_type"`
 	External  bool    `json:"external,omitempty"`
 	Externe   bool    `json:"externe,omitempty"`
+	Handle    *string `json:"handle"`
+	Machine   *string `json:"machine"`
+	Name      string  `json:"name"`
 }
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
 type uiDocumentDetailResponse struct {
-	ID            int64             `json:"id"`
-	ThreadID      int64             `json:"thread_id"`
-	ThreadSubject string            `json:"thread_subject"`
-	DeckID        *int64            `json:"deck_id"`
-	Title         string            `json:"title"`
-	Content       string            `json:"content"`
-	Version       int               `json:"version"`
+	ArchivedAt    *string           `json:"archived_at"`
+	ArchivedBy    string            `json:"archived_by"`
 	Audience      string            `json:"audience"`
+	Author        uiDocumentAuthor  `json:"author"`
+	Blocks        *[]blockResponse  `json:"blocks,omitempty"`
+	Content       string            `json:"content"`
+	CreatedAt     string            `json:"created_at"`
+	DeckID        *int64            `json:"deck_id"`
+	ID            int64             `json:"id"`
 	Pinned        bool              `json:"pinned"`
 	PinnedAt      *string           `json:"pinned_at"`
 	PinnedBy      string            `json:"pinned_by"`
-	Author        uiDocumentAuthor  `json:"author"`
-	CreatedAt     string            `json:"created_at"`
-	ArchivedAt    *string           `json:"archived_at"`
-	ArchivedBy    string            `json:"archived_by"`
-	SecretLike    []json.RawMessage `json:"secret_like"`
-	Blocks        *[]blockResponse  `json:"blocks,omitempty"`
 	Refs          *textRefsResponse `json:"refs,omitempty"`
+	SecretLike    []json.RawMessage `json:"secret_like"`
+	ThreadID      int64             `json:"thread_id"`
+	ThreadSubject string            `json:"thread_subject"`
+	Title         string            `json:"title"`
+	Version       int               `json:"version"`
 }
 
 func (rt *Router) handleUIGetDocument(w http.ResponseWriter, r *http.Request) {

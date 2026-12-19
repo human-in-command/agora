@@ -10,17 +10,19 @@ import (
 	"odea/shared/apiv3"
 )
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
 type sseConnectedPayload struct {
-	UserID     int64    `json:"user_id"`
 	Channels   []string `json:"channels"`
 	ServerTime string   `json:"server_time"`
+	UserID     int64    `json:"user_id"`
 }
 
+// Fields follow the sorted JSON names, the order the former map encoder used.
 type sseChangeEnvelope struct {
 	Channel    string          `json:"channel"`
-	Type       string          `json:"type"`
 	OccurredAt string          `json:"occurred_at"`
 	Payload    json.RawMessage `json:"payload,omitempty"`
+	Type       string          `json:"type"`
 }
 
 const (
