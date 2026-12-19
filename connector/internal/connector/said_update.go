@@ -23,9 +23,15 @@ func (c *Connector) SayServedVersion(v string) {
 	}
 	c.saidUpdate = v
 	c.mu.Unlock()
+	c.wakeUpdate()
+}
+
+// wakeUpdate: wakes the update loop; a wake-up already waiting is enough (the
+// round it triggers reads the last said version).
+func (c *Connector) wakeUpdate() {
 	select {
 	case c.updateWake <- struct{}{}:
-	default: // a wake-up is already waiting: it will read the last said version
+	default:
 	}
 }
 
