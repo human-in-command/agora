@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, decks-screen-card.js:
  * a block as a card in the deck screen: its body by kind, the tag, the card with its remarks and the input under it, the notes, and the decision buttons.
@@ -81,7 +80,7 @@ export function createDeckCard({
                 bodyBox.classList.remove('faint');
                 if (kind === 'markdown') {
                   clear(bodyBox).appendChild(renderedText(b.id, txt, 'msg-body trv-md'));
-                  renderMermaid(bodyBox);
+                  renderMermaid();
                 } else if (kind === 'html') {
                   const iframe = h('iframe', {
                     class: 'trv-html-frame',

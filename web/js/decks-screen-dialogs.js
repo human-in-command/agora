@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — decks-screen-dialogs.js: modal window shell, section/move filing dialogs,
  * agent-view dialog, block correction dialog, and proposal review dialog extracted from
@@ -189,7 +188,7 @@ export function createDeckDialogs({
     const b0 = block(id);
     if (!b0 || !canCorrect(b0)) return;
     let base = b0;
-    const caption = correctedField(b0) === 'legende';
+    const caption = /** @type {string} */ (correctedField(b0)) === 'legende';
     openWindow(tp('te.edit_dlg_title', { nom: windowName(b0) }), (box, say) => {
       const input = caption
         ? h('input', { type: 'text', maxlength: String(CAPTION_MAX), autocomplete: 'off', placeholder: tp('te.caption_ph') })

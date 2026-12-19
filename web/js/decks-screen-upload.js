@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — decks-screen-upload.js: direct file dropzone, paste capture, and upload
  * tray for review decks, extracted from decks-screen.js.
@@ -188,9 +187,9 @@ export function createUploadTray({
   // drag and drop on the block column (desktop): the shared enlarged drop zone: the overlay
   // says where the file lands, and withdraws cleanly (leave, drop, Escape).
   wireRepo({
-    hote: frameCenter,
+    hote: /** @type {Document} */ (/** @type {unknown} */ (frameCenter)),
     voile: veil,
-    accepte: () => canWrite() || null,
+    accepte: () => canWrite() || null, dire: null,
     deposer: (_, files) => addFiles(files, false),
   });
 

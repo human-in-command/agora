@@ -1,4 +1,3 @@
-// typecheck-ceiling: 7
 /*
  * Odea v2 — all-documents.js: the rendering of the Documents view of all threads. Five
  * exclusive chips with their count, the shared filter bar (search, period, content type,
@@ -67,6 +66,8 @@ function writeMemory(e) {
  * next_cursor, counts}`; `envoyer(chemin, corps)` does the POST of an action;
  * `surComptes(counts)` receives the counts at each read (the tab badge). `maintenant`
  * freezes the clock (tests).
+ * @param {Element} root
+ * @param {{ lire?: Function, envoyer?: Function, surComptes?: Function, maintenant?: () => Date }} [opts]
  */
 export function mount(root, { lire: read, envoyer: send, surComptes: onAccounts, maintenant: now } = {}) {
   const clock = now || (() => new Date());
@@ -525,7 +526,7 @@ function tradUnderDoc(under) {
       cursor = nextAfter(ids, cursor, chosenList.filter(fileable).map((i) => i.id));
       return action('ranger', chosenList);
     }
-    if (k === 'ouvrir' && ev.target.tagName !== 'A' && ev.target.tagName !== 'BUTTON') {
+    if (k === 'ouvrir' && /** @type {Element} */ (ev.target).tagName !== 'A' && /** @type {Element} */ (ev.target).tagName !== 'BUTTON') {
       const link = body.querySelector(`.docs-r[data-id="${cursor}"] a.docs-r-link`);
       if (link) { ev.preventDefault(); link.click(); }
     }
@@ -533,9 +534,9 @@ function tradUnderDoc(under) {
 
   // On a phone: swiping a line left files it, a long press checks it. Vertical scrolling
   // stays with the browser.
-  let finger = null;
+  let finger = /** @type {{ r: HTMLElement, id: number, x: number, y: number, dx: number, dy: number, long: boolean, minute?: ReturnType<typeof setTimeout> }|null} */ (null);
   body.addEventListener('touchstart', (ev) => {
-    const r = ev.target.closest && ev.target.closest('.docs-r');
+    const r = /** @type {HTMLElement|null} */ (ev.target instanceof Element ? ev.target.closest('.docs-r') : null);
     if (!r || ev.touches.length !== 1) return;
     const t = ev.touches[0];
     const id = Number(r.getAttribute('data-id'));

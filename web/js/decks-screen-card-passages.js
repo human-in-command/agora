@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — decks-screen-card-passages.js: text selection, floating "Comment"
  * action, passage quote helpers, and anchored passage highlights inside deck cards,
@@ -26,7 +25,7 @@ export function createCardPassages({
     const c = r.commonAncestorContainer;
     const el = /** @type {Element|null} */ (c.nodeType === 1 ? c : c.parentElement);
     const body = el && el.closest('.msg-body');
-    const art = body && body.closest('.trv-part[data-bloc], .trv-card[data-bloc]');
+    const art = /** @type {HTMLElement|null} */ (body && body.closest('.trv-part[data-bloc], .trv-card[data-bloc]'));
     if (!art || !zone.contains(art) || cardBody(art) !== body) return null;
     const b = block(Number(art.dataset.bloc));
     if (!b || b.archived || b.type === 'attachment' || isSection(b) || readOnlyReasonFor(b)) return null;
