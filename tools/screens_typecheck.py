@@ -34,7 +34,7 @@ def count_errors():
         m = ERROR_LINE.match(line)
         if m and not m.group(1).endswith("-pure.js"):
             counts[m.group(1)[len("web/js/"):]] += 1
-    if not counts and run.returncode not in (0, 2):
+    if run.returncode not in (0, 2):
         sys.exit(f"tsc failed to run:\n{run.stdout}\n{run.stderr}")
     return counts
 
