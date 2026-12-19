@@ -102,24 +102,27 @@
 
 import { api, clear, errorBox, h, when } from './core.js';
 import { registerPoll } from './poll.js';
-import { authorName, renderText, renderInline, renderMermaid } from './messages.js';
-import { imageFrame, fileCard, icon, thumbnail, videoReader, audioReader } from './attachments.js';
-import { ACCEPT, rendered, readableSize, SIZE_MAX } from './attachments-pure.js';
+import { authorName, renderText } from './messages.js';
+import { icon } from './attachments.js';
+import { ACCEPT, readableSize, SIZE_MAX } from './attachments-pure.js';
 import { whatsNewLabel, archivedDocumentMessage } from './documents-pure.js';
 import { recordVisitDocument } from './documents.js';
 import { lengthWarning } from './composer.js';
-import { ACK_MS, remarkPath, blockChoices, asksDecision, statusClass, attachmentKey, remarkAuthor, conflict, headerBody, sendClears, followDraft, isHeader, panelContents, isSection, isLiveSection, focusAfterDecision, mergeConflict, documentImages, remarksLabel, choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, visitOnOpen, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
-import { tn, tp } from './i18n-pure.js';
-import { blockLineDiff, versionsPath, proposalsLabel, versionLine, openOnesOf, proposable, recentVersions } from './decks-pure.js';
+import { ACK_MS, remarkPath, blockChoices, asksDecision, conflict, sendClears, followDraft, isHeader, focusAfterDecision, mergeConflict, remarksLabel, choiceShortcut, fileable, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, visitOnOpen, clickStatus, nextAfter, keyStroke, neighbor } from './decks-pure.js';
+import { tp } from './i18n-pure.js';
+import { proposable } from './decks-pure.js';
 import { keepBoardColumns, gridNeighbor, keptView } from './decks-pure.js';
-import { quoteTooLong, messagesLabel, tooLongLabel, squeeze, readOnlyCause, readOnlyReason, blockCommentButtonState, verdictButtonTitle, remarkBody } from './decks-pure.js';
+import { quoteTooLong, messagesLabel, tooLongLabel, squeeze, readOnlyCause, readOnlyReason, remarkBody } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
-import { REREAD_MS, BUREAU_WIDTH, STATUS_ICON, IDENTITY_HUMAN, abbreviate, ic, localStorage, pageDrafts, shortName, windowName, nameIt } from './decks-screen-shared.js';
+import { REREAD_MS, BUREAU_WIDTH, IDENTITY_HUMAN, abbreviate, ic, localStorage, pageDrafts, shortName } from './decks-screen-shared.js';
 import { createUploadTray } from './decks-screen-upload.js';
 import { createDeckDialogs } from './decks-screen-dialogs.js';
 import { createCardPassages } from './decks-screen-card-passages.js';
 import { createDeckGrid } from './decks-screen-grid.js';
 import { createDeckMobile } from './decks-screen-mobile.js';
+import { createDeckCard } from './decks-screen-card.js';
+import { createDeckCardHead } from './decks-screen-card-head.js';
+import { createDeckBlockModal } from './decks-screen-block-modal.js';
 import { createDeckPage } from './decks-screen-page.js';
 import { createDeckLeft } from './decks-screen-left.js';
 import { createDeckDraw } from './decks-screen-draw.js';
@@ -419,7 +422,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const {
     syncLiveDrafts, renders, renderedText, draw, banner, draftBanner, drawMenu, pill,
   } = createDeckDraw({
-    local, isPastRound, state, modeDoc, boardCols, laidOut, choice, brs, left, center, stack, actionsM, mSom, bModal, hostName, composition, docId, signalDoc, drawActions, drawReviewBar, reading, grid, visible, drawBack, updateHelp, drawLeft: (...a) => drawLeft(...a), drawCenter, drawMobile: (...a) => drawMobile(...a), paintCardPassages: (...a) => paintCardPassages(...a), drawRemarks, title, onTitle, words, thread, toggle, mToggle, colsBar, sizeBar, bDiff, isNatureReading, seg, aShow, segG, choose, openSheet: (...a) => openSheet(...a), focusInput, bMenu, menu, read, canWrite, chooseFiles, detachAction, confirmArchiver, canFile, sectionDialog, openThread, togglePin, listAction, goNext, reclassify,
+    local, isPastRound, state, modeDoc, boardCols, laidOut, choice, brs, left, center, stack, actionsM, mSom, bModal, hostName, composition, docId, signalDoc, drawActions, drawReviewBar, reading, grid, visible, drawBack, updateHelp, drawLeft: (...a) => drawLeft(...a), drawCenter: (...a) => drawCenter(...a), drawMobile: (...a) => drawMobile(...a), paintCardPassages: (...a) => paintCardPassages(...a), drawRemarks, title, onTitle, words, thread, toggle, mToggle, colsBar, sizeBar, bDiff, isNatureReading, seg, aShow, segG, choose, openSheet: (...a) => openSheet(...a), focusInput, bMenu, menu, read, canWrite, chooseFiles, detachAction, confirmArchiver, canFile, sectionDialog, openThread, togglePin, listAction, goNext, reclassify,
   });
 
   const {
@@ -431,7 +434,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const {
     keepReading, drawPage, readingZone, light, onScroll, textSelection, hideFlow, updateSelection, openInput, closeInput,
   } = createDeckPage({
-    state, mToggle, brs, choose, openSheet: (...a) => openSheet(...a), focusInput, visible, previousVerdictAndDiff, blockBody, versionsButton, blockActions, note, words, center, textCol, wasRead, paintPassages: (...a) => paintPassages(...a), drawMargin: (...a) => drawMargin(...a), place: (...a) => place(...a), setReading, stack, reading, local, left, mSom, hostName, textModel: (...a) => textModel(...a), docId, canWrite, block, flow,
+    state, mToggle, brs, choose, openSheet: (...a) => openSheet(...a), focusInput, visible, previousVerdictAndDiff: (...a) => previousVerdictAndDiff(...a), blockBody: (...a) => blockBody(...a), versionsButton: (...a) => versionsButton(...a), blockActions: (...a) => blockActions(...a), note: (...a) => note(...a), words, center, textCol, wasRead, paintPassages: (...a) => paintPassages(...a), drawMargin: (...a) => drawMargin(...a), place: (...a) => place(...a), setReading, stack, reading, local, left, mSom, hostName, textModel: (...a) => textModel(...a), docId, canWrite, block, flow,
   });
   for (const z of [center, stack]) {
     z.addEventListener('scroll', onScroll, { passive: true });
@@ -440,15 +443,15 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
 
   // the highlighted passages and the margin cards: decks-margin.js
   const { modeleTexte: textModel, peindrePassages: paintPassages, ordonner: order, montrerRefus: showRefusal, envoyerRemarque: sendRemark, carteFil: threadCard, dessinerMarge: drawMargin, voirRemarqueEnvoyee: viewRemarkSent, placer: place, allumerPassage: lightPassage, choisirPassage: choosePassage, arreterMarge: stopMargin } = mountMargin({
-    etat: state, tid, docId, hote: hostName, centre: center, colTexte: textCol, lu: wasRead, margeTete: headMargin, margeCartes: cardsMargin, ic, abreger: abbreviate, nomCourt: shortName, bloc: block, lecture: reading, mots: words, peutEcrire: canWrite, visibles: visible, zoneLecture: readingZone, lire: read, dessiner: draw, dessinerRemarques: drawRemarks, dialogueAgent: agentDialog, dialogueHistorique: historyDialog, fermerSaisie: closeInput, ouvrirVue: openView,
+    etat: state, tid, docId, hote: hostName, centre: center, colTexte: textCol, lu: wasRead, margeTete: headMargin, margeCartes: cardsMargin, ic, abreger: abbreviate, nomCourt: shortName, bloc: block, lecture: reading, mots: words, peutEcrire: canWrite, visibles: visible, zoneLecture: readingZone, lire: read, dessiner: draw, dessinerRemarques: drawRemarks, dialogueAgent: agentDialog, dialogueHistorique: (...a) => historyDialog(...a), fermerSaisie: closeInput, ouvrirVue: (...a) => openView(...a),
   });
   const {
     drawMobile, openSheet, blockChip, showBlock, blockLink,
   } = createDeckMobile({
     state, center, stack, sheet, selBar, mProg, mSom, mSec, filterM, actionsM, mToggle,
-    brs, block, panelOf, choice, words, canWrite, reading, grid, drawPage, openView,
+    brs, block, panelOf, choice, words, canWrite, reading, grid, drawPage, openView: (...a) => openView(...a),
     drawMobileGrid: (v) => drawMobileGrid(v), banner, draftBanner, readOnlyReasonFor,
-    chooseHeader, blockActions, sectionAttachment, card, decide, doLater, readingNote,
+    chooseHeader: (...a) => chooseHeader(...a), blockActions: (...a) => blockActions(...a), sectionAttachment: (...a) => sectionAttachment(...a), card: (...a) => card(...a), decide, doLater, readingNote,
     decidable, turnCard, aShow, ids, visible, choose, draw, closeInput, drawRemarks,
     focusInput, syncBack,
   });
@@ -457,15 +460,15 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   } = createDeckGrid({
     state, tid, center, stack, mToggle, mProg, mSom, mSec, filterM, actionsM,
     brs, renders, choice, words, isNatureReading, modeDoc, setCurrent, choose,
-    draw, updateHelp, banner, draftBanner, header, pill, note, decision,
-    propositionsMark, visible, aShow, openSheet,
+    draw, updateHelp, banner, draftBanner, header: (...a) => header(...a), pill, note: (...a) => note(...a), decision: (...a) => decision(...a),
+    propositionsMark: (...a) => propositionsMark(...a), visible, aShow, openSheet,
   });
   const {
     commentPassage, commentCurrentCardSelection, openPassageDiscussion,
     passageQuote, pendingPassage, paintCardPassages, stopCardPassages,
   } = createCardPassages({
     state, center, stack, cardFlow, selBar, canWrite, block, readOnlyReasonFor,
-    reading, textModel, openSheet, choose, draw, openBlockModal, showBar,
+    reading, textModel, openSheet, choose, draw, openBlockModal: (...a) => openBlockModal(...a), showBar: (...a) => showBar(...a),
   });
 
   const passageTargeted = (ev) => ev.target.closest && ev.target.closest('mark.trv-pas[data-p], .trv-pc[data-p]');
@@ -489,13 +492,11 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const onPress = (ev) => { if (!flow.hidden && !(ev.target.closest && ev.target.closest('.trv-flow'))) hideFlow(); };
   document.addEventListener('mousedown', onPress);
 
-  // -- phones: touching a passage or its marker opens the sheet; a selection, the "Comment"
-  // bar
-  function openView(view) {
-    state.feuilleVue = view;
-    for (const x of stack.querySelectorAll('mark.trv-pas')) x.classList.toggle('actif', x.dataset.p === view);
-    openSheet(true);
-  }
+  const {
+    openView, showBar, closeBlockModal, renderBlockModal, openBlockModal,
+  } = createDeckBlockModal({
+    state, stack, openSheet, actionsM, selBar, selQ, bModal, block, visible, tid, blockBody: (...a) => blockBody(...a), passageQuote, canWrite, brs, sendRemark, draw, showRefusal, readOnlyReasonFor, readOnlyCauseFor, reopenThread, decision: (...a) => decision(...a), panelOf,
+  });
   stack.addEventListener('click', (ev) => {
     if (!reading() || state.mode !== 'mobile') return;
     const s = getSelection();
@@ -504,15 +505,6 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     if (t && t.dataset.p !== 'neuve') { state.cible = null; openView(t.dataset.p); }
   });
   let selTimer = null;
-  function showBar(sel) {
-    state.selection = sel;
-    // the single view redraws the phone actions: the bar comes back with a selection
-    if (sel && !actionsM.contains(selBar)) actionsM.prepend(selBar);
-    if (sel) selQ.textContent = `« ${abbreviate(sel.ancre.quote, 90)} »`;
-    selBar.hidden = !sel;
-    const d = actionsM.querySelector('.trv-m-disc');
-    if (d) d.hidden = !!sel;
-  }
   // the selection sometimes disappears when touching the button: the bar waits a little
   // before leaving
   const onSelection = () => {
@@ -535,800 +527,17 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     openView('neuve');
   });
 
-  function closeBlockModal() {
-    state.modalBloc = null;
-    bModal.hidden = true;
-    clear(bModal);
-  }
+  const {
+    drawCenter, header, chooseHeader, sectionAttachment, sectionBody, blockActions, propositionsMark, previousVerdictAndDiff, versionsButton, historyDialog, videoWorkshop,
+  } = createDeckCardHead({
+    boardCols, keepReading, center, state, words, isNatureReading, seg, banner, draftBanner, laidOut, card: (...a) => card(...a), renderBlockModal, readOnlyReasonFor, brs, openBlockModal, focusInput, renderedText, draw, openSheet, renders, tid, reading, canFile, moveDialog, canCorrect, correctDialog, propositionDialog, block, openWindow, closeWindow, canWrite, panelOf, decide, sendRemark,
+  });
 
-  function renderBlockModal() {
-    const id = state.modalBloc;
-    if (id === null) { closeBlockModal(); return; }
-    const b = block(id);
-    if (!b) { closeBlockModal(); return; }
-    const cards = (visible().cartes || []).flatMap(panelContents);
-    const idx = cards.findIndex((x) => x.id === id);
-    const prevId = idx > 0 ? cards[idx - 1].id : null;
-    const nextId = idx >= 0 && idx < cards.length - 1 ? cards[idx + 1].id : null;
-
-    const btnPrev = h('button', { class: 'btn small', type: 'button', disabled: prevId === null, title: 'Bloc précédent (←)', text: '←' });
-    if (prevId !== null) btnPrev.addEventListener('click', () => openBlockModal(prevId));
-    const btnNext = h('button', { class: 'btn small', type: 'button', disabled: nextId === null, title: 'Bloc suivant (→)', text: '→' });
-    if (nextId !== null) btnNext.addEventListener('click', () => openBlockModal(nextId));
-    const btnClose = h('button', { class: 'btn small', type: 'button', title: 'Fermer (Échap)', 'aria-label': 'Fermer', text: '✕' });
-    btnClose.addEventListener('click', () => closeBlockModal());
-
-    const capTitle = (b.caption || (b.attachment && b.attachment.name) || shortName(b) || `#${b.id}`).trim();
-    const mHead = h('div', { class: 'trv-bmodal-head' },
-      h('div', { class: 'trv-bmodal-title' },
-        h('span', { class: 'trv-num', text: `#${b.id}` }),
-        h('strong', { text: capTitle }),
-        idx >= 0 ? h('span', { class: 'faint', text: `(${idx + 1} / ${cards.length})` }) : null),
-      h('div', { class: 'trv-bmodal-nav' }, btnPrev, btnNext, btnClose));
-
-    // Large block preview
-    let mediaEl = null;
-    if (b.type === 'attachment' && b.attachment && classifyDeckAttachment(b.attachment) === 'image') {
-      const p = b.attachment;
-      mediaEl = h('div', { class: 'trv-bmodal-img' },
-        imageFrame(tid, fileOf(p), { taille: 'l' }));
-    } else {
-      mediaEl = h('div', { class: 'trv-bmodal-body' }, blockBody(b));
-    }
-
-    // Full discussion list
-    const rs = b.remarks || [];
-    const remList = h('div', { class: 'trv-bmodal-rs' },
-      rs.length ? rs.map((r) => {
-        const a = remarkAuthor(r);
-        const human = !!a && a.agent_type === IDENTITY_HUMAN;
-        const unsent = human && state.remarqueIdInitial !== null && r.id > state.remarqueIdInitial;
-        return h('div', { class: `trv-bmodal-r${human ? ' humain' : ''}${unsent ? ' draft-unsent' : ''}` },
-          h('div', { class: 'trv-rs-h' },
-            h('b', { text: authorName(a) }),
-            h('span', { class: 'faint', text: when(r.created_at || r.at) }),
-            unsent ? h('span', { class: 'trv-draft-tag', text: 'brouillon · partira avec vos retours' }) : null),
-          passageQuote(r.anchor, 300),
-          h('div', { class: 'msg-body trv-rs-b' }, renderText(r.body || '')));
-      }) : [h('p', { class: 'faint trv-bmodal-empty', text: 'Aucune remarque sur ce bloc.' })]);
-
-    // Inline reply composer inside modal, or explicit read-only notice.
-    let replyBox = null;
-    if (canWrite() && !b.archived) {
-      const ta = h('textarea', { class: 'trv-inline-ta', rows: '2', placeholder: tp('te.inline_ph', { id: b.id }),
-        dataset: { bloc: String(b.id), f: `mta${b.id}` } });
-      ta.value = brs.lire(b.id);
-      followDraft(ta, (text) => brs.garder(b.id, text));
-      const err = h('div', { class: 'cmp-stat', role: 'alert' });
-      const ok = h('button', { class: 'btn small primary', type: 'button', text: tp('te.note_on_n', { id: b.id }) });
-      ok.addEventListener('click', async () => {
-        const text = ta.value.trim();
-        if (!text) { ta.focus(); return; }
-        ok.disabled = true;
-        clear(err);
-        try {
-          await sendRemark(b.id, null, text, { auto_resume: asksDecision(b) });
-          if (sendClears(text, brs.lire(b.id))) brs.garder(b.id, '');
-          draw(true);
-          renderBlockModal();
-        } catch (e) {
-          ok.disabled = false;
-          showRefusal(err, e);
-        }
-      });
-      ta.addEventListener('keydown', (ev) => {
-        if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); ok.click(); }
-      });
-      replyBox = h('div', { class: 'trv-bmodal-reply' }, ta, h('div', { class: 'trv-inline-act' }, ok), err);
-    } else {
-      const roReason = readOnlyReasonFor(b);
-      const roCause = readOnlyCauseFor(b);
-      let reopenBtn = null;
-      if (roCause === 'thread_closed') {
-        reopenBtn = h('button', { class: 'btn small primary', type: 'button', text: tp('te.reopen_to_comment') });
-        reopenBtn.addEventListener('click', () => reopenThread(reopenBtn));
-      }
-      replyBox = h('div', { class: 'trv-bmodal-ro', role: 'status' },
-        h('span', { class: 'faint', text: roReason }),
-        reopenBtn);
-    }
-
-    const panel = h('div', { class: 'trv-bmodal' },
-      mHead,
-      h('div', { class: 'trv-bmodal-grid' },
-        h('div', { class: 'trv-bmodal-left' },
-          mediaEl,
-          b.type === 'attachment' && b.caption ? h('div', { class: 'trv-leg' }, renderInline(b.caption)) : null,
-          decision(block(panelOf(id)) || b)),
-        h('div', { class: 'trv-bmodal-right' },
-          h('div', { class: 'trv-bmodal-rtitle', text: `Discussion (${rs.length})` }),
-          remList,
-          replyBox)));
-    bModal.hidden = false;
-    clear(bModal).append(panel);
-    renderMermaid(panel);
-  }
-
-  function openBlockModal(id) {
-    state.modalBloc = id;
-    renderBlockModal();
-  }
-
-  function drawCenter(v) {
-    const cols = boardCols();
-    const putBack = keepReading(center);
-    clear(center);
-    if (!state.blocs.length) {
-      center.appendChild(h('p', { class: 'faint trv-empty', text: tp('te.no_blocks_yet', { ce: words().Ce }) }));
-      return;
-    }
-    // Filters sit right above the blocks.
-    if (!isNatureReading() && !seg.hidden) {
-      center.appendChild(h('div', { class: 'trv-filters-bar' }, seg));
-    }
-    for (const ban of [banner(v), draftBanner(v)]) if (ban) center.appendChild(ban);
-    // a row of panels anywhere widens every chapter: their edges stay in line
-    const rowsOf = new Map(laidOut() ? v.sections.map((s) => [s, laidOutRows(s.blocs, state.blocs)]) : []);
-    const wide = [...rowsOf.values()].flat().some((r) => r.length > 1) ? 2 : cols;
-    for (const s of v.sections) {
-      const placed = rowsOf.get(s);
-      const sec = h('section', { class: `trv-section${s.entete && isSection(s.entete) ? ' section' : ''}${wide > 1 ? ` cols-${wide}` : ''}` });
-      if (s.entete) sec.appendChild(header(s.entete, s));
-      const isImageBlock = (b) => !!(b && b.type === 'attachment' && b.attachment && classifyDeckAttachment(b.attachment) === 'image');
-      const hasImages = (s.blocs || []).some(isImageBlock);
-      if (cols > 1 && hasImages) {
-        const tiles = h('div', { class: `trv-tiles cols-${cols} size-${state.imgSize}` },
-          (s.blocs || []).map((b) => {
-            if (isSection(b)) {
-              const hdr = header(b);
-              hdr.classList.add('trv-card-full');
-              return hdr;
-            }
-            const img = isImageBlock(b);
-            const c = card(b, img);
-            if (!img) c.classList.add('trv-card-full');
-            return c;
-          }));
-        sec.appendChild(tiles);
-      } else {
-        for (const r of placed || rowList(s.blocs, 1)) {
-          sec.appendChild(h('div', { class: `trv-row${r.length > 1 ? ` side n${Math.min(r.length, 3)}` : ''}` },
-            r.map((b) => (isSection(b) ? header(b) : card(b, r.length > 1)))));
-        }
-      }
-      center.appendChild(sec);
-    }
-    putBack();
-    renderMermaid();
-    if (state.modalBloc !== null) renderBlockModal();
-  }
-
-  /**
-   * A section heading: a click chooses it and shows its remarks on the right, without status
-   * buttons. A real section reads as an intertitle (its title, description, number of
-   * blocks) and can be moved. `s`: its group, if it opens the view.
-   */
-  function header(b, s = null) {
-    const n = (b.remarks || []).length;
-    const roReason = readOnlyReasonFor(b);
-    const rqState = blockCommentButtonState({ readOnlyReason: roReason, remarkCount: n });
-    const rq = h('button', { class: 'trv-rq', type: 'button', disabled: rqState.disabled,
-      title: roReason ? rqState.title : tp('te.sec_remarks_tip'), dataset: { f: `r${b.id}` },
-      'aria-label': tp('te.sec_rem_aria', { id: b.id, rem: remarksLabel(n) }) + (brs.a(b.id) ? tp('te.a_draft_suffix') : '') },
-    ic('bulle'), n ? String(n) : null, brs.a(b.id) ? h('i', { class: 'trv-rq-br', 'aria-hidden': 'true' }) : null);
-    rq.addEventListener('click', () => {
-      if (rqState.mode === 'disabled') return;
-      if (rqState.mode === 'modal_readonly') { openBlockModal(b.id); return; }
-      state.cible = b.id;
-      state.sigCompo = '';
-      chooseHeader(b.id);
-      if (state.mode !== 'mobile') focusInput();
-    });
-    const section = isSection(b);
-    const count = section && s ? s.blocs.filter((x) => !isHeader(x) && !x.archived).length : null;
-    const el = h('div', { class: `trv-header${section ? ' trv-section-block' : ''}${b.archived ? ' archive' : ''}${state.entete === b.id ? ' foc' : ''}`,
-      dataset: { bloc: b.id, f: `e${b.id}` }, tabindex: '-1', 'aria-label': section ? tp('te.sec_aria', { titre: headerTitle(b) }) : null },
-    section ? sectionBody(b) : renderedText(b.id, b.content, 'msg-body trv-md'),
-    h('div', { class: 'trv-header-footer' },
-      h('div', { class: 'trv-meta' }, [section ? (count !== null ? `${tn('docs.blocks', count)} · ` : 'section · ') : null,
-        `#${b.id} · ${authorName(b.author)} · `, versionsButton(b), b.archived ? tp('te.archived_suffix') : null]),
-      h('div', { class: 'trv-header-g' }, blockActions(b), rq)));
-    el.addEventListener('click', (ev) => {
-      if (ev.target.closest('button, a')) return;
-      chooseHeader(b.id);
-    });
-    return el;
-  }
-
-  /** Choose a heading: its remarks on the right (on phones, the sheet). */
-  function chooseHeader(id) {
-    state.entete = id;
-    draw();
-    if (state.mode === 'mobile') openSheet(true);
-  }
-
-  /**
-   * The title and description of a section; also the attachment it carries: the context
-   * image, beside its text, caption below; a PDF or archive as a card under the text. The
-   * frame passes from one rendering to the next (like blocks).
-   */
-  function sectionAttachment(b) {
-    const p = b.attachment && !b.attachment.deleted ? fileOf(b.attachment) : null;
-    if (!p) return null;
-    return renders.prendre(`s${b.id}|${p.id}`, () => {
-      const caption = b.caption ? h('div', { class: 'trv-leg' }, renderInline(b.caption)) : null;
-      if (/^image\//.test(p.type || '')) {
-        // the image of a section opens in the deck's sequence (it counts there, at its
-        // place); the bar: the remark only, a section is not decided
-        return h('div', { class: 'trv-section-img' },
-          imageFrame(tid, p, { taille: 'm', visio: () => {
-            const images = documentImages(state.blocs);
-            return { liste: images, index: imageRank(images, b.id), repondre: false, assemblage: videoWorkshop(b) };
-          } }), caption);
-      }
-      return h('div', { class: 'trv-section-file' },
-        fileCard(tid, p,
-          { fiche: () => h('div', { class: 'trv-img' },
-            h('div', { class: 'trv-sheet-card faint', text: p.name || tp('pieces.kind_file') }),
-            h('span', { class: 'trv-num', text: `#${b.id}` })), num: b.id, legende: b.caption }));
-    });
-  }
-
-  function sectionBody(b) {
-    const d = headerBody(b);
-    const attachment = sectionAttachment(b);
-    const image = attachment && attachment.classList.contains('trv-section-img');
-    return h('div', { class: `trv-section-c${image ? ' with-image' : ''}` },
-      h('div', { class: 'trv-sect-tx' }, h('h2', { class: 'trv-section-t', text: headerTitle(b) }),
-        d ? renderedText(b.id, d, `msg-body trv-md trv-section-d${reading() ? ' doc-body' : ''}`) : null),
-      attachment);
-  }
-
-  /**
-   * "Move…" of a block or section: the places window (v65 server, open thread); nothing
-   * otherwise.
-   */
-  function moveButton(b) {
-    if (!canFile() || b.archived) return null;
-    const x = h('button', { class: 'trv-exp', type: 'button', dataset: { f: `d${b.id}` }, title: tp('te.move_dots'),
-      'aria-label': isLiveSection(b) ? tp('te.move_sec_aria', { titre: headerTitle(b) }) : tp('te.move_block_aria', { id: b.id }) },
-    ic('deplacer'), h('span', { text: tp('te.move_btn') }));
-    x.addEventListener('click', (ev) => { ev.stopPropagation(); moveDialog(b.id); });
-    return x;
-  }
-
-  // -- proposals (v65 server)
-
-  /**
-   * The actions of a block, beside its signature: its open proposals, and, in a deck to
-   * decide, the ⋯ menu holding Correct, Move and history: the card only shows the human
-   * deciding and commenting. A document to read keeps its actions inline.
-   */
-  function blockActions(b) {
-    const g = [propositionsMark(b), reading() ? correctButton(b) : blockMenuButton(b),
-      ...(reading() ? [moveButton(b)] : [])].filter(Boolean);
-    return g.length ? h('span', { class: 'trv-gb' }, g) : null;
-  }
-
-  /**
-   * The ⋯ menu of the block: Correct the text, Move…, History (version N). Only one open at
-   * a time (`etat.menuBloc`); it closes on click elsewhere and on Escape.
-   */
-  function blockMenuButton(b) {
-    const items = [
-      canCorrect(b) ? { cle: 'corriger', ic: 'crayon', texte: tp('te.edit_text'), note: tp('te.applies_now'),
-        agir: () => correctDialog(b.id) } : null,
-      canFile() && !b.archived ? { cle: 'deplacer', ic: 'deplacer', texte: tp('te.move_dots'),
-        agir: () => moveDialog(b.id) } : null,
-      { cle: 'historique', ic: 'doc', texte: tp('te.history_ver', { v: b.version }),
-        agir: () => historyDialog(b.id) },
-    ].filter(Boolean);
-    const opened = state.menuBloc === b.id;
-    const what = isLiveSection(b) ? tp('trv.the_section', { nom: headerTitle(b) }) : tp('te.the_block', { id: b.id });
-    const x = h('button', { class: `trv-menu3-b${opened ? ' on' : ''}`, type: 'button', dataset: { f: `x${b.id}` },
-      'aria-label': tp('te.more_actions_on', { quoi: what }), 'aria-haspopup': 'true', 'aria-expanded': String(opened),
-      title: tp('te.more_actions') }, ic('points'));
-    x.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      state.menuBloc = opened ? null : b.id;
-      draw();
-    });
-    if (!opened) return x;
-    const menu = h('div', { class: 'trv-menu3', role: 'menu', 'aria-label': tp('te.more_actions_on', { quoi: what }) },
-      items.map((it) => {
-        const y = h('button', { class: 'trv-menu3-i', type: 'button', role: 'menuitem',
-          dataset: { f: `x${b.id}-${it.cle}` } },
-        ic(it.ic), h('span', { class: 'trv-menu3-t' }, h('span', { text: it.texte }),
-          it.note ? h('small', { class: 'trv-menu3-n', text: it.note }) : null));
-        y.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          state.menuBloc = null;
-          draw();
-          it.agir();
-        });
-        return y;
-      }));
-    return h('span', { class: 'trv-menu3-frame' }, x, menu);
-  }
-
-  /** The discreet sign of a block carrying open proposals: it opens them. */
-  function propositionsMark(b) {
-    const n = openOnesOf(b).length;
-    if (!n || b.archived) return null;
-    const x = h('button', { class: 'trv-prop', type: 'button', dataset: { f: `p${b.id}` }, title: tp('te.read_decide'),
-      'aria-label': tp('te.props_block_aria', { p: proposalsLabel(n), id: b.id }) }, ic('proposition'), h('span', { text: proposalsLabel(n) }));
-    x.addEventListener('click', (ev) => { ev.stopPropagation(); propositionDialog(b.id); });
-    return x;
-  }
-
-  function correctButton(b) {
-    if (!canCorrect(b)) return null;
-    const x = h('button', { class: 'trv-exp', type: 'button', dataset: { f: `k${b.id}` }, title: tp('te.edit_tip'),
-      'aria-label': isSection(b) ? tp('te.edit_sec_aria', { titre: headerTitle(b) }) : tp('te.edit_block_aria', { id: b.id }) },
-    ic('crayon'), h('span', { text: tp('te.edit_btn') }));
-    x.addEventListener('click', (ev) => { ev.stopPropagation(); correctDialog(b.id); });
-    return x;
-  }
-
-  /**
-   * "version N" of the signature opens the block history; in a deck to decide, history lives
-   * in the block ⋯: the text is no longer clickable.
-   */
-  /** Previous verdict badge + inline diff when a decided block was updated in place. */
-  function previousVerdictAndDiff(b) {
-    const pv = b && b.previous_verdict;
-    const hasDiff = b && b.type !== 'attachment' && typeof b.previous_content === 'string'
-      && b.previous_content !== (b.content || '') && !state.masquerDiff;
-    if (!pv && !hasDiff) return null;
-    const nodes = [];
-    if (pv && pv.status) {
-      const ch = blockChoices(b).find((c) => c.cle === pv.status);
-      const stLabel = ch ? ch.libelle : pv.status;
-      nodes.push(h('div', { class: 'trv-prev-verdict' },
-        h('span', { class: 'trv-prev-verdict-badge', text: tp('te.prev_verdict', { v: pv.version, st: stLabel }) })));
-    }
-    if (hasDiff) {
-      const d = blockLineDiff(b.previous_content, b.content || '');
-      if (d.lines.length) {
-        const signs = { ajout: '+', retrait: '−', contexte: ' ', saut: '…' };
-        const prevV = (pv && pv.version) || Math.max(1, (b.version || 2) - 1);
-        nodes.push(h('details', { class: 'trv-diff trv-ver-diff', open: !!pv },
-          h('summary', { class: 'trv-diff-b' },
-            h('span', { class: 'trv-ver-diff-t', text: tp('te.ver_diff_label', { v: prevV }) }),
-            h('span', { class: 'add-act', text: `+${d.ajouts}` }),
-            h('span', { class: 're', text: `−${d.retraits}` })),
-          d.lines.map((l) => h('div', { class: `trv-diff-l ${l.genre}` },
-            h('span', { class: 'trv-diff-s', 'aria-hidden': 'true', text: signs[l.genre] }),
-            h('span', { class: 'trv-diff-t', text: l.genre === 'saut' ? '' : l.texte })))));
-      }
-    }
-    return nodes.length ? h('div', { class: 'trv-ver-banner' }, ...nodes) : null;
-  }
-
-  function versionsButton(b) {
-    if (!reading()) return h('span', { text: `version ${b.version}` });
-    const x = h('button', { class: 'trv-to', type: 'button', dataset: { f: `v${b.id}` }, title: tp('te.block_history'),
-      'aria-label': tp('te.ver_hist_aria', { v: b.version, id: b.id }), text: `version ${b.version}` });
-    x.addEventListener('click', (ev) => { ev.stopPropagation(); historyDialog(b.id); });
-    return x;
-  }
-
-  /**
-   * The history of a block: its versions, most recent first; the one a proposal wrote says
-   * so.
-   */
-  function historyDialog(id) {
-    const b0 = block(id);
-    if (!b0) return;
-    openWindow(tp('te.hist_dlg_title', { nom: windowName(b0) }), (box) => {
-      box.addEventListener('submit', (ev) => ev.preventDefault());
-      const list = h('ol', { class: 'trv-hist' }, h('li', { class: 'faint', text: tp('common.loading') }));
-      const close = h('button', { class: 'btn', type: 'button', text: tp('common.close') });
-      close.addEventListener('click', () => closeWindow());
-      api('GET', versionsPath(tid, id)).then((r) => {
-        if (!list.isConnected) return;
-        const versionItems = (r && (r.versions || r.items)) || [];
-        clear(list).append(...recentVersions(versionItems).map((v) => {
-          const l = versionLine(v, nameIt, blockChoices(b0));
-          const hasAttachment = v.attachment != null || v.piece_id != null;
-          const text = ['add', 'edit'].includes(v.operation) ? (hasAttachment ? v.caption : v.content) : null;
-          return h('li', { class: `trv-hist-l${l.proposition ? ' prop' : ''}` },
-            h('span', { class: 'trv-hist-v', text: `v${v.version}` }),
-            h('div', { class: 'trv-hist-c' },
-              h('div', { class: 'trv-hist-q' }, h('b', { text: l.quoi }), h('span', { class: 'faint', text: when(v.at) })),
-              l.proposition ? h('span', { class: 'trv-hist-p' }, ic('proposition'), l.proposition) : null,
-              text ? h('details', { class: 'trv-hist-d' }, h('summary', { text: hasAttachment ? tp('te.see_caption') : tp('te.see_text') }),
-                h('pre', { class: 'trv-fen-pre', text: text })) : null));
-        }));
-      }, (e) => { if (list.isConnected) clear(list).append(h('li', {}, errorBox(e))); });
-      return [list, h('div', { class: 'trv-fen-a' }, close)];
-    }, 'large');
-  }
-
-  /**
-   * The context the viewer places under the image of a block (a bar under the image): the
-   * choices of the shown block with their shortcut and color (none for a section or a panel
-   * without choices), the remark on the block, and the card actions: the
-   * same POST as from the screen, the block state reread after each action. Without writing
-   * (closed thread, archived document), no bar at all.
-   */
-  function videoWorkshop(b) {
-    if (!canWrite()) return null;
-    return {
-      choix: (id) => blockChoices(block(panelOf(id))).map((c, i, all) => (
-        { cle: c.cle, libelle: c.libelle, raccourci: choiceShortcut(c, i, all), classe: statusClass(c.cle) })),
-      peutEcrire: canWrite(),
-      libelleRemarques: remarksLabel,
-      lire: (id) => { const x = block(id); const p = block(panelOf(id)); return { statut: p ? p.status : null, remarques: x ? (x.remarks || []).length : 0 }; },
-      note: (id) => state.notes.get(panelOf(id)) || null,
-      decider: (id, key) => decide(panelOf(id), key, false),
-      remarquer: (id, t) => sendRemark(id, null, t),
-      touche: (k, id) => keyStroke(k, blockChoices(block(panelOf(id)))),
-      classeDe: statusClass,
-      miniature: (id) => thumbnail(tid, id, 's'),
-      contexte: () => ({
-        blocs: state.blocs || [],
-        remarques: state.remarques || [],
-        round: state.selectedRound || state.latestRound || 1,
-      }),
-    };
-  }
-
-  function blockBody(b) {
-    if (isSection(b)) return sectionBody(b);
-    // a document to read renders the whole block, like Markdown reading (titles, tables,
-    // code), without extracting its first title.
-    if (reading() && b.type !== 'attachment') {
-      return h('div', { class: 'trv-text' }, renderedText(b.id, b.content || '', 'msg-body doc-body'));
-    }
-    if (b.type === 'attachment') {
-      const p = b.attachment || {};
-      const kind = classifyDeckAttachment(p);
-      const attachment = fileOf(p);
-      const attUrl = p.id ? `/api/v3/threads/${tid}/attachments/${p.id}` : '';
-      const sizeStr = p.size ? (p.size < 1024 ? `${p.size} B` : p.size < 1048576 ? `${(p.size / 1024).toFixed(1)} KB` : `${(p.size / 1048576).toFixed(1)} MB`) : '';
-      const triggerDownload = (ev) => {
-        ev.preventDefault();
-        ev.stopPropagation();
-        if (!attUrl) return;
-        fetch(attUrl, { credentials: 'same-origin', headers: { 'X-Agora-Interface': '1' } })
-          .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
-          .then((blob) => {
-            const u = URL.createObjectURL(blob);
-            const a = h('a', { href: u, download: p.name || 'file' });
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(u), 5000);
-          })
-          .catch(() => {});
-      };
-      const attHeader = (badge) => h('div', { class: 'trv-att-head' },
-        h('span', { class: 'trv-num', text: `#${b.id}` }),
-        h('span', { class: 'trv-att-name', text: p.name || 'File' }),
-        badge ? h('span', { class: 'trv-att-badge', text: badge }) : null,
-        sizeStr ? h('span', { class: 'trv-att-size', text: sizeStr }) : null,
-        attUrl ? h('button', { class: 'trv-att-dl', type: 'button', title: p.name || 'Download', onclick: triggerDownload, text: '↓' }) : null);
-      const sheet = () => (p.deleted || !attUrl
-        ? h('div', { class: 'trv-sheet-card faint', text: p.deleted ? tp('te.file_deleted') : (p.name || 'Fichier') })
-        : h('div', { class: 'trv-att-card' }, attHeader('')));
-      const buildAttachmentNode = () => {
-        if (kind === 'image') {
-          // One click opens one thing: the image full screen, over the images of this document
-          // only (with the remarks and the choices of the block beside it, `videoWorkshop`).
-          const wrap = h('div', { class: 'trv-img' },
-            imageFrame(tid, attachment, { taille: state.mode === 'bureau' ? 'l' : 'm', visio: () => {
-              const images = documentImages(state.blocs);
-              return { liste: images, index: imageRank(images, b.id), repondre: false, assemblage: videoWorkshop(b) };
-            } }),
-            h('span', { class: 'trv-num', text: `#${b.id}` }));
-          return wrap;
-        }
-        if (kind === 'markdown' || kind === 'text' || kind === 'html') {
-          const bodyBox = h('div', { class: 'trv-att-body faint', text: '…' });
-          const card = h('div', { class: `trv-att-card trv-att-${kind}` },
-            attHeader(kind === 'html' ? 'HTML' : kind === 'markdown' ? 'Markdown' : 'Text'),
-            bodyBox);
-          if (attUrl) {
-            fetch(attUrl, { credentials: 'same-origin', headers: { 'X-Agora-Interface': '1' } })
-              .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
-              .then((txt) => {
-                bodyBox.classList.remove('faint');
-                if (kind === 'markdown') {
-                  clear(bodyBox).appendChild(renderedText(b.id, txt, 'msg-body trv-md'));
-                  renderMermaid(bodyBox);
-                } else if (kind === 'html') {
-                  const iframe = h('iframe', {
-                    class: 'trv-html-frame',
-                    sandbox: 'allow-scripts',
-                    referrerpolicy: 'no-referrer',
-                    title: p.name || 'HTML preview',
-                  });
-                  iframe.srcdoc = txt;
-                  clear(bodyBox).appendChild(iframe);
-                } else {
-                  const pre = h('pre', { class: 'trv-code-att' }, h('code', { text: txt.length > 60000 ? `${txt.slice(0, 60000)}\n…` : txt }));
-                  clear(bodyBox).appendChild(pre);
-                }
-              })
-              .catch(() => { bodyBox.textContent = p.name || 'Unable to load attachment'; });
-          }
-          return card;
-        }
-        if (kind === 'video' && attUrl) {
-          return h('div', { class: 'trv-att-card trv-att-video' },
-            attHeader('Video'),
-            videoReader(tid, attachment));
-        }
-        if (kind === 'audio' && attUrl) {
-          return h('div', { class: 'trv-att-card trv-att-audio' },
-            attHeader('Audio'),
-            audioReader(tid, attachment));
-        }
-        if (!p.deleted && rendered(attachment)) {
-          return h('div', { class: 'trv-file' }, fileCard(tid, attachment, {
-            fiche: () => h('div', { class: 'trv-img' }, sheet(), h('span', { class: 'trv-num', text: `#${b.id}` })),
-            num: b.id, legende: b.caption,
-          }));
-        }
-        return h('div', { class: 'trv-img' }, sheet(), h('span', { class: 'trv-num', text: `#${b.id}` }));
-      };
-      // the frame (and the error replacing it) stays; the status tag changes
-      const frame = renders.prendre(attachmentKey(b), buildAttachmentNode);
-      const st = frame.querySelector(':scope > .trv-st');
-      if (st) st.remove();
-      const tag = blockTag(b);
-      if (tag) frame.appendChild(tag);
-      return frame;
-    }
-    // a "## title" block followed by real content is titled
-    const t = cardTitle(b);
-    return h('div', { class: 'trv-text' },
-      h('div', { class: 'trv-text-h' }, h('span', { class: 'trv-num', text: `#${b.id}` }),
-        blockTag(b)),
-      t ? h('h3', { class: 'trv-card-t', text: t }) : null,
-      renderedText(b.id, t ? headerBody(b) : b.content, 'msg-body trv-md'));
-  }
-
-  /** The already set status, or "Commented" in place of "to see". */
-  function blockTag(b) {
-    if (reading() || isNatureReading()) return null;
-    const s = blockSign(b, blockChoices(b));
-    if (!s) return null;
-    return h('span', { class: `trv-st st-${s.cle}` }, pill(s.cle), s.libelle);
-  }
-
-  function card(b, asTile = false) {
-    const tileMode = asTile && b.type === 'attachment' && !b.contents && !reading() && !isNatureReading() && state.mode === 'bureau';
-    const decided = b.status && b.status !== 'to_review';
-    const art = h('article', {
-      class: `trv-card st-${statusClass(b.status)}${tileMode ? ' is-tile' : ''}${decided ? ' is-decided' : ''}${b.id === state.courant && state.entete === null ? ' foc' : ''}${b.archived ? ' archive' : ''}`,
-      dataset: { bloc: b.id, f: `c${b.id}` },
-      tabindex: '-1',
-      'aria-label': [tp('te.block_n', { id: b.id }), b.archived ? tp('core.palier_archive')
-        : ((blockSign(b, blockChoices(b)) || {}).libelle || (asksDecision(b) ? tp('trv.st_to_see') : '')).toLowerCase()].filter(Boolean).join(', '),
-    });
-    if (tileMode) {
-      const capText = (b.caption || (b.attachment && b.attachment.name) || `#${b.id}`).trim();
-      const capRow = h('div', { class: 'trv-tile-cap' },
-        h('span', { class: 'trv-tile-title', title: capText }, b.caption ? renderInline(b.caption) : capText),
-        h('span', { class: 'trv-tile-ver', text: `v${b.version || 1}` }));
-      art.append(...[
-        previousVerdictAndDiff(b),
-        blockBody(b),
-        capRow,
-        note(b),
-        decision(b),
-        underRemarks(b),
-        inputUnderCard(b),
-        h('div', { class: 'trv-meta trv-tile-meta' },
-          h('span', {}, `${authorName(b.author)} · ${when(b.modified_at || b.created_at)} · `, versionsButton(b),
-            b.archived ? ` · ${tp('core.palier_archive')}` : ''),
-          blockActions(b)),
-      ].filter(Boolean));
-    } else {
-      art.append(...[
-        previousVerdictAndDiff(b),
-        blockBody(b),
-        b.type === 'attachment' && b.caption ? h('div', { class: 'trv-leg' }, renderInline(b.caption)) : null,
-        underRemarks(b),
-        ...(b.contents || []).map(part),
-        h('div', { class: 'trv-meta' }, h('span', {}, `${authorName(b.author)} · ${when(b.modified_at || b.created_at)} · `, versionsButton(b),
-          b.archived ? ` · ${tp('core.palier_archive')}` : ''), blockActions(b)),
-        note(b), decision(b), inputUnderCard(b),
-      ].filter(Boolean));
-    }
-    art.addEventListener('click', (ev) => {
-      if (ev.target.closest('button, a, textarea, input, summary, th, .attachment-frame')) return;
-      // a text selection stays: rendering would lose it (#127)
-      const s = getSelection();
-      if (s && !s.isCollapsed) return;
-      if (ev.target.closest('mark.trv-pas')) { openPassageDiscussion(Number(ev.target.closest('[data-bloc]').dataset.bloc)); return; }
-      choose(b.id, false);
-    });
-    // on the keyboard, the card taking focus becomes the current one (shortcuts and remarks
-    // follow it); a focus set by script after a mouse click moves nothing
-    art.addEventListener('focusin', () => {
-      if (state.mode !== 'bureau' || b.id === state.courant) return;
-      let keyboard = false;
-      try { keyboard = art.matches(':focus-visible') || !!art.querySelector(':focus-visible'); } catch (e) { keyboard = false; }
-      if (keyboard) choose(b.id, false);
-    });
-    return art;
-  }
-
-  /**
-   * A further content of a panel, inside the card of the block that opens it: its own
-   * remarks, no decision.
-   */
-  function part(b) {
-    return h('div', { class: `trv-part${b.archived ? ' archive' : ''}`, dataset: { bloc: b.id } }, ...[
-      previousVerdictAndDiff(b),
-      blockBody(b),
-      h('div', { class: 'trv-part-f' }, b.type === 'attachment' && b.caption ? h('div', { class: 'trv-leg' }, renderInline(b.caption)) : null,
-        blockActions(b), decision(b)),
-      underRemarks(b),
-      inputUnderCard(b),
-    ].filter(Boolean));
-  }
-
-  /**
-   * Under each block on desktop: fixed-height remark area showing at most the last 2 remarks
-   * (clamped to 2 lines each), plus "+ N autres" opening the block modal. Unsent human remarks
-   * and local drafts carry a gold left border ("brouillon · partira avec vos retours").
-   */
-  function underRemarks(b) {
-    if (state.mode !== 'bureau') return null;
-    const rs = b.remarks || [];
-    const hasDraft = brs.a(b.id) && !state.saisieCarte.has(b.id);
-    if (!rs.length && !hasDraft) return null;
-    const shown = rs.slice(-2);
-    const hiddenCount = Math.max(0, rs.length - shown.length);
-    const items = shown.map((r) => {
-      const a = remarkAuthor(r);
-      const human = !!a && a.agent_type === IDENTITY_HUMAN;
-      const unsent = human && state.remarqueIdInitial !== null && r.id > state.remarqueIdInitial;
-      const x = h('button', {
-        class: `trv-rs-r${human ? ' humain' : ''}${unsent ? ' draft-unsent' : ''}`,
-        type: 'button',
-        role: 'listitem',
-        title: 'Ouvrir la discussion complète',
-        dataset: { f: `rs${r.id}` },
-      },
-      h('span', { class: 'trv-rs-h' },
-        h('b', { text: authorName(a) }),
-        h('span', { class: 'faint', text: when(r.created_at || r.at) }),
-        unsent ? h('span', { class: 'trv-draft-tag', text: 'brouillon' }) : null),
-      passageQuote(r.anchor, 80, 'trv-rs-q'),
-      h('span', { class: 'trv-rs-c', text: String(r.body || '').replace(/\s+/g, ' ').trim() }));
-      x.addEventListener('click', (ev) => {
-        if (ev.target.closest('a')) return;
-        ev.stopPropagation();
-        openBlockModal(b.id);
-      });
-      return x;
-    });
-    if (hasDraft) {
-      const d = h('button', { class: 'trv-rs-r humain draft-unsent', type: 'button', role: 'listitem' },
-        h('span', { class: 'trv-rs-h' }, h('b', { text: 'Brouillon' }), h('span', { class: 'trv-draft-tag', text: 'partira avec vos retours' })),
-        h('span', { class: 'trv-rs-c', text: brs.lire(b.id).replace(/\s+/g, ' ').trim() }));
-      d.addEventListener('click', (ev) => { ev.stopPropagation(); state.saisieCarte.add(b.id); draw(true); });
-      items.push(d);
-    }
-    if (hiddenCount > 0) {
-      const more = h('button', { class: 'trv-rs-more', type: 'button', text: `+ ${hiddenCount} autre${hiddenCount > 1 ? 's' : ''}` });
-      more.addEventListener('click', (ev) => { ev.stopPropagation(); openBlockModal(b.id); });
-      items.push(more);
-    }
-    return h('div', { class: 'trv-rs', role: 'list', 'aria-label': tp('te.rem_on_block_aria', { id: b.id }) }, items);
-  }
-
-  function note(b) {
-    const n = state.notes.get(b.id);
-    return n ? h('div', { class: 'trv-note', role: 'alert', text: n }) : null;
-  }
-
-  /**
-   * in Board mode on desktop, direct input of a remark right under the targeted card
-   * (without a side drawer detour, without waking the agent before "Send my feedback to the
-   * thread", and automatic switch to "To redo" if the card was still "To see").
-   */
-  function inputUnderCard(b) {
-    if (reading() || state.mode !== 'bureau' || b.archived || !canWrite()) return null;
-    const passage = pendingPassage(b.id);
-    const open = state.saisieCarte.has(b.id) || brs.a(b.id) || !!passage;
-    if (!open) return null;
-    const ta = h('textarea', { class: 'trv-inline-ta', rows: '2',
-      placeholder: tp('te.inline_ph', { id: b.id }),
-      'aria-label': tp('te.inline_aria', { id: b.id }),
-      dataset: { bloc: String(b.id), f: `ta${b.id}` } });
-    ta.value = brs.lire(b.id);
-    followDraft(ta, (text) => brs.garder(b.id, text));
-    const err = h('div', { class: 'cmp-stat', role: 'alert' });
-    const close = h('button', { class: 'btn small', type: 'button', text: tp('common.close') });
-    const ok = h('button', { class: 'btn small primary', type: 'button', text: tp('te.note_on_n', { id: b.id }) });
-    close.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      state.saisieCarte.delete(b.id);
-      if (passage) state.passageCarte = null;
-      draw(true);
-    });
-    ok.addEventListener('click', async (ev) => {
-      ev.stopPropagation();
-      const text = ta.value.trim();
-      if (!text) { ta.focus(); return; }
-      ok.disabled = true;
-      clear(err);
-      try {
-        await sendRemark(b.id, passage ? passage.ancre : null, text, { auto_resume: asksDecision(b) });
-        if (sendClears(text, brs.lire(b.id))) brs.garder(b.id, '');
-        state.saisieCarte.delete(b.id);
-        if (passage && state.passageCarte === passage) state.passageCarte = null;
-        draw(true);
-      } catch (e) {
-        ok.disabled = false;
-        showRefusal(err, e);
-      }
-    });
-    ta.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); ok.click(); }
-      if (ev.key === 'Escape' && !ta.value.trim()) { ev.preventDefault(); ev.stopPropagation(); close.click(); }
-    });
-    const tooLong = passage && quoteTooLong(passage.ancre)
-      ? h('p', { class: 'trv-pc-too-many', role: 'alert', text: tooLongLabel() }) : null;
-    return h('div', { class: 'trv-inline-box' }, passageQuote(passage && passage.ancre, 300), tooLong, ta,
-      h('div', { class: 'trv-inline-act' },
-        h('span', { class: 'faint', text: asksDecision(b) ? tp('te.inline_quiet_redo') : tp('te.inline_quiet_read') }),
-        close, ok),
-      err);
-  }
-
-  function decision(b) {
-    const n = (b.remarks || []).length;
-    const roReason = readOnlyReasonFor(b);
-    const rqState = blockCommentButtonState({ readOnlyReason: roReason, remarkCount: n });
-    const rq = h('button', { class: 'trv-rq', type: 'button', disabled: rqState.disabled, title: rqState.title, dataset: { f: `r${b.id}` },
-      'aria-label': tp('te.write_block_aria', { id: b.id, rem: remarksLabel(n) }) + (brs.a(b.id) ? tp('te.a_draft_suffix') : '') },
-    ic('bulle'), n ? String(n) : null, brs.a(b.id) ? h('i', { class: 'trv-rq-br', 'aria-hidden': 'true' }) : null);
-    rq.addEventListener('click', () => {
-      if (rqState.mode === 'disabled') return;
-      if (rqState.mode === 'modal_readonly') {
-        openBlockModal(b.id);
-        return;
-      }
-      if (pendingPassage(b.id)) state.passageCarte = null;
-      if (state.mode === 'bureau' && !reading() && !grid()) {
-        state.saisieCarte.add(b.id);
-        choose(b.id, false);
-        draw(true);
-        const ta = center.querySelector(`.trv-inline-ta[data-bloc="${b.id}"]`);
-        if (ta) ta.focus({ preventScroll: true });
-        return;
-      }
-      state.cible = b.id;
-      state.sigCompo = '';
-      choose(b.id, false);
-      if (state.mode === 'mobile') openSheet(true); else focusInput();
-    });
-    // a panel without choices asks no decision: it can still be commented on
-    const ch = blockChoices(b);
-    if (reading() || !ch.length) return h('div', { class: 'trv-dec lire' }, rq);
-    if (b.archived) return h('div', { class: 'trv-dec' }, h('span', { class: 'faint trv-dec-note', text: tp('te.archived_no_decide') }), rq);
-    // the buttons are the choices of the panel; an agent's choice, neutral, carries its
-    // shortcut in place of the icon
-    return h('div', { class: `trv-dec${ch.length > 3 ? ' many' : ''}`, style: `--n:${ch.length}` }, ch.map((c, i) => {
-      const s = c.cle;
-      const k = choiceShortcut(c, i, ch);
-      const on = b.status === s;
-      const x = h('button', { class: `st-${statusClass(s)}${on ? ' on' : ''}`, type: 'button', 'aria-pressed': String(on),
-        disabled: !!roReason || state.envoi.has(b.id),
-        title: verdictButtonTitle({ choiceLabel: c.libelle, shortcut: k, isActive: on, readOnlyReason: roReason }),
-        dataset: { f: `s${b.id}-${s}` } },
-      STATUS_ICON[s] ? ic(STATUS_ICON[s]) : h('kbd', { class: 'trv-dec-k', 'aria-hidden': 'true', text: k }), h('span', { text: c.libelle }));
-      x.addEventListener('click', (ev) => { choose(b.id, false); decide(b.id, s, false, ev.detail > 0); });
-      return x;
-    }), rq);
-  }
+  const {
+    blockBody, card, note, decision,
+  } = createDeckCard({
+    sectionBody, reading, renderedText, tid, state, videoWorkshop, renders, isNatureReading, pill, previousVerdictAndDiff, versionsButton, blockActions, openPassageDiscussion, choose, brs, passageQuote, openBlockModal, draw, canWrite, pendingPassage, sendRemark, showRefusal, readOnlyReasonFor, grid, center, openSheet, focusInput, decide,
+  });
 
   // -- document discussion (right on desktop, sheet on phones)
   function drawRemarks() {
