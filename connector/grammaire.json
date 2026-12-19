@@ -5080,7 +5080,7 @@
    "texte": "facultatif",
    "texte_nom": "brief",
    "ecrit": true,
-   "exemple": "odea spawn --new-thread \"Lot 4 — validation\" --goal \"Deliver and check lot 4\" --machine my-machine --level standard --project my-project --role \"Lot 4\" <<'EOF'\n(Before spawning: record first the specifications and the lasting detail on their static medium — repository documentation, tracker, note — then reference them here without copying them: the spawned session works on the repository and knows how to read them)\n- References: task #42, docs/architecture.md, thread #12 msg 340.\n- Scope: only src/module_x/ (disjoint files, no change elsewhere).\n- Expected: green tests and a report in one answer in this thread.\nEOF",
+   "exemple": "Splitting work for parallel agents:\n- One piece, one agent, one result.\n- Say what each piece touches (e.g. files, a report section, or a source to read).\n- Do the part shared by several pieces first, alone and small; then launch together every piece that waits for nothing.\n\nodea spawn --new-thread \"Lot 4 — validation\" --goal \"Deliver and check lot 4\" --machine my-machine --level standard --project my-project --role \"Lot 4\" <<'EOF'\n(Before spawning: record first the specifications and the lasting detail on their static medium — repository documentation, tracker, note — then reference them here without copying them: the spawned session works on the repository and knows how to read them)\n- References: task #42, docs/architecture.md, thread #12 msg 340.\n- Scope: only src/module_x/ (disjoint files, no change elsewhere).\n- Expected: green tests and a report in one answer in this thread.\nEOF",
    "alias": {}
   },
   {
