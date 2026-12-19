@@ -1,4 +1,3 @@
-// typecheck-ceiling: 1
 /*
  * Odea v2 — the user's interface, network-panels.js:
  * right drawer panels, sharing cockpit (Layers / Shared threads), thread and session detail
@@ -24,7 +23,7 @@ import { livelinessState, listedSessions, replaySlice } from './network-pure.js'
 import { formatAgentAddress } from './agent-address-pure.js';
 import {
   threadAAddStrip, handoffNoteStrip, handoffStrip, renameStrip, terminateStrip, menuButton,
-  endEffect, openThreads, sessionItems, readSessions, forgetSessions, endText,
+  canEndEffect, endEffect, openThreads, sessionItems, readSessions, forgetSessions, endText,
 } from './session-actions.js';
 import { agentColor, fmtNum } from './network-palette.js';
 import { replayCut } from './network-timeline.js';
@@ -466,7 +465,7 @@ function sheetSession(s, ctx) {
       class: 'link', type: 'button', text: `#${f.id} ${f.subject}`,
       onclick: () => { navigate(`/threads/${f.id}`); } }))) : tp('ss.no_open_thread')) : '…'),
     kv(tp('net.kv_end'), e ? endText(e) : '…', e ? `fin ${e.mode}` : ''),
-    e && e.active ? h('button', { class: 'btn danger ov-send', type: 'button', text: tp('ss.end_btn'),
+    canEndEffect(e) ? h('button', { class: 'btn danger ov-send', type: 'button', text: tp('ss.end_btn'),
       'aria-label': tp('ss.end_aria', { nom: doSessionName(s) }), disabled: !!(stripSheet && stripSheet.sid === s.session_id),
       onclick: () => putDown(terminateStrip([ui], { fermer: close, apres: after })) }) : null,
     stripSheet && stripSheet.sid === s.session_id ? stripSheet.el : null);
