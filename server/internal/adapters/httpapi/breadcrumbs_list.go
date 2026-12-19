@@ -132,7 +132,7 @@ func breadcrumbsQuery(actor domain.Actor, afterID int64, limit int) (string, []a
 
 // listBreadcrumbs reads up to limit rows; one extra row means more pages.
 func (rt *Router) listBreadcrumbs(ctx context.Context, actor domain.Actor, afterID int64, limit int) (breadcrumbsPageResponse, error) {
-	page := breadcrumbsPageResponse{Items: make([]breadcrumbResponse, 0, limit)}
+	page := breadcrumbsPageResponse{Items: make([]breadcrumbResponse, 0, min(limit, breadcrumbsMaxLimit))}
 	query, args := breadcrumbsQuery(actor, afterID, limit)
 	rows, err := rt.deps.DB.Query(ctx, query, args...)
 	if err != nil {
