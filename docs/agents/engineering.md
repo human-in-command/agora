@@ -37,9 +37,9 @@ Before writing any feature, answer these questions in the ticket or the PR descr
 - **No special case by name**: code never branches on a tool, provider or model name to obtain a behavior. The tool or provider *declares* what it supports (sheet, capability, adapter interface), and the code reads the declaration.
 - **An exception is a missing property**: when a case does not fit, extend the model instead of adding an `if`.
 
-## Tests to Run, by Area Touched
+## What CI Runs, by Area Touched
 
-Run what matches the areas you changed; CI runs all of them.
+Do not run test suites locally; CI runs them on the pull request ([development-workflow](development-workflow.md)). Run `python3 tools/leak_gate.py check` before pushing.
 
 | Area touched | Command |
 |---|---|
@@ -48,7 +48,7 @@ Run what matches the areas you changed; CI runs all of them.
 | SQL, migrations, `adapters/postgres/` | `cd server && go test -count=1 ./...` (needs PostgreSQL 17) |
 | `connector/` | `cd connector && go vet ./... && go test -count=1 ./...` |
 | `connector/` OS-specific code | `cd connector && GOOS=darwin GOARCH=arm64 go vet ./... && GOOS=windows GOARCH=amd64 go vet ./...` |
-| `web/`, `tests/front/` | `node --test tests/front/*.test.mjs` (Node 20+, no install) |
+| `web/`, `tests/front/` | `node --test tests/front/*.test.mjs` (Node 22, no install) |
 | anything, before a push | `python3 tools/leak_gate.py check` |
 
 Testing rules: a pure function gets a unit test in milliseconds; inject clocks and fixtures instead of sleeping; a bug fix comes with the test that would have caught it. More in [go-engineering §8](go-engineering.md).
