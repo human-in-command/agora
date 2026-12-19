@@ -4,6 +4,7 @@
 // - Tooltips in FR and EN state whether the deck/document is filed, and "Send and discuss" states it stays open
 // - Wiring in decks-screen.js and odea.css
 
+import { deckScreenSource } from './decks-screen-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -135,7 +136,7 @@ test('review bar tooltips state whether the deck or document is filed and that S
 });
 
 test('decks-screen.js and odea.css wire the main button and secondary menu for wide and narrow layouts', () => {
-  const screenSrc = fs.readFileSync(WEB_ROOT + 'js/decks-screen.js', 'utf8');
+  const screenSrc = deckScreenSource()   // the screen and the factories cut out of it;
   const cssSrc = [WEB_ROOT + 'odea.css', WEB_ROOT + 'css/decks-margin.css']
     .map((p) => fs.readFileSync(p, 'utf8')).join('\n');
 

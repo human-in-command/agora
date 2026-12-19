@@ -100,7 +100,7 @@
  * bottom bar. A single-block document has its text titles as contents.
  */
 
-import { api, appendAll, clear, errorBox, h, navigate, sessionStyle, when } from './core.js';
+import { api, clear, errorBox, h, navigate, sessionStyle, when } from './core.js';
 import { registerPoll } from './poll.js';
 import { authorName, renderText, renderInline, renderMermaid } from './messages.js';
 import { initials } from './one-to-one-thread-pure.js';
@@ -110,11 +110,11 @@ import { pageCategory, archivePath, audiencePath, pinPath, detachPath, isAttache
 import { recordPinDocument, recordStateDocument, recordVisitDocument, downloadMarkdown } from './documents.js';
 import { layerPath } from './documents-screen-pure.js';
 import { lengthWarning } from './composer.js';
-import { ACK_MS, filterBanner, summary, currentBlock, readBlock, hiddenDrafts, remarkPath, blockChoices, asksDecision, statusClass, attachmentKey, deckRoundTabs, remarkAuthor, textKey, accounts, conflict, headerBody, depositMove, sendClears, followDraft, isHeader, isCard, panelContents, isSection, isLiveSection, filtersOf, usefulFilters, doneForm, focusAfterDecision, mergeConflict, keptBeforeFilter, readingGroups, filterId, documentImages, accountLabel, remarksLabel, readingLine, readingMeta, choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders, leftToReview, visitOnOpen, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
+import { ACK_MS, filterBanner, summary, currentBlock, readBlock, hiddenDrafts, remarkPath, blockChoices, asksDecision, statusClass, attachmentKey, remarkAuthor, textKey, accounts, conflict, headerBody, depositMove, sendClears, followDraft, isHeader, panelContents, isSection, isLiveSection, filtersOf, usefulFilters, doneForm, focusAfterDecision, mergeConflict, keptBeforeFilter, readingGroups, filterId, documentImages, accountLabel, remarksLabel, readingLine, readingMeta, choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders, leftToReview, visitOnOpen, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { blockLineDiff, versionsPath, proposalsLabel, versionLine, openOnesOf, proposable, recentVersions } from './decks-pure.js';
 import { documentFeedbackPath, keepBoardColumns, pastLabel, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
-import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers, tooLongLabel, remarksByTitle, squeeze, threadReopenPath, readOnlyCause, readOnlyReason, blockCommentButtonState, verdictButtonTitle, reviewBarLabels, reviewBarPrimaryLabel, reviewBarEndActions, remarkBody } from './decks-pure.js';
+import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers, tooLongLabel, remarksByTitle, squeeze, readOnlyCause, readOnlyReason, blockCommentButtonState, verdictButtonTitle, remarkBody } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
 import { REREAD_MS, BUREAU_WIDTH, STATUS_ICON, IDENTITY_HUMAN, abbreviate, ic, localStorage, pageDrafts, shortName, windowName, nameIt } from './decks-screen-shared.js';
 import { createUploadTray } from './decks-screen-upload.js';
@@ -122,6 +122,7 @@ import { createDeckDialogs } from './decks-screen-dialogs.js';
 import { createCardPassages } from './decks-screen-card-passages.js';
 import { createDeckGrid } from './decks-screen-grid.js';
 import { createDeckMobile } from './decks-screen-mobile.js';
+import { createDeckReview } from './decks-screen-review.js';
 import { createDeckRead } from './decks-screen-read.js';
 import { createDeckNav } from './decks-screen-nav.js';
 
@@ -376,7 +377,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const {
     onBackGesture, syncBack, back, afterBack, quit, closeLeave,
   } = createDeckNav({
-    state, openSheet: (...a) => openSheet(...a), setReviewMore, local, leaveScreen, brs, docId, box, withoutBack, backB,
+    state, openSheet: (...a) => openSheet(...a), setReviewMore: (...a) => setReviewMore(...a), local, leaveScreen, brs, docId, box, withoutBack, backB,
   });
 
   // -- data
@@ -386,7 +387,7 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   const {
     visible, ids, aShow, drawBack, block, panelOf, isNatureReading, modeDoc, reading, laidOut, boardCols, words, choice, grid, updateHelp, setReading, setCurrent, signalDoc, read, readingNote, setBanner,
   } = createDeckRead({
-    state, backLine, draw, right, sheet, margin, mSom, help, SHORTCUTS, stack, center, tid, docId, onDocument, visitLine, hostName, lineState, drawRoundTabs, drawActions, drawReviewBar, readOnlyReasonFor, docBanner, local, reopenThread, archiveAction, listAction, detachAction,
+    state, backLine, draw, right, sheet, margin, mSom, help, SHORTCUTS, stack, center, tid, docId, onDocument, visitLine, hostName, lineState, drawRoundTabs: (...a) => drawRoundTabs(...a), drawActions, drawReviewBar: (...a) => drawReviewBar(...a), readOnlyReasonFor, docBanner, local, reopenThread: (...a) => reopenThread(...a), archiveAction, listAction, detachAction,
   });
   const {
     openWindow, closeWindow, sectionDialog, moveDialog, file,
@@ -401,250 +402,11 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
     state, tid, docId, hostName, frameCenter, center, box, tray, veil, entry,
     canWrite, draw, choose, read,
   });
-  /** The names set at mount, before the document is read. */
-  function drawRoundTabs() {
-    const tabs = deckRoundTabs(state.doc, state.latestRound, state.allRounds);
-    roundTabsEl.hidden = tabs.length <= 1;
-    if (roundTabsEl.hidden) { clear(roundTabsEl); return; }
-    const activeN = state.selectedRound !== null ? state.selectedRound : state.latestRound;
-    const liveBlocks = (state.blocs || []).filter(isCard);
-    const liveCount = liveBlocks.length;
-    const allImages = liveCount > 0 && liveBlocks.every((b) => b.type === 'attachment' && b.attachment && /^image\//.test(b.attachment.type || ''));
-    const hintText = isPastRound()
-      ? tp('te.round_past_ro', { n: state.selectedRound })
-      : tp('te.round_history_hint', { n: 1 });
-    clear(roundTabsEl).append(
-      ...tabs.map((tab) => {
-        const on = tab.n === activeN;
-        const suffix = tab.reviewed
-          ? tp('te.round_reviewed')
-          : (tab.current ? tn(allImages ? 'docs.images_count' : 'docs.blocks', liveCount) : tp('te.round_open'));
-        const btn = h('button', {
-          class: `chip trv-round-tab${on ? ' on' : ''}`,
-          type: 'button',
-          role: 'tab',
-          'aria-selected': String(on),
-          dataset: { round: String(tab.n) },
-          text: `${tp('docs.round_n', { n: tab.n })} · ${suffix}`,
-        });
-        btn.addEventListener('click', () => {
-          const nextRound = tab.current ? null : tab.n;
-          if (nextRound === state.selectedRound) return;
-          state.selectedRound = nextRound;
-          state.sig = '';
-          read();
-        });
-        return btn;
-      }),
-      h('span', { class: 'trv-round-hint faint', text: hintText }),
-    );
-    // phones: the rounds scroll on one line, the shown one in sight
-    const shownTab = roundTabsEl.querySelector('.trv-round-tab.on');
-    if (state.mode === 'mobile' && shownTab) roundTabsEl.scrollLeft = Math.max(0, shownTab.offsetLeft - 12);
-  }
-
-  // secondary end-of-review menu (and general remark on phones), unfolded
-  function setReviewMore(open) {
-    local.reviewMore = open;
-    reviewBarEl.classList.toggle('is-open', open);
-    const b = reviewBarEl.querySelector('.trv-review-more');
-    if (b) b.setAttribute('aria-expanded', String(open));
-    const m = reviewBarEl.querySelector('.trv-review-menu');
-    if (m) m.hidden = !open;
-    syncBack();
-  }
-  function pendingFeedbackCount() {
-    const genDraft = (local.reviewGenInput ? local.reviewGenInput.value : brs.lireDocument(docId)).trim() ? 1 : 0;
-    return (state.passeChoix || 0) + (state.passeNotes || 0) + genDraft;
-  }
-
-  let reopeningThread = false;
-  async function reopenThread(triggerBtn = null) {
-    if (reopeningThread || local.threadState !== 'closed') return;
-    reopeningThread = true;
-    if (triggerBtn) triggerBtn.disabled = true;
-    try {
-      const updated = await api('POST', threadReopenPath(tid), { reason: tp('te.reopen_from_doc_reason') });
-      if (state.demonte) return;
-      local.threadState = (updated && updated.state) || 'open';
-      if (thread) thread.state = local.threadState;
-      if (onThread) {
-        onThread(updated && updated.id ? updated : (thread ? { ...thread, state: local.threadState } : { id: tid, state: local.threadState }));
-      }
-      lineState.hidden = true;
-      state.sig = '';
-      local.actionsSig = '';
-      state.sigCompo = '';
-      setBanner();
-      drawActions();
-      drawReviewBar();
-      draw(true);
-    } catch (e) {
-      if (triggerBtn && triggerBtn.isConnected) triggerBtn.disabled = false;
-      actionError(e);
-    } finally {
-      reopeningThread = false;
-    }
-  }
-
-  function drawReviewBar() {
-    const d = state.doc;
-    if (!d) {
-      local.reviewMore = false;
-      reviewBarEl.hidden = true;
-      reviewBarEl.classList.remove('is-readonly', 'is-open');
-      clear(reviewBarEl);
-      local.reviewGenInput = null;
-      return;
-    }
-    if (!canWrite()) {
-      local.reviewMore = false;
-      reviewBarEl.hidden = false;
-      reviewBarEl.classList.add('is-readonly');
-      reviewBarEl.classList.remove('is-open');
-      local.reviewGenInput = null;
-      const reason = readOnlyReasonFor(null);
-      const filed = !!(state.humain && state.humain.state === 'filed');
-      const roActions = [];
-      if (local.threadState === 'closed') {
-        const reopenBtn = h('button', {
-          class: 'btn primary trv-review-reopen',
-          type: 'button',
-          text: tp('te.reopen_thread_short'),
-          title: tp('te.reopen_to_comment'),
-        });
-        reopenBtn.addEventListener('click', () => reopenThread(reopenBtn));
-        roActions.push(reopenBtn);
-      }
-      if (isPastRound()) {
-        const latestBtn = h('button', {
-          class: 'btn trv-review-latest',
-          type: 'button',
-          text: tp('te.review_back_latest'),
-        });
-        latestBtn.addEventListener('click', () => {
-          state.selectedRound = null;
-          state.sig = '';
-          read();
-        });
-        roActions.push(latestBtn);
-      }
-      if (d.archived_at && openThread()) {
-        const restoreBtn = h('button', {
-          class: 'btn trv-review-restore',
-          type: 'button',
-          text: tp('de.restore'),
-        });
-        restoreBtn.addEventListener('click', () => archiveAction('restore'));
-        roActions.push(restoreBtn);
-      }
-      if (!d.archived_at && !filed) {
-        const dismissBtn = h('button', {
-          class: 'btn trv-review-dismiss',
-          type: 'button',
-          text: tp('docs.dismiss'),
-          title: tp('te.file_tip_short'),
-        });
-        dismissBtn.addEventListener('click', () => listAction('file'));
-        roActions.push(dismissBtn);
-      }
-      appendAll(clear(reviewBarEl), [
-        h('div', { class: 'trv-review-ro-reason', role: 'status', text: reason }),
-        roActions.length ? h('div', { class: 'trv-review-actions' }, ...roActions) : null,
-      ]);
-      return;
-    }
-    reviewBarEl.hidden = false;
-    reviewBarEl.classList.remove('is-readonly');
-    const b = summary(state.blocs, choice());
-    const remCount = (state.remarques && state.remarques.length)
-      || (state.blocs || []).reduce((acc, x) => acc + ((x && x.remarks && x.remarks.length) || 0), 0);
-    const isReadOnlyKindDoc = isNatureReading();
-    const barLabels = reviewBarLabels(d);
-    const countText = isReadOnlyKindDoc
-      ? (remCount > 0 ? tn('docs.remarks', remCount) : words().Nom)
-      : `${b.tranches} / ${b.total}`;
-    const progBar = isReadOnlyKindDoc ? null : h('div', { class: 'trv-review-prog', role: 'img', 'aria-label': tp('te.decided_of', { n: b.tranches, m: b.total }) },
-      b.parts.map((p) => h('i', { class: p.classe, style: `width:${p.pct}%` })));
-    const prevVal = local.reviewGenInput ? local.reviewGenInput.value : brs.lireDocument(docId);
-    const prevFocused = local.reviewGenInput && document.activeElement === local.reviewGenInput;
-    const genInput = h('input', {
-      class: 'trv-review-gen',
-      type: 'text',
-      value: prevVal,
-      placeholder: barLabels.placeholder,
-      'aria-label': barLabels.ariaLabel,
-    });
-    local.reviewGenInput = genInput;
-    const pendingN = pendingFeedbackCount();
-    const endBar = reviewBarEndActions(d, { pendingCount: pendingN, layout: state.mode });
-    const finishBtn = h('button', {
-      class: 'btn primary sends-agent trv-review-finish',
-      type: 'button',
-      text: endBar.primary.label,
-      title: endBar.primary.title,
-    });
-    genInput.addEventListener('input', () => {
-      brs.garderDocument(docId, genInput.value);
-      finishBtn.textContent = reviewBarPrimaryLabel(endBar.primary.baseLabel, pendingFeedbackCount());
-    });
-    genInput.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter' && !ev.shiftKey) {
-        ev.preventDefault();
-        setReviewMore(false);
-        exitPast(endBar.primary.action);
-      }
-    });
-    finishBtn.addEventListener('click', () => {
-      setReviewMore(false);
-      exitPast(endBar.primary.action);
-    });
-
-    const secondaryBtns = endBar.secondaryMenu.items.map((item) => {
-      const btn = h('button', {
-        class: `btn sends-agent trv-review-menu-item ${item.className}`,
-        type: 'button',
-        role: 'menuitem',
-        text: item.label,
-        title: item.title,
-      });
-      btn.addEventListener('click', () => {
-        setReviewMore(false);
-        exitPast(item.action);
-      });
-      return btn;
-    });
-    const secondaryMenuEl = h('div', {
-      class: 'trv-review-menu',
-      role: 'menu',
-      hidden: !local.reviewMore,
-    }, ...secondaryBtns);
-
-    // wide and phone: the line keeps the secondary menu trigger and the main "Send and file away" button
-    const moreBtn = h('button', {
-      class: 'btn trv-review-more',
-      type: 'button',
-      text: endBar.secondaryMenu.label,
-      title: endBar.secondaryMenu.title,
-      'aria-haspopup': 'menu',
-      'aria-expanded': String(local.reviewMore),
-    });
-    moreBtn.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      setReviewMore(!local.reviewMore);
-    });
-
-    reviewBarEl.classList.toggle('is-open', local.reviewMore);
-    clear(reviewBarEl).append(
-      h('div', { class: 'trv-review-meta' },
-        h('span', { class: 'trv-review-count', text: countText }),
-        progBar),
-      genInput,
-      secondaryMenuEl,
-      h('div', { class: 'trv-review-actions' }, moreBtn, finishBtn),
-    );
-    if (prevFocused) genInput.focus({ preventScroll: true });
-  }
+  const {
+    drawRoundTabs, setReviewMore, reopenThread, drawReviewBar,
+  } = createDeckReview({
+    state, roundTabsEl, isPastRound, read, local, reviewBarEl, syncBack, brs, docId, tid, thread, onThread, lineState, setBanner, drawActions, draw, actionError, canWrite, readOnlyReasonFor, openThread, archiveAction, listAction, choice, isNatureReading, words, exitPast,
+  });
 
   async function detachAction(targetTid = null) {
     try {
