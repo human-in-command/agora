@@ -181,6 +181,17 @@ func TestSendPostsToPromptAsync(t *testing.T) {
 	}
 }
 
+// A cut or a timeout leaves the answer unknown: the hand stays handed (the record of the
+// turn decides at its end), never given back to be sent again under another hand.
+func TestSendWithAnUnknownAnswerStaysHanded(t *testing.T) {
+	t.Parallel()
+	cut := &serverPort{url: "http://127.0.0.1:5000", sid: "ses_x", hc: &http.Client{Transport: fakeTransport(
+		func(*http.Request) (*http.Response, error) { return nil, io.ErrUnexpectedEOF })}}
+	if !cut.Send("9-3", "x") {
+		t.Fatal("an unknown answer is not a refusal: the hand stays handed")
+	}
+}
+
 func TestLaunchHookFillsFilesAndKeepsThePasswordOutOfTheCommand(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
