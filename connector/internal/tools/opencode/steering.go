@@ -64,6 +64,7 @@ func (a *Agent) launchTurnFile(argv []string, folder string, env []string, outpu
 	serverPath, passwordPath := turnFiles(errs)
 	_ = os.Remove(serverPath)
 	_ = os.Remove(turnClosedPath(serverPath)) // a closing marker left by a dead turn
+	removeSendMarkers(serverPath)             // and its send traces
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
 		return nil, err

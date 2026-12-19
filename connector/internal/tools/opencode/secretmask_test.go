@@ -2,6 +2,8 @@ package opencode
 
 import (
 	"bytes"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -163,16 +165,80 @@ func TestSendLeavesATrace(t *testing.T) {
 	}
 }
 
-// The final reading is bounded.
-func TestFinalReadingIsBounded(t *testing.T) {
-	t.Parallel()
-	hc := &http.Client{Transport: fakeTransport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Query().Get("limit") != strconv.Itoa(finalLimit) {
-			t.Errorf("unbounded reading: %s", r.URL)
-		}
-		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("[]"))}, nil
-	})}
-	if _, err := fetchMessages(hc, "http://127.0.0.1:1", "pw", "ses", finalLimit); err != nil {
+// finishFixture: a helper whose output holds a session, with `sent` traces; the fake server
+// lists the last `limit` of `listing` and counts its calls.
+func finishFixture(t *testing.T, sent string, listing []map[string]any) (helperOptions, *int, string) {
+	t.Helper()
+	dir := t.TempDir()
+	o := helperOptions{serverFile: dir + "/t.server", out: dir + "/t.out", quiet: time.Nanosecond}
+	if err := os.WriteFile(o.out, []byte(stepLine), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if sent != "" {
+		if err := os.WriteFile(dir+"/t.sent."+sent, []byte("1"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := 0
+	o.hc = &http.Client{Transport: fakeTransport(func(r *http.Request) (*http.Response, error) {
+		calls++
+		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		part := listing
+		if n > 0 && n < len(part) {
+			part = part[len(part)-n:]
+		}
+		b, _ := json.Marshal(part)
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(b))}, nil
+	})}
+	return o, &calls, dir
+}
+
+func longSession(n int) []map[string]any {
+	var l []map[string]any
+	for i := 0; i < n; i++ {
+		id := fmt.Sprintf("msg_%05d", i)
+		switch {
+		case i == 10:
+			l = append(l, map[string]any{"info": map[string]any{"id": id, "role": "user"},
+				"parts": []map[string]string{{"type": "text", "text": "[odea-hand:9-1 msgs:77]\n\nhello"}}})
+		default:
+			l = append(l, map[string]any{"info": map[string]any{"id": id, "role": "assistant", "parentID": "msg_00010",
+				"time": map[string]any{"completed": 1}}, "parts": []any{}})
+		}
+	}
+	return l
+}
+
+// A message handed far back (beyond the last 200) is still read and entered.
+func TestFinishReadsBackToTheFirstHandedMessage(t *testing.T) {
+	t.Parallel()
+	o, calls, _ := finishFixture(t, "msg_00010", longSession(450))
+	finishServer(o, "http://127.0.0.1:1", "pw", false, nil)
+	b, _ := os.ReadFile(o.out)
+	if !strings.Contains(string(b), `odea_entered"`) || !strings.Contains(string(b), `odea_entered_done`) || *calls != 2 {
+		t.Fatalf("calls %d: %s", *calls, b)
+	}
+}
+
+// Past the cap the reading fails: no record, never "not seen".
+func TestFinishNeverTreatsTruncationAsNotSeen(t *testing.T) {
+	t.Parallel()
+	o, _, _ := finishFixture(t, "msg_00001", longSession(5000))
+	finishServer(o, "http://127.0.0.1:1", "pw", true, nil)
+	b, _ := os.ReadFile(o.out)
+	if strings.Contains(string(b), `odea_entered_done`) {
+		t.Fatalf("an incomplete record must not say it is complete: %s", b)
+	}
+}
+
+// Nothing posted: no pause (the pause given is an hour), no reading, the record complete.
+func TestFinishWithoutSendNeitherPausesNorReads(t *testing.T) {
+	t.Parallel()
+	o, calls, _ := finishFixture(t, "", longSession(50))
+	o.quiet = time.Hour
+	finishServer(o, "http://127.0.0.1:1", "pw", false, nil)
+	b, _ := os.ReadFile(o.out)
+	if *calls != 0 || !strings.Contains(string(b), `odea_entered_done`) {
+		t.Fatalf("calls %d: %s", *calls, b)
 	}
 }

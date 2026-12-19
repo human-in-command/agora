@@ -51,7 +51,8 @@ const (
 	serverStopWait = 3 * time.Second
 	drainQuiet     = 1500 * time.Millisecond
 	drainMax       = 45 * time.Second // what the server still has to do once the run is out
-	finalLimit     = 200              // the last messages read at the end: a long session is not read whole
+	finalLimit     = 200              // the first window of the final reading (it grows back to the first message handed)
+	maxLimit       = 3200             // past it the reading fails
 	drainErrors    = 5                // consecutive failed readings before giving up
 )
 
@@ -111,7 +112,12 @@ func attachArgs(runArgs []string, url string) []string {
 	return append(out, runArgs[1:]...)
 }
 
-type helperOptions struct{ bin, serverFile, passwordFile, out string }
+type helperOptions struct {
+	bin, serverFile, passwordFile, out string
+	// hc and quiet: the client and the pause of the final reading (set by tests only).
+	hc    *http.Client
+	quiet time.Duration
+}
 
 // readHelperArgs: --bin, --server-file, --password-file, --out, then "--" and the run arguments.
 func readHelperArgs(argv []string) (helperOptions, []string, error) {
@@ -332,7 +338,10 @@ func finishServer(o helperOptions, url, pw string, runFailed bool, stop <-chan s
 		appendAnswered(o.out, "", nil)
 		return
 	}
-	hc := &http.Client{Timeout: 5 * time.Second}
+	hc := o.hc
+	if hc == nil {
+		hc = &http.Client{Timeout: 5 * time.Second}
+	}
 	sid := ""
 	if b, err := os.ReadFile(o.out); err == nil {
 		sid = ParseOutput(string(b)).Session
@@ -343,10 +352,10 @@ func finishServer(o helperOptions, url, pw string, runFailed bool, stop <-chan s
 	var msgs []sessionMessage
 	var err error
 	end := time.Now().Add(drainMax)
-	waitSendsLanded(o.serverFile, stop) // posts in flight at the closing land before we look
+	waitSendsLanded(o.serverFile, o.quiet, stop) // posts in flight at the closing land before we look
 	failures := 0
 	for {
-		msgs, err = fetchMessages(hc, url, pw, sid, finalLimit)
+		msgs, err = fetchSince(hc, url, pw, sid, firstSent(o.serverFile))
 		if err == nil && (runFailed || settled(msgs)) {
 			break
 		}

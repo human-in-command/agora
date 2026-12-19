@@ -47,6 +47,24 @@ func fetchMessages(hc *http.Client, url, pw, sid string, limit int) ([]sessionMe
 	return parseMessages(raw)
 }
 
+// fetchSince: the messages of the session back to the first one handed to the turn (`floor`):
+// the window grows (finalLimit, then 4× each time) until it reaches that id or the whole
+// session. Past maxLimit the reading FAILS — a truncated listing is never taken for "not seen".
+func fetchSince(hc *http.Client, url, pw, sid, floor string) ([]sessionMessage, error) {
+	for limit := finalLimit; ; limit *= 4 {
+		msgs, err := fetchMessages(hc, url, pw, sid, limit)
+		if err != nil {
+			return nil, err
+		}
+		if len(msgs) < limit || floor == "" || (len(msgs) > 0 && msgs[0].ID <= floor) {
+			return msgs, nil
+		}
+		if limit*4 > maxLimit {
+			return nil, fmt.Errorf("messages: the %d last do not reach the first one handed", limit)
+		}
+	}
+}
+
 // parseMessages (pure): the server's listing of a session.
 func parseMessages(raw []byte) ([]sessionMessage, error) {
 	var list []struct {

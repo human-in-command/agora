@@ -77,15 +77,18 @@ func sendsInFlight(serverPath string, now time.Time) bool {
 }
 
 // waitSendsLanded: after the closing marker — a short pause, then every send in flight.
-func waitSendsLanded(serverPath string, stop <-chan struct{}) {
+func waitSendsLanded(serverPath string, quiet time.Duration, stop <-chan struct{}) {
 	if serverPath == "" {
 		return
+	}
+	if quiet == 0 {
+		quiet = drainQuiet
 	}
 	end := time.Now().Add(sendWaitMax)
 	select {
 	case <-stop:
 		return
-	case <-time.After(drainQuiet):
+	case <-time.After(quiet):
 	}
 	for sendsInFlight(serverPath, time.Now()) && time.Now().Before(end) {
 		select {
@@ -105,4 +108,20 @@ func removeSendMarkers(serverPath string) {
 			_ = os.Remove(f)
 		}
 	}
+}
+
+// firstSent: the smallest message id of the turn's sends ("" when none) — the final
+// reading goes back at least that far.
+func firstSent(serverPath string) string {
+	base := strings.TrimSuffix(serverPath, ".server")
+	first := ""
+	for _, kind := range []string{".sending.", ".sent."} {
+		files, _ := filepath.Glob(base + kind + "*")
+		for _, f := range files {
+			if id := strings.TrimPrefix(f, base+kind); first == "" || id < first {
+				first = id
+			}
+		}
+	}
+	return first
 }
