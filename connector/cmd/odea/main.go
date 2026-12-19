@@ -31,6 +31,7 @@ import (
 	"odea/connector/internal/operations"
 	"odea/connector/internal/shim"
 	"odea/connector/internal/state"
+	"odea/connector/internal/tools/opencode"
 	"odea/connector/internal/tools/zcode"
 	"odea/connector/internal/update"
 	"odea/connector/internal/version"
@@ -109,6 +110,10 @@ func launch(m contract.Machine, argv []string, entry *os.File, output, errs io.W
 			// acp) — all the generic logic lives in tools/zcode/relay.go,
 			// limited to this dispatch.
 			return zcode.RelayMain(m, argv[1:])
+		case "__relais-opencode":
+			// the detached helper of an OpenCode turn (its server and its run);
+			// everything lives in tools/opencode/serverturn.go.
+			return opencode.ServerTurnMain(argv[1:])
 		case "version", "--version", "-v":
 			return runVersion(argv[1:], output)
 		case "state":

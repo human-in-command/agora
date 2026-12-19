@@ -112,12 +112,12 @@ func TestSteerEntersOnlyWhenTheEventsShowIt(t *testing.T) {
 	if got := q.Entered(); len(got) != 0 {
 		t.Fatalf("accepted is not received: %v", got)
 	}
-	marker := markersIn(line)
+	marker := turnspine.MarkersIn(line)
 	if len(marker) != 1 || marker[0].IDs[0] != "191977" {
 		t.Fatalf("marker: %v", marker)
 	}
 	srv.send(`{"type":"response","command":"steer","success":true,"data":{"disposition":"queued"}}`)
-	srv.send(userEvent("message_start", handMarker(marker[0].Hand, marker[0].IDs)+"\n\nhello there"))
+	srv.send(userEvent("message_start", turnspine.HandMarker(marker[0].Hand, marker[0].IDs)+"\n\nhello there"))
 	var entered []string
 	eventually(t, "message entered", func() bool { entered = append(entered, q.Entered()...); return len(entered) > 0 })
 	if entered[0] != "191977" {
@@ -174,8 +174,8 @@ func TestSettledShutsTheEngineDownAndStopsSteering(t *testing.T) {
 func TestSteerSentAtTheEndIsDecidedByTheEvents(t *testing.T) {
 	_, srv, turn, q, _ := steerBench(t, "")
 	_ = q.Deliver("at the wire", map[string]any{"id": "9"})
-	m := markersIn(srv.next(t))
-	srv.send(userEvent("message_end", handMarker(m[0].Hand, m[0].IDs)))
+	m := turnspine.MarkersIn(srv.next(t))
+	srv.send(userEvent("message_end", turnspine.HandMarker(m[0].Hand, m[0].IDs)))
 	srv.hangUp() // the connector may not have read the marker line yet
 	<-turn.Finished()
 	var entered []string
@@ -212,7 +212,7 @@ func TestReplugAfterRestartReadsTheReplay(t *testing.T) {
 // restart: the events show it entered, so it is not sent a second time.
 func TestRedeliveryAfterRestartIsNotSteeredAgain(t *testing.T) {
 	_, srv, turn, q, out := steerBench(t, "")
-	seen := userEvent("message_start", handMarker("old-1", []string{"55"})+"\n\nalready there") + "\n"
+	seen := userEvent("message_start", turnspine.HandMarker("old-1", []string{"55"})+"\n\nalready there") + "\n"
 	if err := os.WriteFile(out, []byte(seen), 0o600); err != nil {
 		t.Fatal(err)
 	}

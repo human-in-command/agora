@@ -113,11 +113,13 @@ func (a *Agent) prepareTurn(key string, batch []turnspine.Entry) (turnspine.Turn
 	for _, e := range batch {
 		parts = append(parts, e.Text)
 	}
+	modern := a.modernCLI(bin)
 	argv, err := OpenCodeCommand(a.Goos, bin, Turn{Invite: strings.Join(parts, "\n\n"), Folder: folder,
-		Resumption: resumed, Args: a.confArgs(), Model: id.Model, Variant: id.Variant, Modern: a.modernCLI(bin)})
+		Resumption: resumed, Args: a.confArgs(), Model: id.Model, Variant: id.Variant, Modern: modern})
 	if err != nil {
 		return empty, turnspine.TurnRefused(&a.Core, key, err), false
 	}
+	argv = a.withServer(argv, modern)
 	env := turnspine.TurnEnv(&a.Core, a.confEnv(), id.SpineRole(), turnspine.Identity(c)...)
 	return turnspine.TurnPrep[*conversation]{Conv: c, Folder: folder, Argv: argv, Env: env}, 0, true
 }

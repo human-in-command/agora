@@ -2,6 +2,7 @@ package pi
 
 import (
 	"encoding/json"
+	"odea/connector/internal/tools/turnspine"
 	"strings"
 	"testing"
 )
@@ -26,12 +27,12 @@ func TestCommandLines(t *testing.T) {
 }
 
 func TestMarkerRoundTrip(t *testing.T) {
-	text := steerText("17-3", "[batch]", []string{"191977", "191978"}, []string{"one", "two"})
-	got := markersIn(text)
+	text := turnspine.SteerText("17-3", "[batch]", []string{"191977", "191978"}, []string{"one", "two"})
+	got := turnspine.MarkersIn(text)
 	if len(got) != 1 || got[0].Hand != "17-3" || strings.Join(got[0].IDs, ",") != "191977,191978" {
 		t.Fatalf("markers: %+v", got)
 	}
-	if got := markersIn(steerText("h", "[b]", nil, []string{"x"})); len(got) != 1 || len(got[0].IDs) != 0 {
+	if got := turnspine.MarkersIn(turnspine.SteerText("h", "[b]", nil, []string{"x"})); len(got) != 1 || len(got[0].IDs) != 0 {
 		t.Fatalf("no ids: %+v", got)
 	}
 }
@@ -40,7 +41,7 @@ func TestMarkerRoundTrip(t *testing.T) {
 // events carries its marker — not when the command was accepted (a response), not
 // in an assistant message that quotes it.
 func TestEnteredOnlyFromUserMessages(t *testing.T) {
-	marker := handMarker("h1", []string{"42"})
+	marker := turnspine.HandMarker("h1", []string{"42"})
 	out := strings.Join([]string{
 		`{"type":"response","command":"steer","success":true,"data":{"disposition":"queued"},"echo":"` + marker + `"}`,
 		`{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"` + marker + `"}]}}`,
@@ -127,7 +128,7 @@ func TestSteeredStateSurvivesARestart(t *testing.T) {
 	if len(saved) != 1 {
 		t.Fatalf("the steered hand must be persisted before it is confirmed: %+v", saved)
 	}
-	ids := turn.pendingIDs()
+	ids := turn.hands.IDs()
 	if !ids["191977"] {
 		t.Fatalf("pending ids: %v", ids)
 	}

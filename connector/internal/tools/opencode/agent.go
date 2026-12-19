@@ -38,8 +38,10 @@ type conversation struct {
 	Counted      *counted `json:"counted,omitempty"` // the steps of the current turn already in Tokens
 	// coldStartMargin: extra startup grace when launching against a cold
 	// endpoint (warm == false); zero when already warm or not applicable.
-	coldStartMargin time.Duration // runtime, not serialized
-	settling        string        // runtime: the key of the turn being folded in (see stepcount.go)
+	coldStartMargin time.Duration       // runtime, not serialized
+	settling        string              // runtime: the key of the turn being folded in (see stepcount.go)
+	settlingSteered map[string][]string // runtime: the hands that turn had sent and not seen
+	settlingErrs    string              // runtime: that turn's error file (its server files sit beside it)
 }
 
 // Agent: the OpenCode adapter — the embedded turnspine.Core is the shared agent
@@ -65,6 +67,16 @@ type Agent struct {
 	// Test hooks for deterministic cold-start / transient retry timing.
 	sleep func(time.Duration)
 	now   func() time.Time
+
+	// Turns behind a server (serverturn.go, steering.go).
+	serve   bool // wrap the turns in the helper (set by New; tests build bare agents)
+	smu     sync.Mutex
+	books   map[string]*turnspine.HandBook // the hands of the turns in flight, by turn key
+	polling map[string]bool
+	// attaching: conversations watched until the session of their running turn attaches.
+	attaching map[string]bool
+	ended     map[string]bool      // turn keys whose book is gone
+	reads     map[string]*stepRead // the step-driven readings of the turn of each conversation
 }
 
 // New: the OpenCode adapter. `conf`: its section of the machine configuration
@@ -89,6 +101,8 @@ func New(m contract.Machine, conf *pyjson.Object, journal func(string)) *Agent {
 		return c
 	}
 	a.Sleep = a.wait
+	a.serve = true
+	a.LaunchFile = a.launchTurnFile
 	a.wire()
 	a.Load()
 	return a
@@ -359,6 +373,7 @@ func (a *Agent) Launch(l contract.Launch) (*contract.LaunchedSession, error) {
 	}
 	turn.Invite = prompt
 	argv, _ := OpenCodeCommand(a.Goos, bin, turn)
+	argv = a.withServer(argv, turn.Modern)
 	sup := append(turnspine.Identity(c), [2]string{"ODEA_OPENCODE_JOB", job})
 	env := l.Env
 	if len(env) == 0 {

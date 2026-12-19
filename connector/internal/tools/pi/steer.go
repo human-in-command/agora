@@ -12,8 +12,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"odea/connector/internal/tools/turnspine"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 )
@@ -34,41 +34,6 @@ func steerLine(hand, text string) string {
 	return string(b)
 }
 
-// steerText (pure): the text handed to the running turn — a marker the event
-// stream echoes (it is how a message is known to have entered), then the
-// batch header and the messages. `ids` are the Odea message numbers.
-func steerText(hand, header string, ids, texts []string) string {
-	parts := []string{handMarker(hand, ids), header}
-	return strings.Join(append(parts, texts...), "\n\n")
-}
-
-// handMarker (pure): `[odea-hand:<hand> msgs:<id,id>]`.
-func handMarker(hand string, ids []string) string {
-	return "[odea-hand:" + hand + " msgs:" + strings.Join(ids, ",") + "]"
-}
-
-var markerRe = regexp.MustCompile(`\[odea-hand:([0-9A-Za-z_-]+) msgs:([0-9A-Za-z_,.-]*)\]`)
-
-// markersIn (pure): the hands (name → message ids) whose marker the text
-// carries, in the order met.
-func markersIn(s string) []handSeen {
-	var out []handSeen
-	for _, m := range markerRe.FindAllStringSubmatch(s, -1) {
-		h := handSeen{Hand: m[1]}
-		if m[2] != "" {
-			h.IDs = strings.Split(m[2], ",")
-		}
-		out = append(out, h)
-	}
-	return out
-}
-
-// handSeen: a marker found in the turn's events.
-type handSeen struct {
-	Hand string
-	IDs  []string
-}
-
 // enteredIDs (pure): the message ids whose marker appears in the user messages of
 // a turn's recorded event stream — what the session has really received.
 func enteredIDs(output string) map[string]bool {
@@ -77,7 +42,7 @@ func enteredIDs(output string) map[string]bool {
 		if !userMessageLine(line) {
 			continue
 		}
-		for _, h := range markersIn(line) {
+		for _, h := range turnspine.MarkersIn(line) {
 			for _, id := range h.IDs {
 				out[id] = true
 			}
@@ -186,7 +151,7 @@ func handsIn(output string) map[string]bool {
 		if !userMessageLine(line) {
 			continue
 		}
-		for _, h := range markersIn(line) {
+		for _, h := range turnspine.MarkersIn(line) {
 			out[h.Hand] = true
 		}
 	}
