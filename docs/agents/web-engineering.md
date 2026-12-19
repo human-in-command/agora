@@ -2,7 +2,8 @@
 
 How the `web/` front end is built, where logic lives, and the CI guardrails that keep it lean.
 System design is in [docs/architecture.md](../reference/architecture.md) (§1.2); theme tokens in
-[docs/themes.md](../reference/themes.md). This guide does not repeat them.
+[docs/themes.md](../reference/themes.md). The principles are in [axioms.md](axioms.md).
+This guide does not repeat them.
 
 ## Zero-Bundler Architecture
 
