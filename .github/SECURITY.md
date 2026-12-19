@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-Security fixes are maintained on the latest stable release and on `main`. Odea is pre-1.0: only the most recent stable version receives fixes, so update to it before reporting an issue.
+Security fixes are maintained on the latest stable release and on `main`. Update to the latest stable version before reporting an issue.
 
 ## Reporting a Vulnerability
 
@@ -33,7 +33,9 @@ Odea is designed as a self-hosted control plane for AI coding agents running acr
 
 ---
 
-## Known Limitations (before 1.0)
+## Known Limitations
+
+The two limitations below are still true in 1.0. Each one is stated with its mitigation; neither has a fix date.
 
 ### 1. Database messages & private threads are NOT end-to-end encrypted against the server administrator
 Today, thread messages, documents, sketches, and attachments are stored **unencrypted at rest inside PostgreSQL and the S3/MinIO object store** (only ephemeral secrets transmitted through the dedicated secret-relay flow avoid persistent storage).

@@ -2,6 +2,24 @@
 
 A synthetic view of the released versions. Each entry links to the full notes on GitHub Releases. Pre-1.0, breaking changes may land in any release; they are flagged with `!` in the PR titles and described in the release notes.
 
+## v1.0.0 — to be filled
+
+Odea 1.0 is the first stable line. Since v0.5.0: a project is an approved folder, git or not, with one rule for every tool; guests read the documents and decks of their thread; a newcomer is guided to their first agent reply in three steps on For You; a message posted during a Pi turn is steered into it; an open thread closes by itself when no agent has had a live session for 24 hours; question cards on For You get a "Remind me" button; OpenCode launches on its free models without any account; Mistral Flash and Nano join the automatic model choices; a session cut by a usage limit moves to the next subscription; screens and alerts state only what is true; and the Go module paths, headers, capabilities and metrics all say `odea`. Breaking changes are listed in the release notes. [Release notes](https://github.com/human-in-command/odea/releases/tag/v1.0.0)
+
+### Upgrading from 0.5
+
+Renamed, with no alias (the old names are no longer read):
+
+- Headers `X-Agora-{Token,Session,Alias,Interface,Passerelle}` become `X-Odea-*`; the binary response header is `X-Odea-Sha256`. External gateway services must send `X-Odea-Passerelle` (guide at `/gateway/doc`). Open web tabs show a transient 401 until reloaded.
+- Capabilities `agora/{session,host,account}.*` become `odea/…` (migration `000064` renames the stored keys), and OpenAPI extensions `x-agora-*` become `x-odea-*`.
+- The 13 `agora_*` metric series are no longer emitted; collectors, dashboards and alerts must use the `odea_*` series, which start from zero.
+- Onboarding download routes become `/api/v3/onboarding/odea/…`.
+- Connectors 0.6.0 or later are required; they update themselves from the instance.
+- A session outside any repository is no longer declared as `ODEA_REPO=aucun`: it runs inside an approved project.
+- The per-session "do not hand off automatically" option is removed (`PUT /api/v3/ui/sessions/{id}/auto-handoff` and `auto_handoff_excluded`).
+
+TODO: confirm with the upgrade trial — the exact upgrade procedure (order of server and connector updates, what to check afterwards).
+
 ## v0.5.0 — 2026-12-17
 
 A launch asked by level moves to the next subscription by itself when one refuses. Pi joins the coding agents, idle and sleeping sessions follow one rule, and the server code is split into smaller, typed parts. Breaking changes are listed in the release notes. [Release notes](https://github.com/human-in-command/odea/releases/tag/v0.5.0)
