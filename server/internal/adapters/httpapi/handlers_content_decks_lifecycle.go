@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -143,7 +144,7 @@ func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := rt.deps.Clock.Now().UTC()
-	eventData := deckLifecycleEvent{
+	rawEventData, err := json.Marshal(deckLifecycleEvent{
 		ArchiveDoc: "restaurer",
 		Document:   deckID,
 		Fil:        threadID,
@@ -151,11 +152,15 @@ func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 		Qui:        whoName,
 		Titre:      deck.Title,
 		Travail:    true,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("marshal deck restore event: %w", err))
+		return
 	}
 	mid, err := rt.deps.Content.ArchiveDeck(r.Context(), threadID, deckID, nil, nil, app.DeckSystemEvent{
 		CausedByAgent: actorAgentID,
 		Content:       fmt.Sprintf("%s restored %q", whoName, deck.Title),
-		EventData:     eventData,
+		EventData:     rawEventData,
 		Now:           now,
 	})
 	if err != nil {
@@ -227,7 +232,7 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 		epingleVal = "epingler"
 		msgText = fmt.Sprintf("%s pinned %q", whoName, deck.Title)
 	}
-	eventData := deckLifecycleEvent{
+	rawEventData, err := json.Marshal(deckLifecycleEvent{
 		Document:   deckID,
 		EpingleDoc: epingleVal,
 		Fil:        threadID,
@@ -235,11 +240,15 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 		Qui:        whoName,
 		Titre:      deck.Title,
 		Travail:    true,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("marshal deck pin event: %w", err))
+		return
 	}
 	mid, err := rt.deps.Content.PinDeck(r.Context(), deckID, threadID, pinAt, pinBy, app.DeckSystemEvent{
 		CausedByAgent: actorAgentID,
 		Content:       msgText,
-		EventData:     eventData,
+		EventData:     rawEventData,
 		Now:           now,
 	})
 	if err != nil {
@@ -370,7 +379,7 @@ func (rt *Router) applyDeckArchive(ctx context.Context, p deckArchiveParams) (*i
 	if err := rt.deps.Content.CanEditDeck(ctx, p.Actor, p.Deck.OwnerAgent); err != nil {
 		return nil, err
 	}
-	eventData := deckLifecycleEvent{
+	rawEventData, err := json.Marshal(deckLifecycleEvent{
 		ArchiveDoc: "archiver",
 		Document:   p.DeckID,
 		Fil:        p.ThreadID,
@@ -378,11 +387,14 @@ func (rt *Router) applyDeckArchive(ctx context.Context, p deckArchiveParams) (*i
 		Qui:        p.WhoName,
 		Titre:      p.Deck.Title,
 		Travail:    true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("marshal deck archive event: %w", err)
 	}
 	mid, err := rt.deps.Content.ArchiveDeck(ctx, p.ThreadID, p.DeckID, &p.Now, &p.WhoName, app.DeckSystemEvent{
 		CausedByAgent: p.ActorAgentID,
 		Content:       fmt.Sprintf("%s archived %q", p.WhoName, p.Deck.Title),
-		EventData:     eventData,
+		EventData:     rawEventData,
 		Now:           p.Now,
 	})
 	if err != nil {

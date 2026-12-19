@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"odea/server/internal/domain"
@@ -13,7 +14,7 @@ type UIDeckSystemMessage struct {
 	Thread        domain.ThreadSummary
 	CausedByAgent int64
 	Content       string
-	EventData     any
+	EventData     json.RawMessage
 }
 
 // UIFileDocumentItem describes a single deck to file for a user.

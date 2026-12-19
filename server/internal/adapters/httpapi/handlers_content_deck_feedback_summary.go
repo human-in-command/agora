@@ -178,24 +178,19 @@ func remarkSummaryLines(threadID int64, remarks []domain.BlockRemark, byID map[i
 	return lines
 }
 
-type remarkAnchorQuote struct {
-	Citation json.RawMessage `json:"citation"`
-	Quote    json.RawMessage `json:"quote"`
-}
-
 // remarkAnchorSuffix quotes the text a remark is anchored to, or returns nothing
 // when the anchor holds no usable quote or citation.
 func remarkAnchorSuffix(anchor []byte) string {
 	if len(anchor) == 0 {
 		return ""
 	}
-	var parsed remarkAnchorQuote
-	if json.Unmarshal(anchor, &parsed) != nil {
+	var anchorMap map[string]json.RawMessage
+	if json.Unmarshal(anchor, &anchorMap) != nil {
 		return ""
 	}
-	for _, raw := range []json.RawMessage{parsed.Quote, parsed.Citation} {
+	for _, key := range []string{"quote", "citation"} {
 		var q string
-		if len(raw) > 0 && json.Unmarshal(raw, &q) == nil && strings.TrimSpace(q) != "" {
+		if raw, ok := anchorMap[key]; ok && json.Unmarshal(raw, &q) == nil && strings.TrimSpace(q) != "" {
 			return fmt.Sprintf(" (\"*%s*\")", truncateText(q, 70))
 		}
 	}

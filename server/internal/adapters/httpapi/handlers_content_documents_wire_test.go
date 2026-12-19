@@ -352,6 +352,7 @@ func TestRemarkAnchorSuffixUnchanged(t *testing.T) {
 	cases := []string{
 		"", "null", "[]", "not-json", "{}",
 		`{"quote":"a <b>&</b> c"}`,
+		`{"Quote":"upper"}`,
 		`{"quote":123,"citation":"fallback <q>"}`,
 		`{"quote":null,"citation":"   "}`,
 		`{"other":"x"}`,
@@ -420,7 +421,6 @@ func TestDeckInboxItemToJSONCommentAndPinnedByUnchanged(t *testing.T) {
 			activityAt: at,
 		}
 		after := it.toJSON()
-		before := after
 		var bComment, bPinnedBy any
 		if tc.comment != nil && *tc.comment != "" {
 			bComment = *tc.comment
@@ -428,8 +428,91 @@ func TestDeckInboxItemToJSONCommentAndPinnedByUnchanged(t *testing.T) {
 		if tc.pinnedBy != nil && *tc.pinnedBy != "" {
 			bPinnedBy = *tc.pinnedBy
 		}
-		before.Comment = bComment
-		before.PinnedBy = bPinnedBy
+		before := struct {
+			ID                   int64        `json:"id"`
+			ThreadID             int64        `json:"thread_id"`
+			ThreadSubject        string       `json:"thread_subject"`
+			OriginThreadID       int64        `json:"origin_thread_id"`
+			OriginThreadSubject  string       `json:"origin_thread_subject"`
+			IsOrigin             bool         `json:"is_origin"`
+			AccessMode           string       `json:"access_mode"`
+			AttachedThreads      any          `json:"attached_threads"`
+			AttachedCount        int          `json:"attached_count"`
+			Title                string       `json:"title"`
+			Nature               string       `json:"nature"`
+			Audience             string       `json:"audience"`
+			DeckState            string       `json:"deck_state"`
+			Round                int          `json:"round"`
+			ToReview             int          `json:"to_review"`
+			Blocks               int          `json:"blocks"`
+			ActivityAt           string       `json:"activity_at"`
+			SeenAt               any          `json:"seen_at"`
+			News                 deckNewsJSON `json:"news"`
+			State                string       `json:"state"`
+			Comment              any          `json:"comment"`
+			OpenedAt             any          `json:"opened_at"`
+			FiledAt              any          `json:"filed_at"`
+			ArchivedAt           any          `json:"archived_at"`
+			Pinned               bool         `json:"pinned"`
+			PinnedAt             any          `json:"pinned_at"`
+			PinnedBy             any          `json:"pinned_by"`
+			Author               string       `json:"author"`
+			AuthorRole           any          `json:"author_role"`
+			ThreadState          string       `json:"thread_state"`
+			CreatedAt            string       `json:"created_at"`
+			VersionMax           int          `json:"version_max"`
+			Resuming             bool         `json:"resuming"`
+			PreviewAttachmentIDs []int64      `json:"preview_attachment_ids"`
+			Excerpt              string       `json:"excerpt"`
+			HasImages            bool         `json:"has_images"`
+			HasText              bool         `json:"has_text"`
+			HasFiles             bool         `json:"has_files"`
+			Spaces               *[]string    `json:"spaces,omitempty"`
+			AllSpaces            *bool        `json:"all_spaces,omitempty"`
+			ContextProjects      *[]string    `json:"context_projects,omitempty"`
+		}{
+			ID:                   after.ID,
+			ThreadID:             after.ThreadID,
+			ThreadSubject:        after.ThreadSubject,
+			OriginThreadID:       after.OriginThreadID,
+			OriginThreadSubject:  after.OriginThreadSubject,
+			IsOrigin:             after.IsOrigin,
+			AccessMode:           after.AccessMode,
+			AttachedThreads:      after.AttachedThreads,
+			AttachedCount:        after.AttachedCount,
+			Title:                after.Title,
+			Nature:               after.Nature,
+			Audience:             after.Audience,
+			DeckState:            after.DeckState,
+			Round:                after.Round,
+			ToReview:             after.ToReview,
+			Blocks:               after.Blocks,
+			ActivityAt:           after.ActivityAt,
+			SeenAt:               after.SeenAt,
+			News:                 after.News,
+			State:                after.State,
+			Comment:              bComment,
+			OpenedAt:             after.OpenedAt,
+			FiledAt:              after.FiledAt,
+			ArchivedAt:           after.ArchivedAt,
+			Pinned:               after.Pinned,
+			PinnedAt:             after.PinnedAt,
+			PinnedBy:             bPinnedBy,
+			Author:               after.Author,
+			AuthorRole:           after.AuthorRole,
+			ThreadState:          after.ThreadState,
+			CreatedAt:            after.CreatedAt,
+			VersionMax:           after.VersionMax,
+			Resuming:             after.Resuming,
+			PreviewAttachmentIDs: after.PreviewAttachmentIDs,
+			Excerpt:              after.Excerpt,
+			HasImages:            after.HasImages,
+			HasText:              after.HasText,
+			HasFiles:             after.HasFiles,
+			Spaces:               after.Spaces,
+			AllSpaces:            after.AllSpaces,
+			ContextProjects:      after.ContextProjects,
+		}
 		assertSameWire(t, "deckInboxItem.toJSON/"+tc.name, before, after)
 	}
 }

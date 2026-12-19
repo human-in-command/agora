@@ -81,6 +81,13 @@ func (r *ContentRepo) AppendThreadMessageWithReply(
 	return msgID, nil
 }
 
+func systemMessageEventDataBytes(eventData json.RawMessage) []byte {
+	if len(eventData) == 0 {
+		return nil
+	}
+	return []byte(eventData)
+}
+
 func (r *ContentRepo) AppendThreadSystemMessage(
 	ctx context.Context,
 	thread domain.ThreadSummary,
@@ -88,18 +95,11 @@ func (r *ContentRepo) AppendThreadSystemMessage(
 	causedBySession *int64,
 	content string,
 	event string,
-	eventData any,
+	eventData json.RawMessage,
 	now time.Time,
 ) (int64, error) {
 	q := QuerierFromContext(ctx, r.pool)
-	var rawEventData []byte
-	if eventData != nil {
-		var err error
-		rawEventData, err = json.Marshal(eventData)
-		if err != nil {
-			return 0, fmt.Errorf("marshal system message event_data: %w", err)
-		}
-	}
+	rawEventData := systemMessageEventDataBytes(eventData)
 	var evPtr *string
 	if event != "" {
 		evPtr = &event
@@ -130,13 +130,10 @@ func (r *ContentRepo) AppendThreadSystemMessage(
 	return msgID, nil
 }
 
-func (r *ContentRepo) UpdateMessageEventData(ctx context.Context, messageID int64, eventData map[string]any) error {
+func (r *ContentRepo) UpdateMessageEventData(ctx context.Context, messageID int64, eventData json.RawMessage) error {
 	q := QuerierFromContext(ctx, r.pool)
-	rawEventData, err := json.Marshal(eventData)
-	if err != nil {
-		return fmt.Errorf("marshal message %d event_data: %w", messageID, err)
-	}
-	_, err = q.Exec(ctx, `UPDATE messages SET event_data = $1 WHERE id = $2`, rawEventData, messageID)
+	rawEventData := systemMessageEventDataBytes(eventData)
+	_, err := q.Exec(ctx, `UPDATE messages SET event_data = $1 WHERE id = $2`, rawEventData, messageID)
 	if err != nil {
 		return fmt.Errorf("update message %d event_data: %w", messageID, err)
 	}

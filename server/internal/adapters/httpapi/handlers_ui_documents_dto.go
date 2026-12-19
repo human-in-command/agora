@@ -35,13 +35,13 @@ type deckInboxItemJSON struct {
 	SeenAt               any          `json:"seen_at"`
 	News                 deckNewsJSON `json:"news"`
 	State                string       `json:"state"`
-	Comment              any          `json:"comment"`
+	Comment              *string      `json:"comment"`
 	OpenedAt             any          `json:"opened_at"`
 	FiledAt              any          `json:"filed_at"`
 	ArchivedAt           any          `json:"archived_at"`
 	Pinned               bool         `json:"pinned"`
 	PinnedAt             any          `json:"pinned_at"`
-	PinnedBy             any          `json:"pinned_by"`
+	PinnedBy             *string      `json:"pinned_by"`
 	Author               string       `json:"author"`
 	AuthorRole           any          `json:"author_role"`
 	ThreadState          string       `json:"thread_state"`

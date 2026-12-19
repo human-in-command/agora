@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -310,8 +311,12 @@ func (s *ContentService) markDeckReadyAndAnnounce(ctx context.Context, thread do
 	if updated.Round > 1 {
 		content = fmt.Sprintf("%s marked %q ready for review (round %d)", whoName, updated.Title, updated.Round)
 	}
+	rawEventData, err := marshalEventDataMap(eventData)
+	if err != nil {
+		return SetDeckReadyResult{}, err
+	}
 	if _, err := s.repo.AppendThreadSystemMessage(
-		ctx, thread, &agentID, sessionID, content, "document", eventData, now,
+		ctx, thread, &agentID, sessionID, content, "document", rawEventData, now,
 	); err != nil {
 		return SetDeckReadyResult{}, err
 	}
@@ -425,7 +430,7 @@ func (s *ContentService) GetBlockDetail(ctx context.Context, actor domain.Actor,
 type DeckSystemEvent struct {
 	CausedByAgent int64
 	Content       string
-	EventData     any
+	EventData     json.RawMessage
 	Now           time.Time
 }
 

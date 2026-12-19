@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -62,7 +63,7 @@ func (r *deckLifecycleRepo) GetThreadSummary(_ context.Context, threadID int64) 
 	return domain.ThreadSummary{ID: threadID}, nil
 }
 
-func (r *deckLifecycleRepo) AppendThreadSystemMessage(_ context.Context, _ domain.ThreadSummary, _ *int64, _ *int64, _ string, _ string, _ any, _ time.Time) (int64, error) {
+func (r *deckLifecycleRepo) AppendThreadSystemMessage(_ context.Context, _ domain.ThreadSummary, _ *int64, _ *int64, _ string, _ string, _ json.RawMessage, _ time.Time) (int64, error) {
 	r.messageCalls++
 	return r.nextMsgID, r.messageErr
 }
@@ -87,7 +88,7 @@ func TestArchiveDeckWritesMarkersAndMessageTogether(t *testing.T) {
 	msgID, err := svc.ArchiveDeck(context.Background(), 3, 9, &now, &who, DeckSystemEvent{
 		CausedByAgent: 5,
 		Content:       `operator archived "Deck"`,
-		EventData:     map[string]any{"archive_doc": "archiver"},
+		EventData:     json.RawMessage(`{"archive_doc":"archiver"}`),
 		Now:           now,
 	})
 
@@ -160,7 +161,7 @@ func TestPinDeckWritesLinkAndMessageTogether(t *testing.T) {
 	msgID, err := svc.PinDeck(context.Background(), 9, 3, &now, &who, DeckSystemEvent{
 		CausedByAgent: 5,
 		Content:       `operator pinned "Deck"`,
-		EventData:     map[string]any{"epingle_doc": "epingler"},
+		EventData:     json.RawMessage(`{"epingle_doc":"epingler"}`),
 		Now:           now,
 	})
 

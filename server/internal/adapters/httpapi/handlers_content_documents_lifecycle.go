@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -67,18 +68,23 @@ func (rt *Router) handleDocumentArchiveToggle(w http.ResponseWriter, r *http.Req
 		opVal = "archiver"
 		msgText = fmt.Sprintf("%s archived %q", whoName, doc.Title)
 	}
+	rawEventData, err := json.Marshal(documentArchiveEvent{
+		ArchiveDoc: opVal,
+		Document:   docID,
+		Fil:        threadID,
+		Par:        "humain",
+		Qui:        whoName,
+		Titre:      doc.Title,
+	})
+	if err != nil {
+		WriteError(w, r, rt.deps.Logger, fmt.Errorf("marshal document archive event: %w", err))
+		return
+	}
 	mid, err := rt.deps.Content.ArchiveDocument(r.Context(), threadID, docID, archAt, archBy, app.DocumentSystemEvent{
 		CausedByAgent: actorAgentID,
 		Content:       msgText,
-		EventData: documentArchiveEvent{
-			ArchiveDoc: opVal,
-			Document:   docID,
-			Fil:        threadID,
-			Par:        "humain",
-			Qui:        whoName,
-			Titre:      doc.Title,
-		},
-		Now: now,
+		EventData:     rawEventData,
+		Now:           now,
 	})
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)

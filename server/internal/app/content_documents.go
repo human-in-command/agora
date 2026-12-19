@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -42,8 +43,19 @@ type ReplaceDocumentResult struct {
 type DocumentSystemEvent struct {
 	CausedByAgent int64
 	Content       string
-	EventData     any
+	EventData     json.RawMessage
 	Now           time.Time
+}
+
+func marshalEventDataMap(m map[string]any) (json.RawMessage, error) {
+	if m == nil {
+		return nil, nil
+	}
+	b, err := json.Marshal(m)
+	if err != nil {
+		return nil, fmt.Errorf("marshal system message event_data: %w", err)
+	}
+	return json.RawMessage(b), nil
 }
 
 // ArchiveDocument sets or clears the archive markers of a document and records the

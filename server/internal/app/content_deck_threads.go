@@ -237,8 +237,12 @@ func (s *ContentService) announceDeckAccessMode(ctx context.Context, actor domai
 		"travail":               true,
 	}
 	content := fmt.Sprintf("%s changed access mode on document #%d %q to %s", whoName, deckID, info.Title, accessMode)
+	rawEventData, err := marshalEventDataMap(eventData)
+	if err != nil {
+		return 0, err
+	}
 	return s.repo.AppendThreadSystemMessage(
-		ctx, targetSummary, actorAgentID, actorSessionID, content, "document", eventData, now,
+		ctx, targetSummary, actorAgentID, actorSessionID, content, "document", rawEventData, now,
 	)
 }
 
