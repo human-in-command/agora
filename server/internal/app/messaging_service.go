@@ -187,6 +187,17 @@ type PostMessageInput struct {
 	Replaces          []int64
 	Additional        bool
 	Confirm           bool
+	// ForAgent and ForSession are the already-resolved recipient ids of the
+	// 'for' address of a human interface post: the interface handler resolves
+	// the address with its own rules and passes the ids here.
+	ForAgent   *int64
+	ForSession *int64
+	// ViewingDoc is the document the human was viewing when posting (write-only).
+	ViewingDoc *int64
+	// AuthorParticipant adds the posting author to the thread participants
+	// inside the transaction, before the message audience is computed. Set by
+	// the human interface post handler only.
+	AuthorParticipant bool
 }
 
 // ListMessagesInput holds pagination parameters for reading thread messages.
