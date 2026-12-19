@@ -33,25 +33,25 @@ type machineBrowseRequest struct {
 // passed through as received. Fields follow the sorted JSON names, the order
 // the former map encoder used.
 type machineBrowseResponse struct {
-	ActionID   int64    `json:"action_id"`
-	Entries    any      `json:"entries"`
-	Machine    string   `json:"machine"`
-	Parent     any      `json:"parent"`
-	Path       any      `json:"path"`
-	Repository any      `json:"repository"`
-	Root       any      `json:"root"`
-	Roots      []string `json:"roots"`
-	ToApprove  any      `json:"to_approve"`
-	Tool       string   `json:"tool"`
-	Truncated  any      `json:"truncated"`
+	ActionID   int64           `json:"action_id"`
+	Entries    json.RawMessage `json:"entries"`
+	Machine    string          `json:"machine"`
+	Parent     json.RawMessage `json:"parent"`
+	Path       json.RawMessage `json:"path"`
+	Repository json.RawMessage `json:"repository"`
+	Root       json.RawMessage `json:"root"`
+	Roots      []string        `json:"roots"`
+	ToApprove  json.RawMessage `json:"to_approve"`
+	Tool       string          `json:"tool"`
+	Truncated  json.RawMessage `json:"truncated"`
 }
 
 // browseParams are the parameters the connector receives for a browse action.
 type browseParams struct {
-	Machine string `json:"machine"`
-	Path    any    `json:"path"`
-	Reread  bool   `json:"reread"`
-	Tool    string `json:"tool"`
+	Machine string  `json:"machine"`
+	Path    *string `json:"path"`
+	Reread  bool    `json:"reread"`
+	Tool    string  `json:"tool"`
 }
 
 // browseTarget is the machine and installation a browse runs on.
@@ -110,22 +110,19 @@ func (rt *Router) handleUIMachinesBrowse(w http.ResponseWriter, r *http.Request)
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	entries := resMap["entries"]
-	if entries == nil {
-		entries = []any{}
-	}
+	entries := rawOrDefault(resMap["entries"], json.RawMessage("[]"))
 	WriteJSON(w, http.StatusOK, machineBrowseResponse{
 		ActionID:   actionID,
 		Entries:    entries,
 		Machine:    machineName,
-		Parent:     resMap["parent"],
-		Path:       resMap["path"],
-		Repository: resMap["repository"],
-		Root:       resMap["root"],
+		Parent:     rawOrDefault(resMap["parent"], json.RawMessage("null")),
+		Path:       rawOrDefault(resMap["path"], json.RawMessage("null")),
+		Repository: rawOrDefault(resMap["repository"], json.RawMessage("null")),
+		Root:       rawOrDefault(resMap["root"], json.RawMessage("null")),
 		Roots:      target.roots,
-		ToApprove:  resMap["to_approve"],
+		ToApprove:  rawOrDefault(resMap["to_approve"], json.RawMessage("null")),
 		Tool:       target.instTool,
-		Truncated:  resMap["truncated"],
+		Truncated:  rawOrDefault(resMap["truncated"], json.RawMessage("null")),
 	})
 }
 
@@ -185,20 +182,30 @@ func (rt *Router) loadBrowseTarget(ctx context.Context, actor domain.Actor, mach
 	return t, nil
 }
 
+func rawOrDefault(v, fallback json.RawMessage) json.RawMessage {
+	if len(v) == 0 {
+		return fallback
+	}
+	return v
+}
+
 func extractDeclaredRoots(capsRaw []byte) []string {
 	if len(capsRaw) == 0 {
 		return []string{}
 	}
-	var caps map[string]any
+	var caps struct {
+		Roots   []string `json:"roots"`
+		Racines []string `json:"racines"`
+	}
 	if err := json.Unmarshal(capsRaw, &caps); err != nil {
 		return []string{}
 	}
-	for _, key := range []string{"roots", "racines"} {
-		if arr, ok := caps[key].([]any); ok {
-			out := make([]string, 0, len(arr))
-			for _, item := range arr {
-				if s, ok := item.(string); ok && strings.TrimSpace(s) != "" {
-					out = append(out, strings.TrimSpace(s))
+	for _, list := range [][]string{caps.Roots, caps.Racines} {
+		if list != nil {
+			out := make([]string, 0, len(list))
+			for _, item := range list {
+				if trimmed := strings.TrimSpace(item); trimmed != "" {
+					out = append(out, trimmed)
 				}
 			}
 			return out
@@ -212,7 +219,8 @@ func extractDeclaredRoots(capsRaw []byte) []string {
 func (rt *Router) requestBrowseAction(ctx context.Context, actor domain.Actor, body machineBrowseRequest, machineName string, t browseTarget) (int64, error) {
 	params := browseParams{Machine: machineName, Reread: body.Reread, Tool: t.instTool}
 	if body.Path != nil && strings.TrimSpace(*body.Path) != "" {
-		params.Path = strings.TrimSpace(*body.Path)
+		p := strings.TrimSpace(*body.Path)
+		params.Path = &p
 	}
 	paramsBytes, err := json.Marshal(params)
 	if err != nil {
@@ -291,9 +299,11 @@ func (rt *Router) awaitBrowseAction(ctx context.Context, actionID int64, wait ti
 
 // settleBrowseResult turns the final action state into the host's listing, a
 // timeout (after cancelling a request nobody took) or a refusal.
-func (rt *Router) settleBrowseResult(ctx context.Context, state string, resultRaw []byte, actionID int64, machineName string) (map[string]any, error) {
+func (rt *Router) settleBrowseResult(ctx context.Context, state string, resultRaw []byte, actionID int64, machineName string) (map[string]json.RawMessage, error) {
 	if state == domain.ActionStateRequested {
-		cancelRes, _ := json.Marshal(map[string]any{"detail": "host did not respond in time"})
+		cancelRes, _ := json.Marshal(struct {
+			Detail string `json:"detail"`
+		}{Detail: "host did not respond in time"})
 		_, _ = rt.deps.DB.Exec(ctx, `
 			UPDATE actions
 			SET state = 'cancelled', result = $1, finished_at = $2
@@ -308,17 +318,23 @@ func (rt *Router) settleBrowseResult(ctx context.Context, state string, resultRa
 			"Verify that the connector is running and retry.",
 		)
 	}
-	var resMap map[string]any
+	var resMap map[string]json.RawMessage
 	if len(resultRaw) > 0 {
 		_ = json.Unmarshal(resultRaw, &resMap)
 	}
 	if resMap == nil {
-		resMap = map[string]any{}
+		resMap = map[string]json.RawMessage{}
 	}
 	if state != domain.ActionStateDone {
-		detail, _ := resMap["detail"].(string)
-		if detail == "" {
-			detail, _ = resMap["error"].(string)
+		var detail string
+		for _, k := range []string{"detail", "error"} {
+			if raw := resMap[k]; len(raw) > 0 {
+				var s string
+				if json.Unmarshal(raw, &s) == nil && s != "" {
+					detail = s
+					break
+				}
+			}
 		}
 		if detail == "" {
 			detail = state

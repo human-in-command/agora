@@ -7,6 +7,13 @@ import (
 	"odea/shared/apiv3"
 )
 
+// machineLaunchesElsewhereResponse is the updated launches_elsewhere flag of a machine.
+type machineLaunchesElsewhereResponse struct {
+	ID                int64  `json:"id"`
+	LaunchesElsewhere bool   `json:"launches_elsewhere"`
+	Machine           string `json:"machine"`
+}
+
 // handleUISetMachineLaunchesElsewhere says whether the agents of a machine may launch
 // sessions on its owner's other machines. Only the owner decides, signed in to the
 // interface.
@@ -45,9 +52,9 @@ func (rt *Router) handleUISetMachineLaunchesElsewhere(w http.ResponseWriter, r *
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{
-		"id":                 m.ID,
-		"machine":            m.Name,
-		"launches_elsewhere": *body.LaunchesElsewhere,
+	WriteJSON(w, http.StatusOK, machineLaunchesElsewhereResponse{
+		ID:                m.ID,
+		LaunchesElsewhere: *body.LaunchesElsewhere,
+		Machine:           m.Name,
 	})
 }
