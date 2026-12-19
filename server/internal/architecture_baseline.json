@@ -46,6 +46,15 @@
     "server/internal/adapters/httpapi/handlers_content.go": {
       "github.com/jackc/pgx/v5": 1
     },
+    "server/internal/adapters/httpapi/handlers_content_deck_context.go": {
+      "github.com/jackc/pgx/v5": 1
+    },
+    "server/internal/adapters/httpapi/handlers_content_deck_reads.go": {
+      "github.com/jackc/pgx/v5": 1
+    },
+    "server/internal/adapters/httpapi/handlers_content_deck_review_exit.go": {
+      "github.com/jackc/pgx/v5": 1
+    },
     "server/internal/adapters/httpapi/handlers_ui.go": {
       "github.com/jackc/pgx/v5": 1
     },
@@ -92,7 +101,12 @@
     "server/internal/adapters/httpapi/handlers_admin_console.go": 0,
     "server/internal/adapters/httpapi/handlers_admin_telemetry.go": 0,
     "server/internal/adapters/httpapi/handlers_command_usage.go": 0,
-    "server/internal/adapters/httpapi/handlers_content.go": 37,
+    "server/internal/adapters/httpapi/handlers_content.go": 19,
+    "server/internal/adapters/httpapi/handlers_content_deck_context.go": 4,
+    "server/internal/adapters/httpapi/handlers_content_deck_feedback.go": 2,
+    "server/internal/adapters/httpapi/handlers_content_deck_feedback_lookup.go": 2,
+    "server/internal/adapters/httpapi/handlers_content_deck_reads.go": 8,
+    "server/internal/adapters/httpapi/handlers_content_deck_review_exit.go": 2,
     "server/internal/adapters/httpapi/handlers_content_proposals.go": 5,
     "server/internal/adapters/httpapi/handlers_content_proposals_accept.go": 6,
     "server/internal/adapters/httpapi/handlers_content_proposals_dto.go": 0,
@@ -281,7 +295,11 @@
     "server/internal/adapters/httpapi/handlers_admin_console.go": 0,
     "server/internal/adapters/httpapi/handlers_admin_telemetry.go": 0,
     "server/internal/adapters/httpapi/handlers_command_usage.go": 0,
-    "server/internal/adapters/httpapi/handlers_content.go": 12,
+    "server/internal/adapters/httpapi/handlers_content.go": 4,
+    "server/internal/adapters/httpapi/handlers_content_deck_context.go": 1,
+    "server/internal/adapters/httpapi/handlers_content_deck_feedback.go": 1,
+    "server/internal/adapters/httpapi/handlers_content_deck_feedback_summary.go": 1,
+    "server/internal/adapters/httpapi/handlers_content_deck_review_exit.go": 2,
     "server/internal/adapters/httpapi/handlers_content_proposals.go": 0,
     "server/internal/adapters/httpapi/handlers_content_proposals_accept.go": 0,
     "server/internal/adapters/httpapi/handlers_content_proposals_dto.go": 0,
@@ -289,7 +307,7 @@
     "server/internal/adapters/httpapi/handlers_content_blocks_correct.go": 1,
     "server/internal/adapters/httpapi/handlers_content_blocks_dto.go": 0,
     "server/internal/adapters/httpapi/handlers_content_decks.go": 0,
-    "server/internal/adapters/httpapi/handlers_content_decks_dto.go": 2,
+    "server/internal/adapters/httpapi/handlers_content_decks_dto.go": 1,
     "server/internal/adapters/httpapi/handlers_content_decks_lifecycle.go": 3,
     "server/internal/adapters/httpapi/handlers_content_documents_dto.go": 1,
     "server/internal/adapters/httpapi/handlers_content_documents_lifecycle.go": 1,
@@ -449,7 +467,7 @@
     "server/internal/adapters/httpapi/for_you_spaces.go": 2,
     "server/internal/adapters/httpapi/ui_recent.go": 1
   },
-  "httpapi_untyped_maps_total": 304,
+  "httpapi_untyped_maps_total": 300,
   "large_files": {
     "connector/cmd/odea/connector.go": 1002,
     "connector/cmd/odea/main.go": 686,
@@ -479,7 +497,7 @@
     "server/cmd/odea-migrate/migrator.go": 800,
     "server/cmd/odea-migrate/schema.go": 1753,
     "server/cmd/odea-server/main.go": 657,
-    "server/internal/adapters/httpapi/handlers_content.go": 1565,
+    "server/internal/adapters/httpapi/handlers_content.go": 871,
     "server/internal/adapters/httpapi/handlers_ui.go": 729
   },
   "legacy_parity_files": [
