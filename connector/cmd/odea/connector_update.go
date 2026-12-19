@@ -280,7 +280,7 @@ func updateLoop(c *connector.Connector, ch state.Paths, shut func(), log func(st
 		checkForUpdate(c, ch, shut, log, deliverer)
 		select {
 		case <-wakeup:
-			log("update: served version announced by Odea: checking right away")
+			log("update: woken (version announced by Odea or authentication refused): checking right away")
 		case <-time.After(betweenUpdates):
 		}
 	}

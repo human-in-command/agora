@@ -193,6 +193,8 @@ type Connector struct {
 	// saidUpdate / updateWake: see said_update.go.
 	saidUpdate string
 	updateWake chan struct{}
+	// refused: the 401 series that wakes the update loop (auth_refused.go).
+	refused authRefusals
 	// immediate wake of SessionsLoop at declaration, delivery or action.
 	wakeSessionsCh chan struct{}
 	rereadSessions atomic.Bool

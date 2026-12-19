@@ -75,6 +75,10 @@ func (c *Connector) keepAccount(f func() (any, error)) (any, error) {
 		return nil, r
 	}
 	v, err := f()
+	if c.refused.after(time.Now(), err) {
+		c.Journal("authentication refused repeatedly: checking for an update right away")
+		c.wakeUpdate()
+	}
 	switch c.account.after(time.Now(), err) {
 	case "coupe":
 		c.Journal("account disabled: " + err.Error() + " — machine and agents stopped; " +
