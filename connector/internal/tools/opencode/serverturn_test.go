@@ -289,3 +289,19 @@ func TestOwnServerNeedsThePassword(t *testing.T) {
 		t.Fatal("a wrong password is refused")
 	}
 }
+
+// A book dropped at the end of a turn is not made again by a late hand of that turn.
+func TestBookIsNotRecreatedAfterTheTurnEnded(t *testing.T) {
+	t.Parallel()
+	a := &Agent{}
+	if a.bookFor("t1", nil, "k") == nil {
+		t.Fatal("a live turn has a book")
+	}
+	a.dropBook("t1")
+	if a.bookFor("t1", nil, "k") != nil || len(a.books) != 0 {
+		t.Fatal("the book of an ended turn came back")
+	}
+	if a.bookFor("t2", nil, "k") == nil {
+		t.Fatal("another turn is not concerned")
+	}
+}

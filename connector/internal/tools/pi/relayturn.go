@@ -198,7 +198,7 @@ func (t *relayTurn) pump(r *bufio.Reader) {
 // seen: one engine line — a hand entering, or the end of the turn.
 func (t *relayTurn) seen(line string) {
 	if userMessageLine(line) {
-		for _, h := range markersIn(line) {
+		for _, h := range turnspine.MarkersIn(line) {
 			turnspine.ConfirmHand(&t.a.Core, t.hands, h.Hand)
 		}
 	}

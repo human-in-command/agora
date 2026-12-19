@@ -15,7 +15,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -29,12 +28,10 @@ const (
 	pollLimit        = 10 // messages read at a new step: the last ones only
 )
 
-var markerIDRe = regexp.MustCompile(`^[0-9A-Za-z_.-]+$`)
-
 var steerSpec = turnspine.SteerSpec{
 	Header:      turnspine.BatchHeader,
 	Text:        turnspine.SteerText,
-	MarkerID:    markerIDRe,
+	MarkerID:    turnspine.MarkerIDRe,
 	ConfirmWait: steerConfirmWait,
 }
 
@@ -87,6 +84,9 @@ func (a *Agent) bookFor(key string, steered map[string][]string, convKey string)
 	if a.books == nil {
 		a.books = map[string]*turnspine.HandBook{}
 	}
+	if a.ended[key] {
+		return nil // the turn is over: its book is gone for good
+	}
 	b := a.books[key]
 	if b == nil {
 		b = turnspine.NewHandBook()
@@ -100,6 +100,10 @@ func (a *Agent) dropBook(key string) {
 	a.smu.Lock()
 	delete(a.books, key)
 	delete(a.polling, key)
+	if a.ended == nil {
+		a.ended = map[string]bool{}
+	}
+	a.ended[key] = true
 	a.smu.Unlock()
 }
 
@@ -309,6 +313,9 @@ func (a *Agent) SteerWaiting(key string) bool {
 	steered := ev.Steered
 	a.Mu.Unlock()
 	book := a.bookFor(tk, steered, key)
+	if book == nil {
+		return false
+	}
 	if !turnspine.SteerWaiting(&a.Core, key, p, book, steerSpec) {
 		return false
 	}
@@ -328,18 +335,27 @@ func (a *Agent) startPolling(tk, key string, book *turnspine.HandBook) {
 	}
 	a.polling[tk] = true
 	a.smu.Unlock()
+	// idle: the book is empty and the flag cleared in one step under smu, so a hand added
+	// meanwhile either shows in the book here or finds the flag cleared and starts a poll.
+	idle := func() bool {
+		a.smu.Lock()
+		defer a.smu.Unlock()
+		if len(book.IDs()) > 0 {
+			return false
+		}
+		delete(a.polling, tk)
+		return true
+	}
 	a.SpineInBackground(func() {
-		defer func() {
-			a.smu.Lock()
-			delete(a.polling, tk)
-			a.smu.Unlock()
-		}()
 		for {
 			p, _, _ := a.livePort(key)
 			if p == nil {
+				a.smu.Lock()
+				delete(a.polling, tk)
+				a.smu.Unlock()
 				return // the turn is over: its end settles the hands
 			}
-			if len(book.IDs()) == 0 {
+			if idle() {
 				return
 			}
 			for hand := range p.EnteredHands() {
@@ -371,7 +387,7 @@ func (a *Agent) finishSteers(key, tk string, steered map[string][]string, output
 	book := a.books[tk]
 	a.smu.Unlock()
 	if book == nil && len(steered) > 0 {
-		book = a.bookFor(tk, steered, key)
+		book = a.bookFor(tk, steered, key) // nil only when the turn is already over
 	}
 	if book != nil {
 		turnspine.FinishSteers(&a.Core, book, &outputPort{output: output})

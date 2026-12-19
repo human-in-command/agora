@@ -73,6 +73,7 @@ type Agent struct {
 	smu     sync.Mutex
 	books   map[string]*turnspine.HandBook // the hands of the turns in flight, by turn key
 	polling map[string]bool
+	ended   map[string]bool      // turn keys whose book is gone
 	reads   map[string]*stepRead // the step-driven readings of the turn of each conversation
 }
 

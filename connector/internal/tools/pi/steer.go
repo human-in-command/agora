@@ -34,20 +34,6 @@ func steerLine(hand, text string) string {
 	return string(b)
 }
 
-// steerText (pure): the text handed to the running turn.
-func steerText(hand, header string, ids, texts []string) string {
-	return turnspine.SteerText(hand, header, ids, texts)
-}
-
-// handMarker (pure): `[odea-hand:<hand> msgs:<id,id>]`.
-func handMarker(hand string, ids []string) string { return turnspine.HandMarker(hand, ids) }
-
-// markersIn (pure): the hands whose marker the text carries, in the order met.
-func markersIn(s string) []handSeen { return turnspine.MarkersIn(s) }
-
-// handSeen: a marker found in the turn's events.
-type handSeen = turnspine.HandSeen
-
 // enteredIDs (pure): the message ids whose marker appears in the user messages of
 // a turn's recorded event stream — what the session has really received.
 func enteredIDs(output string) map[string]bool {
@@ -56,7 +42,7 @@ func enteredIDs(output string) map[string]bool {
 		if !userMessageLine(line) {
 			continue
 		}
-		for _, h := range markersIn(line) {
+		for _, h := range turnspine.MarkersIn(line) {
 			for _, id := range h.IDs {
 				out[id] = true
 			}
@@ -165,7 +151,7 @@ func handsIn(output string) map[string]bool {
 		if !userMessageLine(line) {
 			continue
 		}
-		for _, h := range markersIn(line) {
+		for _, h := range turnspine.MarkersIn(line) {
 			out[h.Hand] = true
 		}
 	}

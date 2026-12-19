@@ -189,7 +189,7 @@ func ServerTurnMain(argv []string) int {
 	defer signal.Stop(sig)
 
 	pw := os.Getenv(passwordEnv)
-	var srv *exec.Cmd
+	var srv *serverProc
 	url := ""
 	if pw != "" && o.serverFile != "" {
 		srv, url = startServer(o, pw, stop)
@@ -249,7 +249,7 @@ var listenLine = regexp.MustCompile(`listening on (http://127\.0\.0\.1:[0-9]+)`)
 // startServer: `opencode serve` on a port the server chooses itself (it says which),
 // proved to be OUR server before anything is sent to it: it answers 401 without the
 // turn's password and 200 with it. nil when it does not come up.
-func startServer(o helperOptions, pw string, stop <-chan struct{}) (*exec.Cmd, string) {
+func startServer(o helperOptions, pw string, stop <-chan struct{}) (*serverProc, string) {
 	cmd := exec.Command(o.bin, serveArgs()...)
 	logs := maskedWriter(os.Stderr, pw) // the server's own log never shows the password
 	cmd.Stderr, cmd.Env = logs, append(os.Environ(), userEnv+"="+serverUser)
@@ -260,6 +260,7 @@ func startServer(o helperOptions, pw string, stop <-chan struct{}) (*exec.Cmd, s
 	cmd.WaitDelay = turnspine.OutputsWait
 	if err := cmd.Start(); err != nil {
 		_ = outW.Close()
+		_ = logs.Close()
 		fmt.Fprintln(os.Stderr, "opencode relay: server did not start:", err)
 		return nil, ""
 	}
@@ -277,10 +278,12 @@ func startServer(o helperOptions, pw string, stop <-chan struct{}) (*exec.Cmd, s
 			}
 		}
 	}()
-	fail := func(why string) (*exec.Cmd, string) {
+	proc := &serverProc{cmd: cmd, outW: outW, logs: logs}
+	fail := func(why string) (*serverProc, string) {
 		fmt.Fprintln(os.Stderr, "opencode relay:", why)
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
+		proc.closeOutputs()
 		return nil, ""
 	}
 	var url string
@@ -298,7 +301,21 @@ func startServer(o helperOptions, pw string, stop <-chan struct{}) (*exec.Cmd, s
 	if writeFileAtomic(o.serverFile, b) != nil {
 		return fail("server file not written")
 	}
-	return cmd, url
+	return proc, url
+}
+
+// serverProc: the server's command and the writers its output goes through.
+type serverProc struct {
+	cmd  *exec.Cmd
+	outW io.Closer
+	logs io.Closer
+}
+
+// closeOutputs: once the server has exited, its output pipe is closed (the reader of its
+// lines ends) and the masker of its log writes what it still holds.
+func (s *serverProc) closeOutputs() {
+	_ = s.outW.Close()
+	_ = s.logs.Close()
 }
 
 // ownServer: whether what answers at `url` knows the password of this turn — and
@@ -373,8 +390,10 @@ func finishServer(o helperOptions, url, pw string, runFailed bool, stop <-chan s
 		case <-time.After(time.Second):
 		}
 	}
-	if err != nil {
-		return // no complete record: the connector decides nothing from it
+	if err != nil || (!runFailed && !settled(msgs)) {
+		// No complete record (a reading that failed, or the server still busy when the wait
+		// ran out): the connector decides nothing from it, and gives the hands back.
+		return
 	}
 	appendAnswered(o.out, sid, msgs)
 }
@@ -410,17 +429,18 @@ func writeFileAtomic(path string, b []byte) error {
 }
 
 // stopServer: the server and the helper's files go with the run.
-func stopServer(srv *exec.Cmd, o helperOptions) {
+func stopServer(srv *serverProc, o helperOptions) {
 	if srv != nil {
-		_ = srv.Process.Signal(syscall.SIGTERM)
+		_ = srv.cmd.Process.Signal(syscall.SIGTERM)
 		done := make(chan struct{})
-		go func() { _ = srv.Wait(); close(done) }()
+		go func() { _ = srv.cmd.Wait(); close(done) }()
 		select {
 		case <-done:
 		case <-time.After(serverStopWait):
-			_ = srv.Process.Kill()
+			_ = srv.cmd.Process.Kill()
 			<-done
 		}
+		srv.closeOutputs()
 	}
 	if o.serverFile != "" {
 		_ = os.Remove(o.serverFile)

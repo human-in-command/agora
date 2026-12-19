@@ -92,12 +92,10 @@ func (a *Agent) liveTurn(key string) *relayTurn {
 
 // -- steering ----------------------------------------------------------------------------
 
-var markerIDRe = regexp.MustCompile(`^[0-9A-Za-z_.-]+$`)
-
 var steerSpec = turnspine.SteerSpec{
 	Header:      batchHeader,
-	Text:        steerText,
-	MarkerID:    markerIDRe,
+	Text:        turnspine.SteerText,
+	MarkerID:    turnspine.MarkerIDRe,
 	ConfirmWait: steerConfirmWait,
 }
 

@@ -88,6 +88,9 @@ func (b *HandBook) Restore(key string, hands map[string][]string) {
 	b.mu.Unlock()
 }
 
+// MarkerIDRe: the message ids that can travel in a hand marker.
+var MarkerIDRe = regexp.MustCompile(`^[0-9A-Za-z_.-]+$`)
+
 // SteerSpec: what a tool says of its messages.
 type SteerSpec struct {
 	// Header: the batch header of the conversation's name.
@@ -175,10 +178,17 @@ func FinishSteers[C BaseConv](c *Core[C], book *HandBook, port SteerPort) {
 	if len(pending) == 0 {
 		return
 	}
-	// A record that is not complete (the end of the run could not be read) decides nothing:
-	// the hands are neither given back nor acknowledged — the queue takes them back after
-	// the confirmation delay, and what the next reading shows entered is dropped first.
-	if c, ok := port.(interface{ Complete() bool }); ok && !c.Complete() {
+	// A record that is not complete (the end of the run could not be read) decides nothing
+	// about what entered: the hands are not acknowledged, but they are given back to the
+	// queue at once (not left held for the confirmation delay); a message the next turn's
+	// record shows entered is dropped before anything is sent again.
+	if cp, ok := port.(interface{ Complete() bool }); ok && !cp.Complete() {
+		for hand, s := range pending {
+			RecordSteered(c, s.Key, hand, nil)
+			if q, ok := c.Queues.ByKey(s.Key).(InTurnHandoff); ok {
+				q.ReleaseInTurn(hand)
+			}
+		}
 		return
 	}
 	seen := port.EnteredHands()
