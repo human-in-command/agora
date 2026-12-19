@@ -5682,9 +5682,36 @@ export interface UiInstallationCodeResponse {
   machine?: string;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.uiLoginItem */
+export interface UiLoginItem {
+  at: string;
+  browser: string;
+  display_name: string | null;
+  id: number;
+  ip: string;
+  login: string | null;
+  method: string;
+  new_ip: boolean;
+  ok: boolean;
+  origin: string;
+  seen_at: string | null;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.uiLoginResponseJSON */
 export interface UiLoginResponseJSON {
   user: UiUserJSON;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiLoginSeenResponse */
+export interface UiLoginSeenResponse {
+  id: number;
+  ok: boolean;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiLoginsResponse */
+export interface UiLoginsResponse {
+  all: boolean;
+  items: UiLoginItem[] | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiLogoutResponse */
@@ -6485,6 +6512,26 @@ export interface UiRecentResponse {
   server_time: string;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.uiReconnectItem */
+export interface UiReconnectItem {
+  awaiting_code: boolean;
+  created_at: string;
+  expires_at: string;
+  id: string;
+  machine_id: number | null;
+  message: string;
+  step: string;
+  tool: string;
+  url: string;
+  user_code: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiReconnectsResponse */
+export interface UiReconnectsResponse {
+  count: number;
+  items: UiReconnectItem[] | null;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.uiSessionActionRef */
 export interface UiSessionActionRef {
   id: number;
@@ -6708,6 +6755,57 @@ export interface UiTeamAgentOwnerJSON {
 export interface UiTeamAgentsJSON {
   team: AvailabilityTeamJSON;
   items: UiTeamAgentItemJSON[] | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiTelemetryAcceptedResponse */
+export interface UiTelemetryAcceptedResponse {
+  accepted: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiTelemetryBack */
+export interface UiTelemetryBack {
+  routes: UiTelemetryRouteStat[] | null;
+  total_errors?: number;
+  total_requests?: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiTelemetryEmptyObject */
+export interface UiTelemetryEmptyObject {}
+
+/** Go: odea/server/internal/adapters/httpapi.uiTelemetryFrontServer */
+export interface UiTelemetryFrontServer {
+  par_genre_vue: UiTelemetryKindViewCount[] | null;
+  recents: (Record<string, Untyped> | null)[] | null;
+  total_evenements: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiTelemetryKindViewCount */
+export interface UiTelemetryKindViewCount {
+  count: number;
+  kind: string;
+  view: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiTelemetryRouteStat */
+export interface UiTelemetryRouteStat {
+  avg_ms: number;
+  count: number;
+  errors: number;
+  max_ms: number;
+  p50_ms: number;
+  p95_ms: number;
+  route: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.uiTelemetrySnapshot */
+export interface UiTelemetrySnapshot {
+  back: UiTelemetryBack;
+  front_serveur: UiTelemetryFrontServer;
+  journal?: string;
+  server_time: string;
+  seuils?: UiTelemetryEmptyObject;
+  systeme?: UiTelemetryEmptyObject;
+  uptime_s: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.uiTerminateBatchResponse */
@@ -7075,7 +7173,7 @@ export interface Routes {
   'GET /api/v3/ui/handoffs/{handoff_id}/handoff-note': UiHandoffNoteResponse;
   'GET /api/v3/ui/incidents': IncidentsListJSON;
   'GET /api/v3/ui/launch': LaunchOffersResponseJSON;
-  'GET /api/v3/ui/logins': Record<string, Untyped> | null;
+  'GET /api/v3/ui/logins': UiLoginsResponse;
   'GET /api/v3/ui/machines': ListUIMachinesResponseJSON;
   'GET /api/v3/ui/machines/choices': Record<string, Untyped> | null;
   'GET /api/v3/ui/me': UiMeResponse;
@@ -7092,7 +7190,7 @@ export interface Routes {
   'GET /api/v3/ui/quotas/forecast': UiQuotasForecastResponse;
   'GET /api/v3/ui/quotas/history': UiQuotaHistoryResponse;
   'GET /api/v3/ui/recent': UiRecentResponse;
-  'GET /api/v3/ui/reconnects': Record<string, Untyped> | null;
+  'GET /api/v3/ui/reconnects': UiReconnectsResponse;
   'GET /api/v3/ui/reconnects/{stream_id}': ReconnectViewJSON;
   'GET /api/v3/ui/requests/{message_id}': RequestDetailResponse;
   'GET /api/v3/ui/selfdoc': AppUISelfDoc;
@@ -7104,7 +7202,7 @@ export interface Routes {
   'GET /api/v3/ui/silent-sessions': SilentSessionsResponse;
   'GET /api/v3/ui/spaces': SpacesListJSON;
   'GET /api/v3/ui/teams/{team_id}/agents': UiTeamAgentsJSON;
-  'GET /api/v3/ui/telemetry': Record<string, Untyped> | null;
+  'GET /api/v3/ui/telemetry': UiTelemetrySnapshot;
   'GET /api/v3/ui/threads': ListThreadsPayload;
   'GET /api/v3/ui/threads/{thread_id}': ThreadDetailResponse;
   'GET /api/v3/ui/threads/{thread_id}/attachments': AttachmentListResponse;
@@ -7285,7 +7383,7 @@ export interface Routes {
   'POST /api/v3/ui/login': UiLoginResponseJSON;
   'POST /api/v3/ui/login/passkey/options': PasskeyLoginOptionsResponseJSON;
   'POST /api/v3/ui/login/passkey/verify': PasskeyLoginResultJSON;
-  'POST /api/v3/ui/logins/{login_id}/seen': Record<string, Untyped> | null;
+  'POST /api/v3/ui/logins/{login_id}/seen': UiLoginSeenResponse;
   'POST /api/v3/ui/logout': UiLogoutResponse;
   'POST /api/v3/ui/machines/browse': MachineBrowseResponse;
   'POST /api/v3/ui/machines/choices': MachineChoiceJSON;
@@ -7335,8 +7433,8 @@ export interface Routes {
   'POST /api/v3/ui/setup': UiSetupResponseJSON;
   'POST /api/v3/ui/spaces': SpaceJSON;
   'POST /api/v3/ui/teams/{team_id}/members': TeamMemberAddedJSON;
-  'POST /api/v3/ui/telemetry': Record<string, Untyped> | null;
-  'POST /api/v3/ui/telemetry/reset': Record<string, Untyped> | null;
+  'POST /api/v3/ui/telemetry': UiTelemetryAcceptedResponse;
+  'POST /api/v3/ui/telemetry/reset': UiTelemetrySnapshot;
   'POST /api/v3/ui/threads': ThreadJSON;
   'POST /api/v3/ui/threads/{thread_id}/attachments': AttachmentUploadResponse;
   'POST /api/v3/ui/threads/{thread_id}/attachments/{attachment_id}/archive': AttachmentArchiveResponse;
