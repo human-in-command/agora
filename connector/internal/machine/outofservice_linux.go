@@ -81,31 +81,34 @@ func OutsideService(cmd []string, unit string) []string {
 	if _, err := lookPathFunc(cmd[0]); err != nil {
 		return cmd
 	}
+	// The probe's addition must be carryable before probing: without it the
+	// launch would run in other conditions than the probe, and the probe
+	// would have run for nothing.
+	run := userRuntimeDir()
+	envBin := ""
+	if run != "" {
+		var err error
+		if envBin, err = lookPathFunc("env"); err != nil {
+			return cmd
+		}
+	}
 	exe, ok := scopeAvailable()
 	if !ok {
 		return cmd
 	}
 	out := OutOfServiceCommand(exe, cmd, unit)
-	if run := userRuntimeDir(); run != "" {
-		// The addition must reach the launch too; if it cannot be
-		// carried, leave as is rather than wrap in other conditions.
-		envBin, err := lookPathFunc("env")
-		if err != nil {
-			return cmd
-		}
+	if run != "" {
 		out = prefixEnv(envBin, out, run)
 	}
 	return out
 }
 
 // prefixEnv (pure): `argv` prefixed by `envBin` and the XDG_RUNTIME_DIR
-// assignment of `run` ("" carries nothing). `env` execs the command — same
-// PID, same outputs — so the addition reaches systemd-run and the tool it
-// runs, exactly like the probe's environment (userSystemdEnv).
+// assignment of `run`. `env` execs the command — same PID, same outputs —
+// so the addition reaches systemd-run and the tool it runs, exactly like
+// the probe's environment (userSystemdEnv). Callers pass a found binary and
+// a non-empty `run`.
 func prefixEnv(envBin string, argv []string, run string) []string {
-	if envBin == "" || run == "" {
-		return argv
-	}
 	out := make([]string, 0, len(argv)+2)
 	out = append(out, envBin, "XDG_RUNTIME_DIR="+run)
 	return append(out, argv...)

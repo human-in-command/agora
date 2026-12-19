@@ -16,6 +16,10 @@ func TestJournalCauseIsShort(t *testing.T) {
 		"context deadline exceeded " + said:                    "time limit reached (",
 		"cursor-agent: no JSON result (" + said + ") (code 1)": "no result from the tool, code 1 (",
 		"launch: systemd-run: Failed to connect to bus: Connection refused (code 1)": "systemd-run failure, code 1 (",
+		// Negative: a bus failure without systemd-run in the line can come
+		// from another tool — it stays a network failure.
+		"tool: Failed to connect to bus: Connection refused (code 1)": "network failure, code 1 (",
+		"dial tcp: connect: connection refused (code 1)":              "network failure, code 1 (",
 		said: "unrecognized error (error of 17 characters",
 	} {
 		got := JournalCause(cause)

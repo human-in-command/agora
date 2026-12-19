@@ -16,10 +16,10 @@ var knownCauses = []struct {
 	name string
 	re   *regexp.Regexp
 }{
-	// First: a launch wrapper's own failure (systemd-run cannot reach the
-	// user manager) is not the tool's error — and its "Connection refused"
-	// would otherwise match "network failure" below (#1069).
-	{"systemd-run failure", regexp.MustCompile(`(?i)failed to connect to (?:the )?bus\b|\bsystemd-run\b`)},
+	// First: a launch wrapper's own failure is not the tool's error. Only a
+	// line naming systemd-run counts — a bus failure alone ("Failed to
+	// connect to bus") can come from another tool (#1069).
+	{"systemd-run failure", regexp.MustCompile(`(?i)\bsystemd-run\b`)},
 	{"MCP server failure", regexp.MustCompile(`(?i)project mcp in|headershelper|\bmcp (?:server|config)`)},
 	{"quota or rate limit", regexp.MustCompile(`(?i)rate[-_ ]?limit|quota|usage limit|hit your limit|weekly limit|` +
 		`out of credits|insufficient credits|credit balance|too many requests|free-models-per-day|` +
