@@ -124,12 +124,10 @@ func (rt *Router) handleUIForYou(w http.ResponseWriter, r *http.Request) {
 	timer.mark("build_json")
 	unapprovedRepos := rt.loadForYouUnapprovedRepositories(r.Context(), actor.UserID)
 	timer.mark("unapproved_repos")
-	payload["unapproved_repositories"] = unapprovedRepos
-	if badge, ok := payload["badge"].(int); ok {
-		payload["badge"] = badge + len(unapprovedRepos)
-	}
+	payload.UnapprovedRepositories = unapprovedRepos
+	payload.Badge += len(payload.UnapprovedRepositories)
 	// The work/personal context filter: the other context's items leave the lists and the badge.
-	filterForYouByContext(payload, contextMode)
+	filterForYouByContext(&payload, contextMode)
 	WriteJSON(w, http.StatusOK, payload)
 	timer.mark("write_json")
 }

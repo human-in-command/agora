@@ -34,6 +34,18 @@ Odea is developed trunk-based: every change travels on a short-lived branch and 
 
 If `main` moved while the PR is open, rebase or merge `main` into the branch and push again; never force-push anything but your own PR branch.
 
+## Checks Are Not Bypassed
+
+The `No Bypass` workflow (job `Checks Not Bypassed`) runs `tools/no_bypass.py` on `pull_request`. The workflow checks out the base commit, so the script and its lists come from the base, and reads the pull request only as data through git. A pull request can still rewrite the workflow file itself: review is what stops it, so a pull request that touches `no-bypass.yml` or `tools/no_bypass*` is never merged on a green check alone. The check fails when the change:
+
+- raises a ceiling or adds an exception entry (`architecture_baseline.json`, `architecture-ceilings.json`, the frozen constants of `architecture.test.mjs`, `// typecheck-ceiling:` lines, `tools/leak-gate-allow.txt`), or deletes or moves one of those files. An existing entry never goes up; a new one (a split or renamed file) is accepted while its category total does not go up (`forbidden_imports`: while its folder and import pair was already allowed);
+- removes more tests than it adds, or adds more test skips or silencers (`t.Skip`, `test.skip`, `nolint`, `@ts-ignore`, ...) than it removes. A renamed test counts as neither. Explain a legitimate case (a test removed with its function, a Windows-only `t.Skip`) in a `## Test changes` section of the PR description; by design, a one-line section waives it;
+- modifies or deletes a released migration;
+- adds a Go module, `replace`, `tool`, `use` or GitHub Action without a `## Dependency` section;
+- touches the check or what configures it (`tools/no_bypass*.py`, `tools/pr_title.py`, `tools/leak_gate.py`, `tools/screens_typecheck.py`, the `ci.yml` and `no-bypass.yml` workflows, `.golangci.yml`), reuses its name in another workflow, or adds `continue-on-error: true` or `if: false` to a workflow.
+
+Fix the cause. The maintainer alone accepts a ceiling, a migration or a change to the check itself, with the `guard-exception` label, then re-runs the job; an agent never sets, requests or removes it. The label is a convention (all agents share one GitHub account), not an access control.
+
 ## Publication Gate
 
 Anything that leaves the machine — a push, a pull request, an issue, a comment, a release — is public and may be indexed for good.

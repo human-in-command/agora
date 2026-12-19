@@ -11,7 +11,7 @@ Which directory holds what, and where a new piece of logic belongs. The principl
 | `shared/` | Go package and `capabilities.yaml` shared by server and connector through `go.work` | — |
 | `web/` | Zero-bundler ES modules (`js/`), CSS tokens (`odea.css`), PWA service worker (`pwa/sw.js`) | [architecture §1.2](../docs/reference/architecture.md), [themes](../docs/reference/themes.md), [screens.md](screens.md) |
 | `tests/` | Frontend pure-logic and WCAG tests (`front/`), contract tests (`contract/`) | — |
-| `tools/` | `leak_gate.py` (hygiene gate), `odea-publier` (connector signing), `install-git-hooks` | [release](release.md) |
+| `tools/` | `leak_gate.py` (hygiene gate), `no_bypass.py` (refuses a change that weakens a check), `odea-publier` (connector signing), `install-git-hooks` | [release](release.md) |
 | `site/` | Static showcase website (GitHub Pages) | — |
 | `docs/` | Architecture, ADRs, engineering principles, themes | — |
 

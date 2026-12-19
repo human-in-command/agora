@@ -1,0 +1,17 @@
+# Routes of the code that answer something other than JSON (a file, a stream, a
+# redirect): the web-contract program has no type for them. Frozen: a new route that
+# writes no JSON fails CI, and so does a listed route that now writes JSON (delete its
+# line). Check: cd server && go run ./cmd/odea-webcontract -openapi api/openapi.v3.yaml
+DELETE /api/v3/connector/permissions/{id}
+DELETE /api/v3/connector/sessions/{session_id}/delivery
+GET /api/v3/capabilities.md
+GET /api/v3/installer
+GET /api/v3/onboarding
+GET /api/v3/onboarding/odea/downloads/{filename}
+GET /api/v3/onboarding/odea/{version}/{target}
+GET /api/v3/threads/{thread_id}/attachments/{attachment_id}
+GET /api/v3/threads/{thread_id}/attachments/{attachment_id}/thumbnail
+GET /api/v3/ui/events
+GET /api/v3/ui/sw.js
+GET /api/v3/ui/threads/{thread_id}/attachments/{attachment_id}
+GET /api/v3/ui/threads/{thread_id}/attachments/{attachment_id}/thumbnail

@@ -36,7 +36,6 @@ _LENIENT_TITLE_RE = re.compile(
     r"^(?P<type>[a-z]+)(?:\([^)]+\))?(?P<breaking>!)?:\s+(?P<rest>.+)$"
 )
 _TRAILING_ISSUE_RE = re.compile(r"^(?P<summary>.+?)\s+\(#(?P<issue>\d+)\)$")
-_BREAKING_HEADING_RE = re.compile(r"(?im)^##[ \t]+Breaking[ \t]*\r?$")
 _NEXT_HEADING_RE = re.compile(r"(?m)^#{1,6}[ \t]+")
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
@@ -91,19 +90,23 @@ def parse_title(title: str, *, allow_scope: bool = False) -> ParsedTitle | None:
     )
 
 
-def extract_breaking_section(body: str) -> str:
-    """Return the cleaned text under `## Breaking`, or empty string if absent/empty."""
+def extract_section(body: str, heading: str) -> str:
+    """Return the cleaned text under `## <heading>`, or empty string if absent/empty."""
     if not body:
         return ""
-    match = _BREAKING_HEADING_RE.search(body)
+    match = re.search(rf"(?im)^##[ \t]+{re.escape(heading)}[ \t]*\r?$", body)
     if not match:
         return ""
 
     after = body[match.end() :]
     next_heading = _NEXT_HEADING_RE.search(after)
     section = after[: next_heading.start()] if next_heading else after
-    cleaned = _HTML_COMMENT_RE.sub("", section).strip()
-    return cleaned
+    return _HTML_COMMENT_RE.sub("", section).strip()
+
+
+def extract_breaking_section(body: str) -> str:
+    """Return the cleaned text under `## Breaking`, or empty string if absent/empty."""
+    return extract_section(body, "Breaking")
 
 
 def validate_pr(title: str, body: str) -> list[str]:

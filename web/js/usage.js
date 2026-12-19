@@ -1,4 +1,3 @@
-// typecheck-ceiling: 19
 /*
  * Odea v2 — usage.js: the Consumption (`/usage`) investigation screen.
  * Top compact provider ribbon, extended periods + custom date range, explicit metric
@@ -10,6 +9,7 @@
  */
 
 /** @template {keyof import('../../tests/front/types/api.generated.js').Routes} R @typedef {import('../../tests/front/types/api.generated.js').Reply<R>} Reply */
+/** @typedef {import('../../tests/front/types/api.js').QuotaAccount} QuotaAccount */
 import { tn, tp } from './i18n-pure.js';
 import { formatInteger, formatShortDayTime } from './formats-pure.js';
 import { $, ago, api, afterAction, appendAll, modelBadge, clear, errorBox, h, modelLabel, doSessionName } from './core.js';
@@ -51,7 +51,9 @@ function readStore(key) { try { return localStorage.getItem(key); } catch (e) { 
 function writeStore(key, v) { try { localStorage.setItem(key, v); } catch (e) { /* ignore */ } }
 
 /** @type {Reply<'GET /api/v3/ui/usage'> | null} */
+/** @type {Reply<'GET /api/v3/ui/usage'> | null} */
 let usage = null;
+/** @type {{ accounts: QuotaAccount[], at: number } | null} */
 let quotas = null;
 let quotasRead = null;
 const storedPreset = readStore(WINDOW_STORE);
@@ -62,6 +64,7 @@ let rangeOpen = false;
 let rangeErr = '';
 const storedMetric = readStore(METRIC_STORE);
 let wantedMetric = USAGE_METRICS.includes(storedMetric) ? storedMetric : 'quota', metric = wantedMetric; // chosen, shown
+/** @type {Record<string, string[]>} */
 let filters = {};
 let split = readStore(SPLIT_STORE) || 'level';
 let picked = null;
@@ -91,7 +94,7 @@ export async function loadUsage(full, opts) {
       chosenProvider: chosenProvider(),
     });
     /** @type {Reply<'GET /api/v3/ui/usage'>} */
-    const u = await api('GET', url, undefined, opts);
+    const u = /** @type {Reply<'GET /api/v3/ui/usage'>} */ (await api('GET', url, undefined, opts));
     if (seq !== reqSeq) return;
     usage = u;
   } catch (e) {
@@ -107,8 +110,8 @@ function pointing() { return !!(frame && matchMedia('(hover: hover)').matches &&
 async function readQuotas(opts) {
   if (quotas && Date.now() - quotas.at < QUOTAS_EVERY_MS) return;
   try {
-    const q = await api('GET', '/api/v3/ui/quotas', undefined, opts);
-    quotas = { accounts: q.tool_accounts || [], at: Date.now() };
+    const q = /** @type {Extract<Reply<'GET /api/v3/ui/quotas'>, { tool_accounts?: unknown }>} */ (await api('GET', '/api/v3/ui/quotas', undefined, opts));
+    quotas = { accounts: /** @type {QuotaAccount[]} */ (/** @type {unknown} */ (q.tool_accounts || [])), at: Date.now() };
   } catch (e) { return; }
   if (usage && frame && view() && view().contains(frame.body)) renderRibbon();
 }
@@ -377,7 +380,7 @@ function render() {
         onToggleLevel: (lvl) => setFilters(toggleValue(filters, 'level', lvl)),
       })),
     unreported ? h('p', { class: 'faint', text: tp('usage.calls_unreported_note', { n: tn('ss.n_sessions', unreported) }) }) : null,
-    investigationTable(sortedRows, anomCountPool, dim),
+    investigationTable(sortedRows, anomCountPool),
     secondaryRings(sortedRows),
   ] : [
     renderInvestigationKpis({
@@ -485,15 +488,17 @@ function investigationRow(s, maxQuota) {
   const signalNodes = [];
   for (const a of anoms) {
     if (a.kind === 'zero_msg') {
+      const z = /** @type {{ requests?: number, tokens?: number }} */ (a);
       signalNodes.push(h('span', {
         class: 'co-sig is-bad',
-        title: tp('usage.sig_zero_msg_tip', { req: formatInteger(a.requests), tok: fmtUsage(a.tokens) }),
+        title: tp('usage.sig_zero_msg_tip', { req: formatInteger(z.requests), tok: fmtUsage(z.tokens) }),
         text: tr('usage.sig_zero_msg'),
       }));
     } else if (a.kind === 'high_ctx') {
+      const hc = /** @type {{ contextUsed?: number }} */ (a);
       signalNodes.push(h('span', {
         class: 'co-sig is-warn',
-        title: tp('usage.sig_high_ctx_tip', { ctx: fmtUsage(a.contextUsed) }),
+        title: tp('usage.sig_high_ctx_tip', { ctx: fmtUsage(hc.contextUsed) }),
         text: tr('usage.sig_high_ctx'),
       }));
     }
@@ -581,7 +586,7 @@ async function actionsList(s0) {
   return {
     titre: s.ended_at ? tp('ss.menu_ended', { nom: doSessionName(s) }) : tp('ss.menu_open', { nom: doSessionName(s) }),
     items: sessionItems(s, {
-      ouvrirFil: () => openThreadWith(s, openStrip, { fermer: closeStrip }),
+      ouvrirFil: () => openThreadWith(s),
       ajouterAFil: () => openStrip(threadAAddStrip(s, { fermer: closeStrip, apres: reread })),
       relayer: () => openStrip(handoffStrip(s, { fermer: closeStrip, apres: reread })),
       passation: s.handoff ? () => openStrip(handoffNoteStrip(s, { fermer: closeStrip })) : null,

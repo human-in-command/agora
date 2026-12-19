@@ -116,3 +116,45 @@ func gatewayListItem(gw domain.GatewayRecord, now time.Time, baseURL, code strin
 type gatewayListResponse struct {
 	Gateways []gatewayResponse `json:"gateways"`
 }
+
+// gatewayProposalResponse is the wire shape of a guest gateway proposal.
+// target_gateway_id is null for a create proposal; all other fields are always
+// present.
+type gatewayProposalResponse struct {
+	Action          domain.GatewayProposalAction    `json:"action"`
+	CreatedAt       string                          `json:"created_at"`
+	DurationH       int                             `json:"duration_h"`
+	HistoryScope    domain.GatewayHistoryScope      `json:"history_scope"`
+	ID              int64                           `json:"id"`
+	Message         string                          `json:"message"`
+	Name            string                          `json:"name"`
+	Permissions     domain.GatewayPermission        `json:"permissions"`
+	RequesterHandle string                          `json:"requester_handle"`
+	State           domain.GatewayProposalWireState `json:"state"`
+	TargetGatewayID *int64                          `json:"target_gateway_id"`
+	ThreadID        int64                           `json:"thread_id"`
+}
+
+// approveGatewayProposalResponse is returned when approving a gateway proposal.
+// Both fields are always present.
+type approveGatewayProposalResponse struct {
+	Action  domain.GatewayProposalAction `json:"action"`
+	Gateway gatewayResponse              `json:"gateway"`
+}
+
+// rejectGatewayProposalResponse is returned when rejecting a gateway proposal.
+// proposal is always present.
+type rejectGatewayProposalResponse struct {
+	Proposal gatewayProposalResponse `json:"proposal"`
+}
+
+// gatewayDocumentResponse is returned by GET /api/v3/gateway/documents/{doc_id}.
+// All fields are always present.
+type gatewayDocumentResponse struct {
+	At      string `json:"at"`
+	Author  string `json:"author"`
+	Content string `json:"content"`
+	ID      int64  `json:"id"`
+	Title   string `json:"title"`
+	Version int    `json:"version"`
+}

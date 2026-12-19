@@ -20,10 +20,12 @@ type accountMarks struct {
 	Supervised bool
 }
 
-// addTo writes the marks on the JSON of an account.
-func (m accountMarks) addTo(account map[string]any) {
-	account["zdr"] = m.ZDR.Wire()
-	account["supervised"] = m.Supervised
+// toolAccountMarksResponse is the answer of POST /api/v3/ui/tool-accounts/{account_id}/marks.
+// Every field is always present; none are nullable or optional.
+type toolAccountMarksResponse struct {
+	AccountID  int64          `json:"account_id"`
+	Supervised bool           `json:"supervised"`
+	ZDR        domain.ZDRMark `json:"zdr"`
 }
 
 // loadAccountMarks reads the marks of an owner's subscriptions, those of every owner
@@ -146,9 +148,12 @@ func (rt *Router) handleUISetToolAccountMarks(w http.ResponseWriter, r *http.Req
 		WriteError(w, r, rt.deps.Logger, err)
 		return
 	}
-	out := map[string]any{"account_id": accountID}
-	marks[accountID].addTo(out)
-	WriteJSON(w, http.StatusOK, out)
+	m := marks[accountID]
+	WriteJSON(w, http.StatusOK, toolAccountMarksResponse{
+		AccountID:  accountID,
+		Supervised: m.Supervised,
+		ZDR:        domain.ZDRMark(m.ZDR.Wire()),
+	})
 }
 
 func (rt *Router) handleSetClientZDR(w http.ResponseWriter, r *http.Request) {

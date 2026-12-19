@@ -127,3 +127,113 @@ func TestGatewayListItemLinksUsePublicURL(t *testing.T) {
 		t.Fatalf("a reader without the secrets keeps only the guide location on the public address, got %+v", hidden)
 	}
 }
+
+func TestGatewayManageResponsesWireUnchanged(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	targetID := int64(44)
+
+	formerProposal := func(p domain.GatewayProposal) map[string]any {
+		action := p.NormalizedAction()
+		out := map[string]any{
+			"id":                p.ID,
+			"thread_id":         p.ThreadID,
+			"action":            action,
+			"target_gateway_id": p.TargetGatewayID,
+			"state":             "pending_approval",
+			"name":              p.Name,
+			"duration_h":        p.DurationHours,
+			"history_scope":     p.HistoryScope(),
+			"permissions":       p.NormalizedPermissions(),
+			"requester_handle":  p.RequesterHandle,
+			"created_at":        p.CreatedAt.UTC().Format(time.RFC3339Nano),
+		}
+		if p.State == "pending" {
+			switch action {
+			case domain.GatewayProposalActionRearm:
+				out["message"] = "Gateway \"" + p.Name + "\" rearm (24h) is waiting for operator approval. No new code exists yet; the operator approves it in For you."
+			case domain.GatewayProposalActionExtend:
+				out["message"] = "Gateway \"" + p.Name + "\" extension (24h) is waiting for operator approval. The operator approves it in For you."
+			case domain.GatewayProposalActionRevoke:
+				out["message"] = "Gateway \"" + p.Name + "\" revocation is waiting for operator approval. The operator approves it in For you."
+			default:
+				out["message"] = "Gateway \"" + p.Name + "\" (24h) is waiting for operator approval. No code exists yet; the operator approves it in For you."
+			}
+		} else {
+			out["state"] = p.State
+			out["message"] = "Gateway proposal \"" + p.Name + "\" is " + p.State + "."
+		}
+		return out
+	}
+
+	proposals := map[string]domain.GatewayProposal{
+		"pending_create": {
+			ID: 1, ThreadID: 20, Action: domain.GatewayProposalActionCreate, TargetGatewayID: nil,
+			Name: "Guest <1> & co", DurationHours: 24, IncludeHistory: true,
+			Permissions: domain.GatewayPermissionReadOnly, RequesterHandle: "agent@box",
+			State: "pending", CreatedAt: now,
+		},
+		"pending_rearm": {
+			ID: 2, ThreadID: 20, Action: domain.GatewayProposalActionRearm, TargetGatewayID: &targetID,
+			Name: "Guest", DurationHours: 24, IncludeHistory: false,
+			Permissions: domain.GatewayPermissionWriteOnly, RequesterHandle: "agent@box",
+			State: "pending", CreatedAt: now,
+		},
+		"pending_extend": {
+			ID: 3, ThreadID: 20, Action: domain.GatewayProposalActionExtend, TargetGatewayID: &targetID,
+			Name: "Guest", DurationHours: 24, IncludeHistory: true,
+			Permissions: domain.GatewayPermissionReadAsk, RequesterHandle: "agent@box",
+			State: "pending", CreatedAt: now,
+		},
+		"pending_revoke": {
+			ID: 4, ThreadID: 20, Action: domain.GatewayProposalActionRevoke, TargetGatewayID: &targetID,
+			Name: "Guest", DurationHours: 24, IncludeHistory: true,
+			Permissions: domain.GatewayPermissionReadWrite, RequesterHandle: "agent@box",
+			State: "pending", CreatedAt: now,
+		},
+		"rejected": {
+			ID: 5, ThreadID: 20, Action: "", TargetGatewayID: nil,
+			Name: "Guest <X>", DurationHours: 12, IncludeHistory: false,
+			Permissions: "", RequesterHandle: "agent@box",
+			State: "rejected", CreatedAt: now,
+		},
+	}
+
+	for name, p := range proposals {
+		assertSameWire(t, name, formerProposal(p), gatewayProposalToJSON(p))
+	}
+
+	gwOut := gatewayToJSON(domain.GatewayRecord{
+		ID: 6, ThreadID: 20, Name: "Reader", CreatedBy: "louis",
+		CreatedAt: now, ExpiresAt: now.Add(24 * time.Hour), Permissions: domain.GatewayPermissionReadOnly,
+	}, now)
+	assertSameWire(t, "approve proposal",
+		map[string]any{"gateway": gwOut, "action": domain.GatewayProposalActionExtend},
+		approveGatewayProposalResponse{Gateway: gwOut, Action: domain.GatewayProposalActionExtend},
+	)
+
+	rej := proposals["rejected"]
+	assertSameWire(t, "reject proposal",
+		map[string]any{"proposal": formerProposal(rej)},
+		rejectGatewayProposalResponse{Proposal: gatewayProposalToJSON(rej)},
+	)
+
+	assertSameWire(t, "gateway document",
+		map[string]any{
+			"id":      int64(9),
+			"title":   "Plan <v1> & notes",
+			"content": "Body <tag> & text",
+			"version": 3,
+			"author":  "agent@box",
+			"at":      now.UTC().Format(time.RFC3339Nano),
+		},
+		gatewayDocumentResponse{
+			ID:      9,
+			Title:   "Plan <v1> & notes",
+			Content: "Body <tag> & text",
+			Version: 3,
+			Author:  "agent@box",
+			At:      now.UTC().Format(time.RFC3339Nano),
+		},
+	)
+}

@@ -112,7 +112,7 @@ jobs:
           python-version: "3.12"
 
       - name: Run PR title & release notes unit tests
-        run: python3 -m unittest tools/pr_title_test.py tools/release_notes_test.py tools/odea_publier_test.py tools/screens_typecheck_test.py
+        run: python3 -m unittest tools/pr_title_test.py tools/no_bypass_test.py tools/release_notes_test.py tools/odea_publier_test.py tools/screens_typecheck_test.py
 
       - name: Validate PR title and breaking section
         if: github.event_name == 'pull_request'
@@ -321,6 +321,10 @@ jobs:
       - name: Check the generated screen types are up to date
         working-directory: server
         run: go run ./cmd/odea-webcontract -check
+
+      - name: Check the OpenAPI file against the Go routes and response types
+        working-directory: server
+        run: go run ./cmd/odea-webcontract -openapi api/openapi.v3.yaml
 
       - name: Determine lint base revision
         id: base

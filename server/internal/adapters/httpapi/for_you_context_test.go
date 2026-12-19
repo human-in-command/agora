@@ -6,65 +6,71 @@ import (
 	"odea/server/internal/domain"
 )
 
-func forYouItem(id int, spaces ...string) map[string]any {
-	if spaces == nil {
-		spaces = []string{}
-	}
-	return map[string]any{"id": id, "spaces": spaces}
-}
-
-func forYouIDs(items any) []int {
-	list, _ := items.([]map[string]any)
-	out := make([]int, 0, len(list))
-	for _, it := range list {
-		out = append(out, it["id"].(int))
-	}
-	return out
+func testSpaces(keys ...string) forYouSpaces {
+	var sp forYouSpaces
+	sp.setSpaces(domain.SpaceSet{Keys: keys})
+	return sp
 }
 
 func TestFilterForYouByContext(t *testing.T) {
 	t.Parallel()
-	build := func() map[string]any {
-		return map[string]any{
-			"questions": []map[string]any{
-				forYouItem(1, "work"), forYouItem(2, "personal"), forYouItem(3, "personal", "work"), forYouItem(4),
+	deckWithSpaces := func(id int64, keys ...string) deckInboxItemJSON {
+		d := deckInboxItemJSON{ID: id}
+		d.setSpaces(domain.SpaceSet{Keys: keys})
+		return d
+	}
+	permSp := testSpaces("work")
+	build := func() *forYouPayloadJSON {
+		return &forYouPayloadJSON{
+			Questions: []forYouQuestionJSON{
+				{forYouSpaces: testSpaces("work"), RequestID: 1},
+				{forYouSpaces: testSpaces("personal"), RequestID: 2},
+				{forYouSpaces: testSpaces("personal", "work"), RequestID: 3},
+				{forYouSpaces: testSpaces(), RequestID: 4},
 			},
-			"decks":       []map[string]any{forYouItem(5, "personal")},
-			"threads":     []map[string]any{forYouItem(6, "personal"), forYouItem(7, "work")},
-			"new_logins":  []map[string]any{{"id": 8}},
-			"badge":       6, // 4 questions + 1 deck + 1 new login
-			"short_code":  false,
-			"documents":   []map[string]any{},
-			"permissions": []map[string]any{forYouItem(9, "work")},
+			Decks: []deckInboxItemJSON{
+				deckWithSpaces(5, "personal"),
+			},
+			Threads: []forYouThreadJSON{
+				{forYouThreadContext: forYouThreadContext{forYouSpaces: testSpaces("personal")}, ThreadID: 6},
+				{forYouThreadContext: forYouThreadContext{forYouSpaces: testSpaces("work")}, ThreadID: 7},
+			},
+			NewLogins: []forYouLoginJSON{{ID: 8}},
+			Badge:     6, // 4 questions + 1 deck + 1 new login
+			ShortCode: false,
+			Documents: []deckInboxItemJSON{},
+			Permissions: []permissionCard{
+				{request: &permissionRequestCard{forYouSpaces: &permSp, RequestID: "9"}},
+			},
 		}
 	}
 
 	all := build()
 	filterForYouByContext(all, domain.SpaceKeyAll)
-	if got := forYouIDs(all["questions"]); len(got) != 4 || all["badge"] != 6 {
-		t.Fatalf("no filter: questions %v badge %v, want 4 questions and badge 6", got, all["badge"])
+	if len(all.Questions) != 4 || all.Badge != 6 {
+		t.Fatalf("no filter: questions %d badge %d, want 4 questions and badge 6", len(all.Questions), all.Badge)
 	}
 
 	work := build()
 	filterForYouByContext(work, "work")
-	if got := forYouIDs(work["questions"]); len(got) != 3 || got[0] != 1 || got[1] != 3 || got[2] != 4 {
-		t.Errorf("work: questions %v, want [1 3 4]", got)
+	if len(work.Questions) != 3 || work.Questions[0].RequestID != 1 || work.Questions[1].RequestID != 3 || work.Questions[2].RequestID != 4 {
+		t.Errorf("work: questions %+v, want [1 3 4]", work.Questions)
 	}
-	if got := forYouIDs(work["decks"]); len(got) != 0 {
-		t.Errorf("work: decks %v, want none", got)
+	if len(work.Decks) != 0 {
+		t.Errorf("work: decks %+v, want none", work.Decks)
 	}
-	if got := forYouIDs(work["threads"]); len(got) != 1 || got[0] != 7 {
-		t.Errorf("work: threads %v, want [7] (not a badge bucket)", got)
+	if len(work.Threads) != 1 || work.Threads[0].ThreadID != 7 {
+		t.Errorf("work: threads %+v, want [7] (not a badge bucket)", work.Threads)
 	}
-	if got := forYouIDs(work["permissions"]); len(got) != 1 {
-		t.Errorf("work: permissions %v, want [9]", got)
+	if len(work.Permissions) != 1 {
+		t.Errorf("work: permissions %+v, want [9]", work.Permissions)
 	}
-	if nl, _ := work["new_logins"].([]map[string]any); len(nl) != 1 {
-		t.Errorf("work: account alerts must stay, got %v", work["new_logins"])
+	if len(work.NewLogins) != 1 {
+		t.Errorf("work: account alerts must stay, got %+v", work.NewLogins)
 	}
 	// One personal question and one personal deck leave the badge; the hidden thread does not count.
-	if work["badge"] != 4 {
-		t.Errorf("work: badge %v, want 4", work["badge"])
+	if work.Badge != 4 {
+		t.Errorf("work: badge %d, want 4", work.Badge)
 	}
 }
 
@@ -75,9 +81,9 @@ func TestFilterForYouByContextProjectAlerts(t *testing.T) {
 	both := []string{"personal", "work"}
 	empty := []string{}
 	allSpaces := true
-	build := func() map[string]any {
-		return map[string]any{
-			"project_alerts": []forYouProjectAlertJSON{
+	build := func() *forYouPayloadJSON {
+		return &forYouPayloadJSON{
+			ProjectAlerts: []forYouProjectAlertJSON{
 				{ID: 1, Spaces: &work},
 				{ID: 2, Spaces: &personal},
 				{ID: 3, Spaces: &both},
@@ -85,16 +91,12 @@ func TestFilterForYouByContextProjectAlerts(t *testing.T) {
 				{ID: 5, Spaces: &personal, AllSpaces: &allSpaces},
 				{ID: 6, Spaces: &empty},
 			},
-			"badge": 6,
+			Badge: 6,
 		}
 	}
-	ids := func(payload map[string]any) []int64 {
-		list, ok := payload["project_alerts"].([]forYouProjectAlertJSON)
-		if !ok {
-			return nil
-		}
-		out := make([]int64, 0, len(list))
-		for _, a := range list {
+	ids := func(payload *forYouPayloadJSON) []int64 {
+		out := make([]int64, 0, len(payload.ProjectAlerts))
+		for _, a := range payload.ProjectAlerts {
 			out = append(out, a.ID)
 		}
 		return out
@@ -113,8 +115,8 @@ func TestFilterForYouByContextProjectAlerts(t *testing.T) {
 
 	all := build()
 	filterForYouByContext(all, domain.SpaceKeyAll)
-	if got := ids(all); !eq(got, 1, 2, 3, 4, 5, 6) || all["badge"] != 6 {
-		t.Fatalf("no filter: project_alerts %v badge %v, want all 6 and badge 6", got, all["badge"])
+	if got := ids(all); !eq(got, 1, 2, 3, 4, 5, 6) || all.Badge != 6 {
+		t.Fatalf("no filter: project_alerts %v badge %d, want all 6 and badge 6", got, all.Badge)
 	}
 
 	workPayload := build()
@@ -122,8 +124,8 @@ func TestFilterForYouByContextProjectAlerts(t *testing.T) {
 	if got := ids(workPayload); !eq(got, 1, 3, 4, 5, 6) {
 		t.Errorf("work: project_alerts %v, want [1 3 4 5 6] (personal-only alert hidden)", got)
 	}
-	if workPayload["badge"] != 5 {
-		t.Errorf("work: badge %v, want 5 (one hidden project alert)", workPayload["badge"])
+	if workPayload.Badge != 5 {
+		t.Errorf("work: badge %d, want 5 (one hidden project alert)", workPayload.Badge)
 	}
 
 	personalPayload := build()
@@ -131,8 +133,8 @@ func TestFilterForYouByContextProjectAlerts(t *testing.T) {
 	if got := ids(personalPayload); !eq(got, 2, 3, 4, 5, 6) {
 		t.Errorf("personal: project_alerts %v, want [2 3 4 5 6] (work-only alert hidden)", got)
 	}
-	if personalPayload["badge"] != 5 {
-		t.Errorf("personal: badge %v, want 5 (one hidden project alert)", personalPayload["badge"])
+	if personalPayload.Badge != 5 {
+		t.Errorf("personal: badge %d, want 5 (one hidden project alert)", personalPayload.Badge)
 	}
 }
 
