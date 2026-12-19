@@ -726,10 +726,43 @@ export interface BlockAttachmentResponse {
   type: string;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.blockChangedResponse */
+export interface BlockChangedResponse {
+  block: BlockResponse;
+  woken: string[] | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.blockCorrectedResponse */
+export interface BlockCorrectedResponse {
+  block: BlockResponse;
+  proposal: ProposalDetailResponse;
+  woken: string[] | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.blockCreatedResponse */
+export interface BlockCreatedResponse {
+  block: BlockResponse;
+  document_id: number;
+  id: number;
+  position: number;
+  round: number;
+  type: string;
+  version: number;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.blockPreviousVerdictResponse */
 export interface BlockPreviousVerdictResponse {
   status: string;
   version: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.blockRemarkCreatedResponse */
+export interface BlockRemarkCreatedResponse {
+  anchor_resumed?: boolean;
+  block_id: number;
+  remark: RemarkResponse;
+  replies_to?: number;
+  woken: string[] | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.blockResponse */
@@ -766,6 +799,30 @@ export interface BlockResponse {
   title: string | null;
   type: string;
   version: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.blockVersionItem */
+export interface BlockVersionItem {
+  archived: boolean;
+  at: string;
+  attachment: number | null;
+  by: ActorIdentityResponse;
+  caption: string | null;
+  content: string | null;
+  operation: string;
+  piece_id: number | null;
+  position: number;
+  proposal: number | null;
+  status: string | null;
+  version: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.blockVersionsResponse */
+export interface BlockVersionsResponse {
+  block: BlockResponse;
+  items: BlockVersionItem[] | null;
+  total: number;
+  versions: BlockVersionItem[] | null;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.breadcrumbResponse */
@@ -1118,7 +1175,7 @@ export interface DeckDetailResponse {
   to_review: number;
   human_state: DeckHumanState;
   feedback?: DeckFeedbackLookup;
-  refs?: Record<string, Untyped>;
+  refs?: TextRefsResponse;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.deckFeedbackActionResponse */
@@ -1319,6 +1376,31 @@ export interface DeckReadyResponse {
   round: number;
   blocks: number;
   files: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.deckRemarkItem */
+export interface DeckRemarkItem {
+  anchor: Untyped;
+  anchor_state: string | null;
+  anchor_version: number | null;
+  author: ActorIdentityResponse;
+  block: number | null;
+  block_id: number | null;
+  body: string;
+  created_at: string;
+  id: number;
+  resolved_at: string | null;
+  resolved_by: string;
+  thread_id: number;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.deckRemarkListResponse */
+export interface DeckRemarkListResponse {
+  has_more: boolean;
+  items: DeckRemarkItem[] | null;
+  next_cursor: string | null;
+  refs?: TextRefsResponse;
+  total: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.deckResponse */
@@ -1546,7 +1628,7 @@ export interface DocumentDetailResponse {
   secret_like: Untyped[] | null;
   content?: string;
   human_state: DocumentHumanState;
-  refs?: Record<string, Untyped>;
+  refs?: TextRefsResponse;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.documentHumanState */
@@ -2354,6 +2436,31 @@ export interface GatewayResponse {
   state: string;
   thread_id: number;
   to_send?: string | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.globalRemarkCreatedResponse */
+export interface GlobalRemarkCreatedResponse {
+  document_id: number;
+  remark: GlobalRemarkResponse;
+  woken: string[] | null;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.globalRemarkResponse */
+export interface GlobalRemarkResponse {
+  anchor: Untyped;
+  anchor_state: string | null;
+  anchor_version: number | null;
+  at: string;
+  author: ActorIdentityResponse;
+  block: number | null;
+  block_id: number | null;
+  body: string;
+  by: ActorIdentityResponse;
+  created_at: string;
+  id: number;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  round: number;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.guestAccessResponse */
@@ -4345,6 +4452,12 @@ export interface ReleaseAnnouncementPayload {
   announcement: AnnouncementReleasedJSON;
 }
 
+/** Go: odea/server/internal/adapters/httpapi.remarkResolutionResponse */
+export interface RemarkResolutionResponse {
+  already: boolean;
+  remark: RemarkResponse;
+}
+
 /** Go: odea/server/internal/adapters/httpapi.remarkResponse */
 export interface RemarkResponse {
   anchor: Untyped;
@@ -4781,6 +4894,34 @@ export interface TerminateSessionResponseJSON {
   action_id: number;
   session_id: number;
   mode: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.textRefDocument */
+export interface TextRefDocument {
+  thread_id: number;
+  thread_title: string;
+  title: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.textRefMessage */
+export interface TextRefMessage {
+  author: string;
+  created_at?: string;
+  thread_id: number;
+  thread_title: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.textRefThread */
+export interface TextRefThread {
+  title: string;
+}
+
+/** Go: odea/server/internal/adapters/httpapi.textRefsResponse */
+export interface TextRefsResponse {
+  decks?: Record<string, TextRefDocument>;
+  documents?: Record<string, TextRefDocument>;
+  messages?: Record<string, TextRefMessage>;
+  threads?: Record<string, TextRefThread>;
 }
 
 /** Go: odea/server/internal/adapters/httpapi.threadAccessJSON */
@@ -6825,11 +6966,11 @@ export interface Routes {
   'GET /api/v3/threads/{thread_id}/attachments/{attachment_id}/token': AttachmentTokenResponse;
   'GET /api/v3/threads/{thread_id}/blocks/{block_id}': BlockResponse;
   'GET /api/v3/threads/{thread_id}/blocks/{block_id}/proposals': ProposalListResponse;
-  'GET /api/v3/threads/{thread_id}/blocks/{block_id}/versions': Record<string, Untyped> | null;
+  'GET /api/v3/threads/{thread_id}/blocks/{block_id}/versions': BlockVersionsResponse;
   'GET /api/v3/threads/{thread_id}/decisions': ThreadDecisionListResponse;
   'GET /api/v3/threads/{thread_id}/decks': DeckListResponse;
   'GET /api/v3/threads/{thread_id}/decks/{document_id}': DeckDetailResponse;
-  'GET /api/v3/threads/{thread_id}/decks/{document_id}/remarks': Record<string, Untyped> | null;
+  'GET /api/v3/threads/{thread_id}/decks/{document_id}/remarks': DeckRemarkListResponse;
   'GET /api/v3/threads/{thread_id}/decks/{document_id}/threads': DeckThreadsResponse;
   'GET /api/v3/threads/{thread_id}/documents': DocumentListResponse;
   'GET /api/v3/threads/{thread_id}/documents/{document_id}': DocumentDetailResponse;
@@ -6890,12 +7031,12 @@ export interface Routes {
   'GET /api/v3/ui/threads/{thread_id}/attachments/{attachment_id}/preview': AttachmentPreviewFallbackResponse | AttachmentPreviewImageResponse | AttachmentPreviewPDFResponse | AttachmentPreviewRefusalResponse | AttachmentPreviewUnavailableKindResponse | AttachmentPreviewVideoResponse | AttachmentPreviewZipResponse;
   'GET /api/v3/ui/threads/{thread_id}/attachments/{attachment_id}/token': AttachmentTokenResponse;
   'GET /api/v3/ui/threads/{thread_id}/blocks/{block_id}': BlockResponse;
-  'GET /api/v3/ui/threads/{thread_id}/blocks/{block_id}/versions': Record<string, Untyped> | null;
+  'GET /api/v3/ui/threads/{thread_id}/blocks/{block_id}/versions': BlockVersionsResponse;
   'GET /api/v3/ui/threads/{thread_id}/candidates': Record<string, Untyped> | null;
   'GET /api/v3/ui/threads/{thread_id}/decisions': ThreadDecisionListResponse;
   'GET /api/v3/ui/threads/{thread_id}/decks': DeckListResponse;
   'GET /api/v3/ui/threads/{thread_id}/decks/{document_id}': DeckDetailResponse;
-  'GET /api/v3/ui/threads/{thread_id}/decks/{document_id}/remarks': Record<string, Untyped> | null;
+  'GET /api/v3/ui/threads/{thread_id}/decks/{document_id}/remarks': DeckRemarkListResponse;
   'GET /api/v3/ui/threads/{thread_id}/decks/{document_id}/threads': DeckThreadsResponse;
   'GET /api/v3/ui/threads/{thread_id}/documents': DocumentListResponse;
   'GET /api/v3/ui/threads/{thread_id}/documents/{document_id}': DocumentDetailResponse;
@@ -6990,22 +7131,22 @@ export interface Routes {
   'POST /api/v3/threads/{thread_id}/attachments/{attachment_id}/restore': AttachmentArchiveResponse;
   'POST /api/v3/threads/{thread_id}/blocks/{block_id}/archive': BlockResponse;
   'POST /api/v3/threads/{thread_id}/blocks/{block_id}/move': BlockResponse;
-  'POST /api/v3/threads/{thread_id}/blocks/{block_id}/proposals': Record<string, Untyped> | ProposalCreateResponse | null;
-  'POST /api/v3/threads/{thread_id}/blocks/{block_id}/remarks': Record<string, Untyped> | null;
+  'POST /api/v3/threads/{thread_id}/blocks/{block_id}/proposals': BlockCorrectedResponse | ProposalCreateResponse;
+  'POST /api/v3/threads/{thread_id}/blocks/{block_id}/remarks': BlockRemarkCreatedResponse;
   'POST /api/v3/threads/{thread_id}/blocks/{block_id}/restore': BlockResponse;
-  'POST /api/v3/threads/{thread_id}/blocks/{block_id}/status': Record<string, Untyped> | null;
-  'POST /api/v3/threads/{thread_id}/blocks/{block_id}/verdict': Record<string, Untyped> | null;
+  'POST /api/v3/threads/{thread_id}/blocks/{block_id}/status': BlockChangedResponse;
+  'POST /api/v3/threads/{thread_id}/blocks/{block_id}/verdict': BlockChangedResponse;
   'POST /api/v3/threads/{thread_id}/close': ThreadJSON;
   'POST /api/v3/threads/{thread_id}/decisions': DecisionCreatedResponse;
   'POST /api/v3/threads/{thread_id}/decks': DeckResponse;
   'POST /api/v3/threads/{thread_id}/decks/{document_id}/archive': DeckLifecycleResponse;
   'POST /api/v3/threads/{thread_id}/decks/{document_id}/attach': DeckAttachResponse;
-  'POST /api/v3/threads/{thread_id}/decks/{document_id}/blocks': Record<string, Untyped> | null;
+  'POST /api/v3/threads/{thread_id}/decks/{document_id}/blocks': BlockCreatedResponse;
   'POST /api/v3/threads/{thread_id}/decks/{document_id}/detach': DeckDetachResponse;
   'POST /api/v3/threads/{thread_id}/decks/{document_id}/files': DeckFileResponse;
   'POST /api/v3/threads/{thread_id}/decks/{document_id}/pin': DeckResponse;
   'POST /api/v3/threads/{thread_id}/decks/{document_id}/ready': DeckReadyResponse;
-  'POST /api/v3/threads/{thread_id}/decks/{document_id}/remarks': Record<string, Untyped> | null;
+  'POST /api/v3/threads/{thread_id}/decks/{document_id}/remarks': GlobalRemarkCreatedResponse;
   'POST /api/v3/threads/{thread_id}/decks/{document_id}/restore': DeckResponse;
   'POST /api/v3/threads/{thread_id}/decks/{document_id}/unpin': DeckResponse;
   'POST /api/v3/threads/{thread_id}/documents': DocumentResponse;
@@ -7036,8 +7177,8 @@ export interface Routes {
   'POST /api/v3/threads/{thread_id}/proposals/{proposal_id}/reject': ProposalDecisionResponse;
   'POST /api/v3/threads/{thread_id}/proposals/{proposal_id}/withdraw': ProposalWithdrawResponse;
   'POST /api/v3/threads/{thread_id}/reject-join': ThreadJoinRejectedJSON;
-  'POST /api/v3/threads/{thread_id}/remarks/{remark_id}/reopen': Record<string, Untyped> | null;
-  'POST /api/v3/threads/{thread_id}/remarks/{remark_id}/resolve': Record<string, Untyped> | null;
+  'POST /api/v3/threads/{thread_id}/remarks/{remark_id}/reopen': RemarkResolutionResponse;
+  'POST /api/v3/threads/{thread_id}/remarks/{remark_id}/resolve': RemarkResolutionResponse;
   'POST /api/v3/threads/{thread_id}/reopen': ThreadJSON;
   'POST /api/v3/threads/{thread_id}/requests': CreateRequestPayload;
   'POST /api/v3/threads/{thread_id}/secrets': Record<string, Untyped> | null;
@@ -7123,11 +7264,11 @@ export interface Routes {
   'POST /api/v3/ui/threads/{thread_id}/attachments/{attachment_id}/restore': AttachmentArchiveResponse;
   'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/archive': BlockResponse;
   'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/move': BlockResponse;
-  'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/proposals': Record<string, Untyped> | ProposalCreateResponse | null;
-  'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/remarks': Record<string, Untyped> | null;
+  'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/proposals': BlockCorrectedResponse | ProposalCreateResponse;
+  'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/remarks': BlockRemarkCreatedResponse;
   'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/restore': BlockResponse;
-  'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/status': Record<string, Untyped> | null;
-  'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/verdict': Record<string, Untyped> | null;
+  'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/status': BlockChangedResponse;
+  'POST /api/v3/ui/threads/{thread_id}/blocks/{block_id}/verdict': BlockChangedResponse;
   'POST /api/v3/ui/threads/{thread_id}/close': ThreadJSON;
   'POST /api/v3/ui/threads/{thread_id}/decisions': DecisionCreatedResponse;
   'POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/archive': DeckLifecycleResponse;
@@ -7138,7 +7279,7 @@ export interface Routes {
   'POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/files': DeckFileResponse;
   'POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/pin': DeckResponse;
   'POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/ready': DeckReadyResponse;
-  'POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/remarks': Record<string, Untyped> | null;
+  'POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/remarks': GlobalRemarkCreatedResponse;
   'POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/restore': DeckResponse;
   'POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/sections': BlockResponse;
   'POST /api/v3/ui/threads/{thread_id}/decks/{document_id}/unpin': DeckResponse;
@@ -7171,8 +7312,8 @@ export interface Routes {
   'POST /api/v3/ui/threads/{thread_id}/proposals/{proposal_id}/accept': ProposalAcceptResponse;
   'POST /api/v3/ui/threads/{thread_id}/proposals/{proposal_id}/reject': ProposalDecisionResponse;
   'POST /api/v3/ui/threads/{thread_id}/reject-join': ThreadJoinRejectedJSON;
-  'POST /api/v3/ui/threads/{thread_id}/remarks/{remark_id}/reopen': Record<string, Untyped> | null;
-  'POST /api/v3/ui/threads/{thread_id}/remarks/{remark_id}/resolve': Record<string, Untyped> | null;
+  'POST /api/v3/ui/threads/{thread_id}/remarks/{remark_id}/reopen': RemarkResolutionResponse;
+  'POST /api/v3/ui/threads/{thread_id}/remarks/{remark_id}/resolve': RemarkResolutionResponse;
   'POST /api/v3/ui/threads/{thread_id}/reopen': ThreadJSON;
   'POST /api/v3/ui/threads/{thread_id}/requests': CreateRequestPayload;
   'POST /api/v3/ui/threads/{thread_id}/secrets': Record<string, Untyped> | null;

@@ -56,7 +56,8 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
   `go run ./cmd/odea-webcontract -check` and fails when the file differs from the Go types.
 - A screen names the route it reads on its `api()` call: `/** @type {Reply<'GET /api/v3/ui/usage'>} */`,
   with a `Reply` typedef importing the generated file. `tests/front/web-contract.test.mjs` checks that
-  the named route is the one the call reads.
+  the named route is the one the call reads. A response kept in a module variable carries the type of its
+  route too: `/** @type {Reply<'GET /api/v3/ui/usage'> | null} */ let usage = null;`.
 - Mapping: a pointer, slice or map may encode as `null` (`T | null`, `T[] | null`); `omitempty` and
   `omitzero` make the key optional; `time.Time` is a `string`; a named string type with constants is the
   union of its values; an interface with an unexported method is the union of the package types that

@@ -50,6 +50,7 @@ const HIGH_REQUEST_THRESHOLD = 250;
 function readStore(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
 function writeStore(key, v) { try { localStorage.setItem(key, v); } catch (e) { /* ignore */ } }
 
+/** @type {Reply<'GET /api/v3/ui/usage'> | null} */
 let usage = null;
 let quotas = null;
 let quotasRead = null;

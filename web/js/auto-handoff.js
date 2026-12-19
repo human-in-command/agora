@@ -31,6 +31,7 @@ import {
 const POLL_MS = 60000;
 const PATH = '/api/v3/ui/settings/auto-handoff';
 
+/** @type {Reply<'GET /api/v3/ui/settings/auto-handoff'> | null} */
 let setting = null;     // the last response read
 let error = null;      // the last failure of an action, said in the menu
 let whError = null;    // inline validation error for the warm hibernation form
