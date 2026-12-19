@@ -198,8 +198,8 @@ func longSession(n int) []map[string]any {
 	var l []map[string]any
 	for i := 0; i < n; i++ {
 		id := fmt.Sprintf("msg_%05d", i)
-		switch {
-		case i == 10:
+		switch i {
+		case 10:
 			l = append(l, map[string]any{"info": map[string]any{"id": id, "role": "user"},
 				"parts": []map[string]string{{"type": "text", "text": "[odea-hand:9-1 msgs:77]\n\nhello"}}})
 		default:
