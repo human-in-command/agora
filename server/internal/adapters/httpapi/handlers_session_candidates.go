@@ -112,11 +112,7 @@ func guestGatewayAccess(evtData map[string]json.RawMessage) *guestAccessResponse
 	} else if raw, ok := evtData["deadline"]; ok && len(raw) > 0 && string(raw) != "null" {
 		expiresOn = raw
 	}
-	var expiresVal any
-	if len(expiresOn) > 0 {
-		expiresVal = expiresOn
-	}
-	return &guestAccessResponse{Step: step, By: by, ExpiresOn: expiresVal}
+	return &guestAccessResponse{Step: step, By: by, ExpiresOn: expiresOn}
 }
 
 type toolOutageKey struct {

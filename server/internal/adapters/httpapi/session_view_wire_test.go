@@ -121,10 +121,27 @@ func TestGuestGatewayAccessWire(t *testing.T) {
 		"stage":     json.RawMessage(`"exit"`),
 		"who":       json.RawMessage(`"Bob & Co"`),
 		"expire_le": json.RawMessage(`null`),
-		"deadline":  json.RawMessage(`"2026-12-31"`),
+		"deadline":  json.RawMessage(`"2026-12-31 <midnight> & 00:00"`),
 	}
-	formerEN := map[string]any{"by": "Bob & Co", "expires_on": "2026-12-31", "in": nil, "step": "exit", "up_to": nil}
+	formerEN := map[string]any{"by": "Bob & Co", "expires_on": "2026-12-31 <midnight> & 00:00", "in": nil, "step": "exit", "up_to": nil}
 	assertSameWire(t, "gateway en fallback", formerEN, guestGatewayAccess(enFallback))
+
+	numDeadline := map[string]json.RawMessage{
+		"by":       json.RawMessage(`"gateway"`),
+		"stage":    json.RawMessage(`"entry"`),
+		"who":      json.RawMessage(`"Carol"`),
+		"deadline": json.RawMessage(`1735689600`),
+	}
+	formerNum := map[string]any{"by": "Carol", "expires_on": 1735689600, "in": nil, "step": "entry", "up_to": nil}
+	assertSameWire(t, "gateway numeric deadline", formerNum, guestGatewayAccess(numDeadline))
+
+	noDeadline := map[string]json.RawMessage{
+		"by":    json.RawMessage(`"gateway"`),
+		"stage": json.RawMessage(`"entry"`),
+		"who":   json.RawMessage(`"Dave"`),
+	}
+	formerNil := map[string]any{"by": "Dave", "expires_on": nil, "in": nil, "step": "entry", "up_to": nil}
+	assertSameWire(t, "gateway nil expires_on", formerNil, guestGatewayAccess(noDeadline))
 }
 
 func TestStructuralSessionLiveState(t *testing.T) {
