@@ -598,10 +598,10 @@ func TestLevelsPanelModelsOffGridDeclaredModel(t *testing.T) {
 
 // The local subscription whose provider is exactly "local": the declared
 // model carries the endpoint's id as prefix (ep0/qwen4-35b-a3b), not
-// "local/…". It is offered under that prefix, chosen first at basic and
-// standard while the local endpoint has a free place, and not chosen when
-// it is full — even though another account of the same tool declares a
-// model with the same bare name.
+// "local/…". It is offered under that prefix, chosen first at basic while the
+// local endpoint has a free place (at standard the free subscription is taken, the
+// local model serving basic only), and not chosen when it is full — even though
+// another account of the same tool declares a model with the same bare name.
 func TestLevelsPanelLocalProviderEndpointPrefix(t *testing.T) {
 	now := time.Date(2026, 1, 8, 12, 0, 0, 0, time.UTC)
 	b := levelsPanelBoard(now, map[string]float64{"anthropic": 10, "google": 10, "zai": 10})
@@ -644,12 +644,13 @@ func TestLevelsPanelLocalProviderEndpointPrefix(t *testing.T) {
 		t.Fatalf("the local account's declared model ep0/qwen4-35b-a3b is not offered: %+v", b.models)
 	}
 
-	// chosen first at basic and standard while the local endpoint has a free place
-	for _, rank := range []int{domain.BasicRank, domain.StandardRank} {
-		lv := b.panelLevel(rank)
-		if lv.Reason != "best_quota" || lv.Chosen == nil || lv.Chosen.Provider != "local" || lv.Chosen.Model != "ep0/qwen4-35b-a3b" {
-			t.Fatalf("rank %d = %+v (reason=%q), want local ep0/qwen4-35b-a3b first", rank, lv.Chosen, lv.Reason)
-		}
+	// chosen first at basic while the local endpoint has a free place; at standard the
+	// free subscription is taken, the local model serving basic only
+	if lv := b.panelLevel(domain.BasicRank); lv.Reason != "best_quota" || lv.Chosen == nil || lv.Chosen.Provider != "local" || lv.Chosen.Model != "ep0/qwen4-35b-a3b" {
+		t.Fatalf("basic = %+v (reason=%q), want local ep0/qwen4-35b-a3b first", lv.Chosen, lv.Reason)
+	}
+	if lv := b.panelLevel(domain.StandardRank); lv.Reason != "best_quota" || lv.Chosen == nil || lv.Chosen.Provider != "opencode" || lv.Chosen.Model != "opencode/muse-ember-1.1-free" {
+		t.Fatalf("standard = %+v (reason=%q), want the free opencode/muse-ember-1.1-free, not the local model", lv.Chosen, lv.Reason)
 	}
 
 	// not chosen when the local endpoint is full
