@@ -24,7 +24,7 @@ var rootFileAllowlist = map[string]string{
 }
 
 var rootDirAllowlist = map[string]bool{
-	".github": true, ".githooks": true, "connector": true, "deploy": true,
+	".github": true, ".githooks": true, "AGENT_GUIDES": true, "connector": true, "deploy": true,
 	"docs": true, "server": true, "shared": true, "site": true,
 	"tests": true, "tools": true, "web": true,
 }
@@ -33,7 +33,7 @@ var rootDirAllowlist = map[string]bool{
 func whereToPut(name string) string {
 	switch {
 	case strings.HasSuffix(name, ".md"):
-		return "docs/guides/, docs/reference/, docs/agents/ or .github/"
+		return "docs/guides/, docs/reference/, AGENT_GUIDES/ or .github/"
 	case strings.Contains(name, "docker"):
 		return "deploy/"
 	case strings.HasSuffix(name, ".json"), strings.HasSuffix(name, ".yml"), strings.HasSuffix(name, ".yaml"):

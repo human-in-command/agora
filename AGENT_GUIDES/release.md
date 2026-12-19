@@ -5,7 +5,7 @@ How changes are recorded, how a version is cut, and how connector binaries reach
 ## Versioning
 
 - [Semantic Versioning](https://semver.org/). Before `1.0.0`, a minor bump (`0.x.0`) may break the CLI or API; a patch (`0.x.y`) does not.
-- No compatibility aliases before 1.0: a rename ships atomically with all callers, docs and tests ([ADR 0001](../adr/0001-pre-1-0-no-compat-aliases.md)).
+- No compatibility aliases before 1.0: a rename ships atomically with all callers, docs and tests ([ADR 0001](../docs/adr/0001-pre-1-0-no-compat-aliases.md)).
 - The server, the image and the connector share one version, carried by the Git tag `v<version>`, placed by the PO on a green `main`.
 
 ### Test versions and stable versions
@@ -59,7 +59,7 @@ A published tag or release is never moved or rewritten: fix forward with a new p
 
 Workstations download the `odea` connector from their own Odea instance, never from a third party, and verify it before replacing themselves.
 
-- Each instance has its own Ed25519 signing key. On enrollment, the connector pins the instance's public key (trust on first use); every update is checked against the SHA-256 digest and signature, then canary self-tested with automatic rollback. Details: [SECURITY.md](../../.github/SECURITY.md#security-architecture).
+- Each instance has its own Ed25519 signing key. On enrollment, the connector pins the instance's public key (trust on first use); every update is checked against the SHA-256 digest and signature, then canary self-tested with automatic rollback. Details: [SECURITY.md](../.github/SECURITY.md#security-architecture).
 - The Docker image signs and publishes the bundled binaries into its binaries directory on first boot.
 - Outside Docker, publish with `tools/odea-publier` (stdlib Python + `openssl`):
 
