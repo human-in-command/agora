@@ -1,9 +1,6 @@
-# Web Engineering: Zero-Bundler, *-pure.js, CSS Tokens & Architecture Tests
+# Screens: Zero-Bundler Modules, Pure Logic and Refresh
 
-How the `web/` front end is built, where logic lives, and the CI guardrails that keep it lean.
-System design is in [docs/architecture.md](../reference/architecture.md) (§1.2); theme tokens in
-[docs/themes.md](../reference/themes.md). The principles are in [axioms.md](axioms.md).
-This guide does not repeat them.
+How the `web/` interface is built and the checks that keep it lean. Colors and style sheets are in [styles.md](styles.md), labels and translations in [interface-texts.md](interface-texts.md), the types of server responses in [api-contract.md](api-contract.md).
 
 ## Zero-Bundler Architecture
 
@@ -49,32 +46,6 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
   fails too until its ceiling is lowered in the same change. Never raise a ceiling, never use `@ts-nocheck`.
   Fix with JSDoc annotations or casts only; a real defect goes in a separate PR.
 
-## Generated API Types
-
-- `tests/front/types/api.generated.d.ts` is written from the Go response types by
-  `cd server && go run ./cmd/odea-webcontract`: one interface per Go type a route writes, and `Routes`,
-  the response of each JSON route keyed by its Go pattern. Never edit it by hand: CI runs
-  `go run ./cmd/odea-webcontract -check` and fails when the file differs from the Go types.
-- A screen names the route it reads on its `api()` call: `/** @type {Reply<'GET /api/v3/ui/usage'>} */`,
-  with a `Reply` typedef importing the generated file. `tests/front/web-contract.test.mjs` checks that
-  the named route is the one the call reads. A response kept in a module variable carries the type of its
-  route too: `/** @type {Reply<'GET /api/v3/ui/usage'> | null} */ let usage = null;`.
-- Mapping: a pointer, slice or map may encode as `null` (`T | null`, `T[] | null`); `omitempty` and
-  `omitzero` make the key optional; `time.Time` is a `string`; a named string type with constants is the
-  union of its values; an interface with an unexported method is the union of the package types that
-  implement it; `any`, `map[string]any` and `json.RawMessage` are `Untyped`. A type with its own
-  `MarshalJSON` declares its shape with a `WebContractType() string` method returning a constant,
-  otherwise the generator fails.
-- The `Untyped` count has a descending ceiling in `tests/front/types/api-untyped-ceiling.json`: type the
-  Go response, regenerate, and lower the ceiling in the same change.
-- `server/api/openapi.v3.yaml` stays written by hand (descriptions, parameters). CI runs
-  `go run ./cmd/odea-webcontract -openapi api/openapi.v3.yaml`: it compares the routes in both directions, then the
-  fields, requiredness and nullability of the single type each route writes. Today's differences are frozen in
-  `server/api/openapi-differences.txt`, and the routes the program cannot type (they answer a file, a stream or a
-  redirect) in `server/api/untypable-routes.txt`. A new difference or a new untypable route fails; so does a listed
-  line that no longer exists (delete it). The lists only shrink.
-- The hand-written types of `tests/front/types/api.d.ts` give way to the generated ones, screen by screen.
-
 ## SSOT Shared Helpers
 
 - `web/js/outils.js` (shared utilities), `web/js/plan-metering.js` (plan metering),
@@ -82,17 +53,6 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
 - `web/js/account-quota-pure.js`: single source of truth for account/quota rules (see #561).
 - All i18n tokens in `web/js/i18n-pure.js`; UI/date formatting in `web/js/formats-pure.js`.
   Never copy a helper into a screen module — import the SSOT module.
-
-## CSS Tokens & Theme Discipline
-
-- **All colors in CSS variables** in `web/odea.css` (growth-frozen at 2452 lines; do not append
-  screen rules there).
-- **New styles**: `web/css/<screen>.css`, ≤ **500 lines** each, linked from `index.html` after
-  `odea.css` (link order is cascade order).
-- **WCAG AA**: every token passes `tests/front/theme.test.mjs` (contrast ≥ 4.5:1, light and dark,
-  color-blind safe, gold reserved for the human).
-- **No hardcoded colors** outside token blocks; no `backdrop-filter` on text surfaces; every
-  text surface ends on an opaque token layer.
 
 ## Refresh Without Losing Focus/Filters + `odea:lang` + Pagination
 
