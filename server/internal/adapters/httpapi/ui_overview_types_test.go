@@ -33,7 +33,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 				{
 					"session_id": int64(1), "code": "w1", "role": "owner", "name": "w1", "presence": "online",
 					"presence_note": nil, "metrics": nil, "model": "m1", "effort": "high", "level": nil,
-					"requested_level": nil, "in_turn": true, "warning": nil, "agent_handle": "w1@box",
+					"requested_level": nil, "in_turn": true, "warning_code": nil, "agent_handle": "w1@box",
 					"agent_name": "w1", "owner_display_name": "Owner", "is_mine": true, "repo": "odea",
 					"agent_type": "claude-code", "color_slot": 2, "color_hex": "#fff",
 					"liaisons": []map[string]any{{"id": int64(10), "name": "pro", "organization": "Acme", "context_tags": []string{"work"}}},
@@ -49,7 +49,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 				{
 					"session_id": int64(2), "code": "p9", "role": nil, "name": "p9", "presence": nil,
 					"presence_note": nil, "metrics": nil, "model": nil, "effort": nil, "level": nil,
-					"requested_level": nil, "in_turn": nil, "warning": nil, "agent_handle": "anon",
+					"requested_level": nil, "in_turn": nil, "warning_code": nil, "agent_handle": "anon",
 					"agent_name": "anon", "owner_display_name": "Ann", "is_mine": false, "repo": "",
 					"agent_type": "codex", "color_slot": 0, "color_hex": nil,
 					"liaisons": []map[string]any{},
@@ -167,7 +167,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 				{
 					SessionID: 1, Code: "w1", Role: strPtr("owner"), Name: "w1", Presence: strPtr("online"),
 					PresenceNote: nil, Metrics: nil, Model: strPtr("m1"), Effort: strPtr("high"), Level: nil,
-					RequestedLevel: nil, InTurn: &inTurn, Warning: nil, AgentHandle: "w1@box",
+					RequestedLevel: nil, InTurn: &inTurn, WarningCode: nil, AgentHandle: "w1@box",
 					AgentName: "w1", OwnerDisplayName: "Owner", IsMine: true, Repo: "odea",
 					AgentType: "claude-code", ColorSlot: 2, ColorHex: strPtr("#fff"),
 					Liaisons: []uiOverviewSessionLiaison{{ID: 10, Name: "pro", Organization: "Acme", ContextTags: []string{"work"}}},
@@ -183,7 +183,7 @@ func TestUIOverviewPayloadJSONParity(t *testing.T) {
 				{
 					SessionID: 2, Code: "p9", Role: nil, Name: "p9", Presence: nil,
 					PresenceNote: nil, Metrics: nil, Model: nil, Effort: nil, Level: nil,
-					RequestedLevel: nil, InTurn: nil, Warning: nil, AgentHandle: "anon",
+					RequestedLevel: nil, InTurn: nil, WarningCode: nil, AgentHandle: "anon",
 					AgentName: "anon", OwnerDisplayName: "Ann", IsMine: false, Repo: "",
 					AgentType: "codex", ColorSlot: 0, ColorHex: nil,
 					Liaisons: []uiOverviewSessionLiaison{},

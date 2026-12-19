@@ -19,7 +19,7 @@ import { unfilteredPath } from './context-filter-pure.js';
 
 /** What `detailsSession` reads, for the card signature. */
 export function detailSig(s) {
-  return [formatAgentAddress(s, { shortModel: false }) || sessionAddress(s), textPresence(s), agoView(s), s.waiting, s.warning,
+  return [formatAgentAddress(s, { shortModel: false }) || sessionAddress(s), textPresence(s), agoView(s), s.waiting, s.warning_code,
     (s.liaisons || []).join(','), s.handed_off ? relayedText(s) : '', s.messages, s.recent,
     sessionDrawnThreads(s), s.state, periodLabel(), recentMin()].join('~');
 }

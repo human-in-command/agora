@@ -2,6 +2,7 @@
 // parity of the fr and en dictionaries).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const STATIC = fileURLToPath(new URL('../../web/', import.meta.url));
@@ -280,24 +281,43 @@ test('block_status events handle canonical English status keys and localize defa
   }
 });
 
-test('localizeServerText translates known server strings in FR and EN and preserves unknown text', () => {
-  try {
-    I.setAppLanguage('fr');
-    assert.equal(I.localizeServerText('Session has no active push deliverer.'), 'Cette session n’a pas de livreur actif.');
-    assert.equal(I.localizeServerText('No open session and cannot be spawned on this host.'), 'Aucune session ouverte et impossible à lancer sur cette machine.');
-    assert.equal(I.localizeServerText('Custom server message'), 'Custom server message');
-    for (const reason of ['adapter gemini does not implement compacter() : no on-demand compaction known',
-      'l\'adaptateur google n\'implémente pas lister_modeles()']) {
-      assert.equal(I.localizeServerText(reason), 'Odea ne sait pas le faire avec cet outil');
-    }
-    assert.equal(I.localizeServerText('not declared'), 'non déclaré par le connecteur');
+// One line per notice code the server sends: the sentence it replaced, in French and in English.
+const NOTICE_SENTENCES = {
+  no_push_deliverer: ['Cette session n’a pas de livreur actif.', 'Session has no active push deliverer.'],
+  no_open_or_spawn: ['Aucune session ouverte et impossible à lancer sur cette machine.', 'No open session and cannot be spawned on this host.'],
+  no_active_connector: ['non déclarée : aucun connecteur actif', 'not declared: no active connector'],
+  no_connector_host: ['aucun connecteur sur cette machine', 'no connector on this host'],
+  no_machine_reads_account: ['aucune machine ne lit ce compte', 'no machine reads this account'],
+  session_ended: ['la session est terminée', 'session has ended'],
+  not_declared: ['non déclaré par le connecteur', 'not declared by the connector'],
+  no_account_attached: ['aucun abonnement rattaché à cette session', 'no subscription attached to this session'],
+  tool_to_confirm: ['outil détecté : son propriétaire doit l’accepter dans la vue Machines (bouton Utiliser)', 'tool detected: its owner must accept it in the Machines view (Use button)'],
+  tool_excluded: ['outil exclu par son propriétaire : à réinclure dans la vue Machines (bouton Utiliser)', 'tool excluded by its owner: include it again in the Machines view (Use button)'],
+};
 
-    I.setAppLanguage('en');
-    assert.equal(I.localizeServerText('Session has no active push deliverer.'), 'Session has no active push deliverer.');
-    assert.equal(I.localizeServerText('No open session and cannot be spawned on this host.'), 'No open session and cannot be spawned on this host.');
+test('noticeText writes every server notice code in French and in English, and falls back to the free text', () => {
+  try {
+    for (const [code, [fr, en]] of Object.entries(NOTICE_SENTENCES)) {
+      I.setAppLanguage('fr');
+      assert.equal(I.noticeText(code), fr, `fr ${code}`);
+      I.setAppLanguage('en');
+      assert.equal(I.noticeText(code), en, `en ${code}`);
+    }
+    // A connector's free text is shown as it is; an unknown code is not a sentence.
+    assert.equal(I.noticeText(null, 'CLI login required'), 'CLI login required');
+    assert.equal(I.noticeText('a_future_code', 'free text'), 'free text');
+    assert.equal(I.noticeText('a_future_code'), '');
+    assert.equal(I.noticeText(undefined), '');
   } finally {
     I.setAppLanguage('fr');
   }
+});
+
+test('the tables recognizing server sentences are gone', () => {
+  assert.equal(I.localizeServerText, undefined);
+  const source = readFileSync(fileURLToPath(new URL('../../web/js/i18n-pure.js', import.meta.url)), 'utf8');
+  assert.equal(source.includes('SERVER_TEXT_KEYS'), false);
+  assert.equal(source.includes('SERVER_TEXT_PATTERNS'), false);
 });
 
 test('MODEL_SELECTION_ROLES and RESTARTS follow active language', async () => {

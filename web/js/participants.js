@@ -10,7 +10,7 @@
 import { $, $$, sessionAddress, api, modelBadge, h, HUMAN_TYPE, identText, doSessionName,
   textPresence, when } from './core.js';
 import { formatAgentAddress } from './agent-address-pure.js';
-import { localizeServerText, tp } from './i18n-pure.js';
+import { noticeText, tp } from './i18n-pure.js';
 import { presenceLine, guestsSig, isGatewayParticipant } from './guest-presence-pure.js';
 import { humanPresenceLine, humanLastMessageText } from './human-presence-pure.js';
 import { hibernatedBadge, showsHibernatedBadge } from './warm-hibernate-pure.js';
@@ -175,7 +175,7 @@ function pplChip(p, codes, actionsList, team, me, ownersMap) {
     if (bare) attrs.dataset.lentAgent = bare;
   }
   if (!human) attrs.class += ' agent';
-  if (p.warning) { attrs.class += ' sourd'; attrs.title = text + '\n⚠ ' + localizeServerText(p.warning); }
+  if (p.warning_code) { attrs.class += ' sourd'; attrs.title = text + '\n⚠ ' + noticeText(p.warning_code); }
   if (human) {
     const pres = me ? null : humanPresenceLine(p.presence);
     const lastMsg = me ? null : humanLastMessageText(p.last_message_at, p.last_message_since_s, { includeEmpty: false });

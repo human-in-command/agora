@@ -106,7 +106,7 @@ type threadDetailParticipantResponse struct {
 	TakeoverOf        *string                         `json:"takeover_of"`
 	ToolAccountID     *int64                          `json:"tool_account_id,omitempty"`
 	UserID            *int64                          `json:"user_id,omitempty"`
-	Warning           *string                         `json:"warning"`
+	WarningCode       *string                         `json:"warning_code"`
 }
 
 // threadWakeupResponse is one wakeup set on a thread.

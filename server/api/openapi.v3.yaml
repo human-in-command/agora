@@ -14726,7 +14726,7 @@ components:
         session_code: {}
         session_id: {}
         session_role: {}
-        warning: {}
+        warning_code: {}
     CandidatesPayload:
       type: object
       properties:
@@ -14779,8 +14779,8 @@ components:
               ref: {}
               repo: {}
               session_id: {}
-              unavailable: {}
-              warning: {}
+              unavailable_code: {}
+              warning_code: {}
         sessions:
           type: array
           items:
@@ -18697,7 +18697,7 @@ components:
         session_id: {}
         session_role: {}
         takeover_of: {}
-        warning: {}
+        warning_code: {}
     PasskeyLabelPayload:
       type: object
       properties:

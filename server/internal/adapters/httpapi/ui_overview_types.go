@@ -78,7 +78,7 @@ type uiOverviewSession struct {
 	Level            *string                    `json:"level"`
 	RequestedLevel   *string                    `json:"requested_level"`
 	InTurn           *bool                      `json:"in_turn"`
-	Warning          *string                    `json:"warning"`
+	WarningCode      *string                    `json:"warning_code"`
 	AgentHandle      string                     `json:"agent_handle"`
 	AgentName        string                     `json:"agent_name"`
 	OwnerDisplayName string                     `json:"owner_display_name"`
