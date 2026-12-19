@@ -67,6 +67,7 @@ export function createDeckRead({
   // "assemblage" or "document", and their articles
   const words = () => wordsOf(state.doc);
 
+  /** The names set at mount, before the document is read. */
   function setNames() {
     const m = words();
     right.setAttribute('aria-label', tp('te.disc_of', { du: m.du }));

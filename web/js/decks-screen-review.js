@@ -14,7 +14,6 @@ import { threadReopenPath, reviewBarLabels, reviewBarPrimaryLabel, reviewBarEndA
 export function createDeckReview({
   state, roundTabsEl, isPastRound, read, local, reviewBarEl, syncBack, brs, docId, tid, thread, onThread, lineState, setBanner, drawActions, draw, actionError, canWrite, readOnlyReasonFor, openThread, archiveAction, listAction, choice, isNatureReading, words, exitPast,
 }) {
-  /** The names set at mount, before the document is read. */
   function drawRoundTabs() {
     const tabs = deckRoundTabs(state.doc, state.latestRound, state.allRounds);
     roundTabsEl.hidden = tabs.length <= 1;
