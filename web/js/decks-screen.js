@@ -106,37 +106,23 @@ import { authorName, rememberRefs, renderText, renderInline, renderMermaid } fro
 import { initials } from './one-to-one-thread-pure.js';
 import { imageFrame, fileCard, icon, thumbnail, videoReader, audioReader } from './attachments.js';
 import { ACCEPT, rendered, readableSize, SIZE_MAX } from './attachments-pure.js';
-import { pageCategory, archivePath, audiencePath, pinPath, detachPath, isAttachedDocument, originThreadInfo, attachedThreadsList, listPath, lineState as listState, archiveBannerLabel, filedBannerLabel,
-  whatsNewLabel, archivedDocumentMessage, wordsOf, nextInList } from './documents-pure.js';
+import { pageCategory, archivePath, audiencePath, pinPath, detachPath, isAttachedDocument, originThreadInfo, attachedThreadsList, listPath, lineState as listState, archiveBannerLabel, filedBannerLabel, whatsNewLabel, archivedDocumentMessage, wordsOf, nextInList } from './documents-pure.js';
 import { recordPinDocument, recordStateDocument, recordVisitDocument, setAffordanceScroll, downloadMarkdown } from './documents.js';
 import { layerPath } from './documents-screen-pure.js';
 import { lengthWarning } from './composer.js';
-import { ACK_MS, filterBanner, summary, currentBlock, readBlock, drafts, hiddenDrafts,
-  remarkListPath, remarkPath, documentChoices, blockChoices, asksDecision, statusClass, attachmentKey,
-  deckRoundTabs, remarkAuthor, textKey, accounts, conflict, headerBody, depositMove,
-  sendClears, followDraft, isHeader, isCard, isContent, panelContents, withPanels, isSection, isLiveSection, filtersOf, usefulFilters, doneForm, focusAfterDecision, mergeConflict,
-  keptBeforeFilter, readingGroups, filterId, documentImages, accountLabel,
-  remarksLabel, readingLine, readingMeta, leaveQuestion,
-  choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders,
-  leftToReview, visitOnOpen, sections, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke,
-  onlyNew, filteredView, phoneView, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
+import { ACK_MS, filterBanner, summary, currentBlock, readBlock, hiddenDrafts, remarkListPath, remarkPath, documentChoices, blockChoices, asksDecision, statusClass, attachmentKey, deckRoundTabs, remarkAuthor, textKey, accounts, conflict, headerBody, depositMove, sendClears, followDraft, isHeader, isCard, isContent, panelContents, withPanels, isSection, isLiveSection, filtersOf, usefulFilters, doneForm, focusAfterDecision, mergeConflict, keptBeforeFilter, readingGroups, filterId, documentImages, accountLabel, remarksLabel, readingLine, readingMeta, choiceShortcut, fileable, rows as rowList, laidOutRows, imageRank, remarkList, replaceBlock, mergeBlockUpdate, mergeBlockRemark, keptRenders, leftToReview, visitOnOpen, sections, blockSign, clickStatus, nextAfter, cardTitle, headerTitle, keyStroke, onlyNew, filteredView, phoneView, neighbor, fileOf, classifyDeckAttachment } from './decks-pure.js';
 import { tn, tp } from './i18n-pure.js';
 import { blockLineDiff, versionsPath, proposalsLabel, versionLine, openOnesOf, proposable, recentVersions } from './decks-pure.js';
 import { documentFeedbackPath, keepBoardColumns, pastLabel, maxDocumentVersion, gridNeighbor, keptView } from './decks-pure.js';
-import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers,
-  tooLongLabel, remarksByTitle, squeeze,
-  threadReopenPath, isReadOnlyKind, readOnlyCause, readOnlyReason, threadBannerState,
-  blockCommentButtonState, verdictButtonTitle, reviewBarLabels, reviewBarPrimaryLabel, reviewBarEndActions, remarkBody } from './decks-pure.js';
+import { anchorOf, quoteTooLong, readOffset, remarkThreads, messagesLabel, readingMarkers, tooLongLabel, remarksByTitle, squeeze, threadReopenPath, isReadOnlyKind, readOnlyCause, readOnlyReason, threadBannerState, blockCommentButtonState, verdictButtonTitle, reviewBarLabels, reviewBarPrimaryLabel, reviewBarEndActions, remarkBody } from './decks-pure.js';
 import { mountMargin } from './decks-margin.js';
-import {
-  REREAD_MS, BUREAU_WIDTH, STATUS_ICON, IDENTITY_HUMAN,
-  abbreviate, ic, localStorage, pageDrafts, shortName, windowName, nameIt,
-} from './decks-screen-shared.js';
+import { REREAD_MS, BUREAU_WIDTH, STATUS_ICON, IDENTITY_HUMAN, abbreviate, ic, localStorage, pageDrafts, shortName, windowName, nameIt } from './decks-screen-shared.js';
 import { createUploadTray } from './decks-screen-upload.js';
 import { createDeckDialogs } from './decks-screen-dialogs.js';
 import { createCardPassages } from './decks-screen-card-passages.js';
 import { createDeckGrid } from './decks-screen-grid.js';
 import { createDeckMobile } from './decks-screen-mobile.js';
+import { createDeckNav } from './decks-screen-nav.js';
 
 /**
  * Mounts the screen of document `docId` of thread `tid` into `hote`. `fil`: the thread read
@@ -386,76 +372,11 @@ export function mountWork(hostName, { tid, docId, fil: thread, retour: leaveScre
   clear(hostName).append(...[top, visitLine, docBanner, roundTabsEl, lineState, signal, backLine, body, mobile, reviewBarEl, sheet, box, win, bModal, cardFlow, entry].filter(Boolean));
   hostName.classList.add('trv');
 
-  // -- phones: Back closes what is open over the card (the remark sheet, the other exits)
-  // before leaving the deck. A history entry at the same address is set at opening; its
-  // removal is handled here before the router (capture listening), like the viewer's.
-  let backMark = null; // the mark of our entry, while it is in history
-  let backPending = null; // what follows the removal of our entry, while it is under way
-  const onBackGesture = (ev) => {
-    if (backPending) {
-      ev.stopImmediatePropagation();
-      const then = backPending;
-      backPending = null;
-      then();
-      syncBack();
-      return;
-    }
-    // landing on our entry: what closes was opened above it (the viewer)
-    if (!backMark || (ev.state && ev.state.deckOver === backMark)) return;
-    ev.stopImmediatePropagation();
-    backMark = null;
-    if (state.feuille) openSheet(false); else setReviewMore(false);
-    syncBack();
-  };
-  window.addEventListener('popstate', onBackGesture, true);
-  function syncBack() {
-    if (state.demonte || backPending) return;
-    const open = state.mode === 'mobile' && (state.feuille || local.reviewMore);
-    if (open && !backMark) {
-      backMark = `${Date.now()}-${Math.random()}`;
-      history.pushState({ ...(history.state || {}), deckOver: backMark }, '', location.href);
-    } else if (!open && backMark) {
-      backMark = null;
-      backPending = () => {};
-      history.back();
-    }
-  }
-  /** Leaves the deck, our history entry removed first (leaving is a step back too). */
-  function back() { afterBack(leaveScreen); }
-  function afterBack(then) {
-    state.feuille = false;
-    local.reviewMore = false;
-    syncBack();
-    if (backPending) backPending = then; else then();
-  }
-
-  /**
-   * Leave the document. A draft storage does not keep would be lost on page reload: ask on
-   * screen (no browser confirm()); in all other cases, leave.
-   */
-  function quit() {
-    const q = leaveQuestion(brs.persistant(), brs.blocs(), state.blocs.map((b) => b.id), brs.aDocument(docId));
-    if (!q) { back(); return; }
-    state.quitter = true;
-    const stay = h('button', { class: 'btn primary', type: 'button', text: tp('te.stay') });
-    const leave = h('button', { class: 'btn', type: 'button', text: tp('te.leave_anyway') });
-    stay.addEventListener('click', () => closeLeave());
-    leave.addEventListener('click', () => { closeLeave(); back(); });
-    clear(box).append(h('div', { class: 'trv-leave-c', role: 'alertdialog', 'aria-modal': 'true',
-      'aria-labelledby': 'trv-quitter-q', 'aria-describedby': 'trv-quitter-d' },
-    h('p', { class: 'trv-leave-q', id: 'trv-quitter-q', text: q }),
-    h('p', { class: 'faint', id: 'trv-quitter-d', text: tp('te.no_persist_warn') }),
-    h('div', { class: 'trv-leave-b' }, leave, stay)));
-    box.hidden = false;
-    stay.focus();
-  }
-
-  function closeLeave() {
-    state.quitter = false;
-    box.hidden = true;
-    clear(box);
-    if (!state.demonte && !withoutBack) backB.focus();
-  }
+  const {
+    onBackGesture, syncBack, back, afterBack, quit, closeLeave,
+  } = createDeckNav({
+    state, openSheet: (...a) => openSheet(...a), setReviewMore, local, leaveScreen, brs, docId, box, withoutBack, backB,
+  });
 
   // -- data
   // A document to read is a text: no extracted section heading, no status filter. Each block
