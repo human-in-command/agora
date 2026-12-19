@@ -51,6 +51,20 @@ type config struct {
 	Location *time.Location
 }
 
+// envDuration reads a duration from the environment, or returns def when the
+// variable is unset.
+func envDuration(getenv func(string) string, key string, def time.Duration) (time.Duration, error) {
+	raw := getenv(key)
+	if raw == "" {
+		return def, nil
+	}
+	parsed, err := time.ParseDuration(raw)
+	if err != nil {
+		return 0, fmt.Errorf("parse %s: %w", key, err)
+	}
+	return parsed, nil
+}
+
 func parseConfig(args []string, getenv func(string) string) (config, error) {
 	defaultMode := getenv("ODEA_MODE")
 	if defaultMode == "" {
@@ -90,40 +104,21 @@ func parseConfig(args []string, getenv func(string) string) (config, error) {
 	defaultModelsDir := getenv("ODEA_MODELS_DIR")
 	defaultMigrate := parseBoolEnv(getenv("ODEA_AUTO_MIGRATE"))
 
-	defaultShutdown := 10 * time.Second
-	if raw := getenv("ODEA_SHUTDOWN_TIMEOUT"); raw != "" {
-		parsed, err := time.ParseDuration(raw)
-		if err != nil {
-			return config{}, fmt.Errorf("parse ODEA_SHUTDOWN_TIMEOUT: %w", err)
-		}
-		defaultShutdown = parsed
+	defaultShutdown, err := envDuration(getenv, "ODEA_SHUTDOWN_TIMEOUT", 10*time.Second)
+	if err != nil {
+		return config{}, err
 	}
-
-	var defaultWorkerFastInterval time.Duration
-	if raw := getenv("ODEA_WORKER_FAST_INTERVAL"); raw != "" {
-		parsed, err := time.ParseDuration(raw)
-		if err != nil {
-			return config{}, fmt.Errorf("parse ODEA_WORKER_FAST_INTERVAL: %w", err)
-		}
-		defaultWorkerFastInterval = parsed
+	defaultWorkerFastInterval, err := envDuration(getenv, "ODEA_WORKER_FAST_INTERVAL", 0)
+	if err != nil {
+		return config{}, err
 	}
-
-	var defaultSessionExpiry time.Duration
-	if raw := getenv("ODEA_SESSION_EXPIRY"); raw != "" {
-		parsed, err := time.ParseDuration(raw)
-		if err != nil {
-			return config{}, fmt.Errorf("parse ODEA_SESSION_EXPIRY: %w", err)
-		}
-		defaultSessionExpiry = parsed
+	defaultSessionExpiry, err := envDuration(getenv, "ODEA_SESSION_EXPIRY", 0)
+	if err != nil {
+		return config{}, err
 	}
-
-	var defaultStuckThreshold time.Duration
-	if raw := getenv("ODEA_STUCK_SESSION_THRESHOLD"); raw != "" {
-		parsed, err := time.ParseDuration(raw)
-		if err != nil {
-			return config{}, fmt.Errorf("parse ODEA_STUCK_SESSION_THRESHOLD: %w", err)
-		}
-		defaultStuckThreshold = parsed
+	defaultStuckThreshold, err := envDuration(getenv, "ODEA_STUCK_SESSION_THRESHOLD", 0)
+	if err != nil {
+		return config{}, err
 	}
 
 	defaultTimezone := getenv("ODEA_TIMEZONE")
