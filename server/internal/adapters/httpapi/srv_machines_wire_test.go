@@ -149,7 +149,7 @@ func TestSrvMachinesBrowseWireParity(t *testing.T) {
 	}
 	filledAfter := machineBrowseResponse{
 		ActionID:   102,
-		Entries:    json.RawMessage(`[{"name":"a&b<c","kind":"dir"}]`),
+		Entries:    json.RawMessage(`[{"kind":"dir","name":"a&b<c"}]`),
 		Machine:    "workstation",
 		Parent:     json.RawMessage(`"/src"`),
 		Path:       json.RawMessage(`"/src/a&b<c"`),
