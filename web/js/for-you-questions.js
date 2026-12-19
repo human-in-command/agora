@@ -9,7 +9,8 @@
 
 import { $, $$, sessionAddress, ago, api, clear, errorBox, h, navigate, doSessionName,
   now } from './core.js';
-import { lengthWarning, MSG_MAX, forPicker, presetsBus, loadPresets } from './composer.js';
+import { lengthWarning, forPicker, presetsBus, loadPresets } from './composer.js';
+import { MESSAGE_MAX, messageLimitErrorText, messageTooLong } from './message-length-pure.js';
 import { presetsPanel } from './presets-ui.js';
 import { PROGRESS_CHECK, placePresets } from './shortcuts-pure.js';
 import { threadDraft, sectionHeader, unreadThread, keepThread, waitingLine, markRead, newPill, pin,
@@ -19,7 +20,6 @@ import { openNewThread } from './participants.js';
 import { previewDepartureEl, refNodes, rememberRefs, renderText } from './messages.js';
 import { departureOf } from './departure-pure.js';
 import { tn, tp } from './i18n-pure.js';
-import { formatInteger } from './formats-pure.js';
 import { compareKeys, threadSignature, RESTARTS, questionAuthor as questionCardAuthor,
   readableExcerpt, forYouThreadWorking, forYouThreadBackgroundJob,
   forYouThreadTakesPart } from './for-you-pure.js';
@@ -153,7 +153,7 @@ export function ptQuestion(q, settings = {}) {
 
   // No more maxlength (it cut a paste without warning, and bounded at 8,000 a text the
   // server refused at 4,000): the same warning as the composer follows typing, at the same
-  // cap as the server (MSG_MAX, 32,000).
+  // cap as the server (message-length-pure.js, `apiv3.MessageMaxLen`).
   const text = h('textarea', { class: 'pt-text', rows: settings.rows || (q.options && q.options.length ? '1' : '3'),
     placeholder: settings.placeholder || (q.options && q.options.length ? t('pt.opt_placeholder')
       : t('pt.free_placeholder')) });
@@ -252,12 +252,13 @@ export function ptQuestion(q, settings = {}) {
  * (`handle#code`) or the handle of the agent that the message designates. Both are in the
  * body only when set.
  */
-export async function ptPost(threadId, content, status, docWatching, forWhom, aAnswers) {
-  // The real limit of a human message (routes/ui.py, UiMessageBody): refused here, with the
-  // reason, rather than cut without warning.
-  if (content.length > MSG_MAX) {
+export async function ptPost(threadId, content, status, docWatching, forWhom, aAnswers, onError) {
+  // The server bound is refused here, with the reason, rather than cut without warning; the
+  // cap and the code-point count come from message-length-pure.js.
+  const tooLong = messageTooLong(content, MESSAGE_MAX, 'pt.msg_too_long');
+  if (tooLong.tooLong) {
     if (status) clear(status).appendChild(h('div', { class: 'error-line', role: 'alert',
-      text: tp('pt.msg_too_long', { len: formatInteger(content.length), max: formatInteger(MSG_MAX) }) }));
+      text: tooLong.text }));
     return false;
   }
   try {
@@ -277,8 +278,14 @@ export async function ptPost(threadId, content, status, docWatching, forWhom, aA
     // waiting for a poll tick!).
     return msg || true;
   } catch (e) {
-    // 403: the user is not a participant of the thread, the error shows as is.
-    if (e.status !== 401 && status) clear(status).appendChild(errorBox(e));
+    // The server may refuse a length the client cap did not predict: it names its own bound,
+    // and the text stays with the caller. 403: not a participant, the error shows as is.
+    const refusal = messageLimitErrorText(e, content, 'pt.msg_too_long');
+    if (refusal) {
+      if (status) clear(status).appendChild(h('div', { class: 'error-line', role: 'alert',
+        text: refusal }));
+    } else if (e.status !== 401 && status) clear(status).appendChild(errorBox(e));
+    if (typeof onError === 'function') onError(e);
     return false;
   }
 }

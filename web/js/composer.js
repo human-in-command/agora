@@ -7,26 +7,25 @@
 
 import { tp } from './i18n-pure.js';
 import { formatInteger } from './formats-pure.js';
+import { MESSAGE_MAX, messageLength } from './message-length-pure.js';
 import { all, api, clear, h, HUMAN_TYPE, humanAgent, doSessionName } from './core.js';
 import { presetBus } from './shortcuts-pure.js';
 import { insertAtCursor } from './reactions-pure.js';
 import { emojisPickerEl } from './reactions.js';
 import { t as tr } from './i18n.js';
 
-// A human message: the cap comes from the server (messages.content_max of odea.yaml,
-// 32,000: routes/ui/gestes.py, UiMessageBody, then 1 at the cap after `strip` in
-// services/messages.poster_humain; the agent is bounded likewise on PostBody). No more
-// `maxlength` on input areas: it cut a paste without warning. A warning follows typing, and
-// ptPost refuses sending beyond it. A single value for the whole front end: message,
-// document remark, answer to a question, preset, brief of a spawn; the concerned fields
-// import it from here.
-export const MSG_MAX = 32000;
+// A human message: the cap comes from the server (`apiv3.MessageMaxLen` in
+// shared/apiv3/bounds.go, enforced by `domain.ValidateMessageContent`; the front-end
+// definition lives once in message-length-pure.js, which also counts code points as the
+// server counts runes). No more `maxlength` on input areas: it cut a paste without warning.
+// A warning follows typing, and a send beyond it is refused with the text kept. The
+// concerned fields import the cap and the rule from message-length-pure.js.
 export function lengthWarning(ta) {
   const w = h('div', { class: 'cmp-too-many', role: 'status' });
   const update = () => {
-    const n = ta.value.trim().length;
-    w.textContent = n > MSG_MAX
-      ? tp('saisie.too_long', { n: formatInteger(n), max: formatInteger(MSG_MAX) })
+    const n = messageLength(ta.value);
+    w.textContent = n > MESSAGE_MAX
+      ? tp('saisie.too_long', { n: formatInteger(n), max: formatInteger(MESSAGE_MAX) })
       : '';
   };
   ta.addEventListener('input', update);
