@@ -231,6 +231,7 @@ GET /api/v3/connector/sessions $.sessions[].task_contract: field missing from sp
 GET /api/v3/connector/sessions $.sessions[].wake_mode: field missing from spec
 GET /api/v3/connector/sessions $.sessions[]: spec lists no required keys, the code requires some
 GET /api/v3/connector/sessions $: spec lists no required keys, the code requires some
+GET /api/v3/gateway/documents/{doc_id} $: spec lists no required keys, the code requires some
 GET /api/v3/gateway/thread $.allowed: nullable in code, not in spec
 GET /api/v3/gateway/thread $.documents: nullable in code, not in spec
 GET /api/v3/gateway/thread $.documents[]: spec lists no required keys, the code requires some
