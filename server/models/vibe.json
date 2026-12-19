@@ -1,10 +1,10 @@
 {
   "provider": "mistral",
   "models": [
-    {"model": "deepseek-v4-1-flash-1017", "level": "basic", "up_to": "standard"},
-    {"model": "mistral-5-0-nano", "level": "basic", "up_to": "standard"},
-    {"model": "glm-5.3", "level": "standard"},
     {"model": "mistral-5-0-flash", "level": "standard"},
+    {"model": "mistral-5-0-nano", "level": "basic", "up_to": "standard"},
+    {"model": "deepseek-v4-1-flash-1017", "level": "basic", "up_to": "standard"},
+    {"model": "glm-5.3", "level": "standard"},
     {"model": "mistral-large-4-0", "level": "advanced"},
     {"model": "mistral-large-{version}", "level": "advanced"}
   ]

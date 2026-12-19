@@ -472,8 +472,10 @@ func TestVibeGridLines(t *testing.T) {
 	if len(file.Models) != len(wantLines) {
 		t.Fatalf("vibe.json has %d lines, want %d", len(file.Models), len(wantLines))
 	}
-	if file.Models[0].Model != "deepseek-v4-1-flash-1017" {
-		t.Errorf("vibe.json first line = %q, want deepseek-v4-1-flash-1017", file.Models[0].Model)
+	for i, want := range []string{"mistral-5-0-flash", "mistral-5-0-nano", "deepseek-v4-1-flash-1017"} {
+		if file.Models[i].Model != want {
+			t.Errorf("vibe.json line %d = %q, want %q", i, file.Models[i].Model, want)
+		}
 	}
 	for _, l := range file.Models {
 		want, ok := wantLines[l.Model]
@@ -489,6 +491,24 @@ func TestVibeGridLines(t *testing.T) {
 		}
 		if l.Effort != "" {
 			t.Errorf("vibe.json %s effort = %q, want empty", l.Model, l.Effort)
+		}
+	}
+}
+
+// At equal quota the file order settles the choice: Flash wins standard and Nano
+// wins basic, ahead of DeepSeek.
+func TestVibeOrderPrefersFlashThenNano(t *testing.T) {
+	var vibe []AvailableModel
+	for _, m := range ShippedModels() {
+		if m.Tool == "vibe" {
+			vibe = append(vibe, m)
+		}
+	}
+	a := NewDefaultArbiter()
+	for rank, want := range map[int]string{StandardRank: "mistral-5-0-flash", BasicRank: "mistral-5-0-nano"} {
+		got := a.Choose(vibe, nil, rank, nil)
+		if got == nil || got.Model.ID != want {
+			t.Errorf("rank %d chose %+v, want %s", rank, got, want)
 		}
 	}
 }
