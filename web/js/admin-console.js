@@ -144,7 +144,7 @@ export async function loadAdminConsole(opts) {
   lastConduct = sanitizeConductTelemetry(telemetry);
   lastCommands = sanitizeCommandUsage(telemetry);
   const stampEl = $('[data-adm-stamp]', page);
-  if (stampEl) stampEl.textContent = admT('adm.updated', { quand: stamp() });
+  if (stampEl) stampEl.textContent = stamp();
 
   drawHealth(zones.health, lastOverview.system);
   redrawLists(page, lastOverview);

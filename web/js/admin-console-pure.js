@@ -115,7 +115,6 @@ const LABELS = {
     'adm.switch_standard_help': 'Hide the administration screens',
     'adm.back_admin': 'Administration console',
     'adm.back_admin_help': 'Platform overview, users, machines',
-    'adm.updated': 'updated {quand}',
   },
   fr: {
     'adm.title': 'Administration',
@@ -159,7 +158,6 @@ const LABELS = {
     'adm.switch_standard_help': 'Masque les écrans d’administration',
     'adm.back_admin': 'Console d’administration',
     'adm.back_admin_help': 'Vue de la plateforme, comptes, machines',
-    'adm.updated': 'mise à jour {quand}',
   },
 };
 
