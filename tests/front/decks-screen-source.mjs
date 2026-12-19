@@ -1,0 +1,16 @@
+// The source text of the deck screen, split over several modules (lot B5): the screen itself
+// plus the factories cut out of it, one per object. Source-reading tests use this union so
+// their assertions keep following the code, wherever it lives.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const JS = fileURLToPath(new URL('../../web/js/', import.meta.url));
+
+export const DECK_SCREEN_MODULES = [
+  'decks-screen.js',
+  'decks-screen-nav.js',
+  'decks-screen-read.js',
+];
+
+export const moduleSource = (name) => readFileSync(JS + name, 'utf8');
+export const deckScreenSource = () => DECK_SCREEN_MODULES.map(moduleSource).join('\n');

@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { setAppLanguage } from '../../web/js/i18n-pure.js';
+import { deckScreenSource } from './decks-screen-source.mjs';
 import {
   threadReopenPath,
   isReadOnlyKind,
@@ -199,7 +200,7 @@ test('reviewBarLabels uses document wording for read-kind documents and deck wor
 });
 
 test('decks-screen.js and documents-screen.js wire reopen banner, read-only footer, and modal notice', () => {
-  const decksSrc = fs.readFileSync(STATIC_ROOT + 'decks-screen.js', 'utf8');
+  const decksSrc = deckScreenSource();   // the screen and the factories cut out of it
   const docsSrc = fs.readFileSync(STATIC_ROOT + 'documents-screen.js', 'utf8');
 
   assert.match(decksSrc, /threadBannerState\(/);
@@ -215,7 +216,7 @@ test('decks-screen.js and documents-screen.js wire reopen banner, read-only foot
 });
 
 test('only the main send-and-file button is primary sends-agent; secondary exits stay in the menu', () => {
-  const src = fs.readFileSync(STATIC_ROOT + 'decks-screen.js', 'utf8');
+  const src = deckScreenSource();
   const primarySigned = [...src.matchAll(/class: 'btn primary sends-agent (trv-review-\w+)'/g)].map((m) => m[1]);
   assert.deepEqual(primarySigned, ['trv-review-finish']);
   assert.match(src, /class: `btn sends-agent trv-review-menu-item \$\{item\.className\}`/);
