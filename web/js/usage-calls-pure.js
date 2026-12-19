@@ -10,14 +10,14 @@
 /** The server's closed list: `measured` or `not_reported` (absent reads as measured). */
 export const CALLS_NOT_REPORTED = 'not_reported';
 
-/** @param {{requests_measure?: string|null}|null|undefined} s @returns {boolean} */
+/** @param {Record<string, any>|null|undefined} s any usage row: only `requests_measure` is read @returns {boolean} */
 export function callsReported(s) {
   return !!s && s.requests_measure !== CALLS_NOT_REPORTED;
 }
 
 /**
  * Model calls summed over the sessions that report them, with how many do not.
- * @param {Array<{requests?: number, requests_measure?: string|null}>|null|undefined} rows
+ * @param {Array<Record<string, any>>|null|undefined} rows any usage rows: `requests`, `requests_measure`
  * @returns {{calls: number, reportedRows: number, unreportedRows: number, measured: boolean}}
  */
 export function summarizeCalls(rows) {
