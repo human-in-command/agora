@@ -51,6 +51,7 @@ const (
 	serverStopWait = 3 * time.Second
 	drainQuiet     = 1500 * time.Millisecond
 	drainMax       = 45 * time.Second // what the server still has to do once the run is out
+	finalLimit     = 200              // the last messages read at the end: a long session is not read whole
 	drainErrors    = 5                // consecutive failed readings before giving up
 )
 
@@ -325,6 +326,12 @@ func finishServer(o helperOptions, url, pw string, runFailed bool, stop <-chan s
 	if o.serverFile != "" {
 		_ = os.WriteFile(turnClosedPath(o.serverFile), []byte("closed"), 0o600)
 	}
+	// No message was posted to this turn (the connector leaves a trace of the first send,
+	// whichever side of the closing it falls): nothing to wait for, nothing to read.
+	if !anySend(o.serverFile) {
+		appendAnswered(o.out, "", nil)
+		return
+	}
 	hc := &http.Client{Timeout: 5 * time.Second}
 	sid := ""
 	if b, err := os.ReadFile(o.out); err == nil {
@@ -339,7 +346,7 @@ func finishServer(o helperOptions, url, pw string, runFailed bool, stop <-chan s
 	waitSendsLanded(o.serverFile, stop) // posts in flight at the closing land before we look
 	failures := 0
 	for {
-		msgs, err = fetchMessages(hc, url, pw, sid, 0)
+		msgs, err = fetchMessages(hc, url, pw, sid, finalLimit)
 		if err == nil && (runFailed || settled(msgs)) {
 			break
 		}

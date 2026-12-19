@@ -2,8 +2,11 @@ package opencode
 
 import (
 	"bytes"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -134,5 +137,42 @@ func TestRemoveSendMarkers(t *testing.T) {
 	removeSendMarkers(serverPath)
 	if sendsInFlight(serverPath, time.Now()) {
 		t.Fatal("markers of a finished turn are removed")
+	}
+}
+
+// No message posted: no trace, the helper reads nothing. A send leaves its trace
+// (in flight, then done) and the markers go with the turn.
+func TestSendLeavesATrace(t *testing.T) {
+	t.Parallel()
+	errs := t.TempDir() + "/t.err"
+	serverPath, _ := turnFiles(errs)
+	if anySend(serverPath) {
+		t.Fatal("no message posted: no trace")
+	}
+	end, _ := beginSend(errs, "msg_a")
+	if !anySend(serverPath) {
+		t.Fatal("a send in flight is a trace")
+	}
+	end()
+	if !anySend(serverPath) || sendsInFlight(serverPath, time.Now()) {
+		t.Fatal("the send is over, its trace stays")
+	}
+	removeSendMarkers(serverPath)
+	if anySend(serverPath) {
+		t.Fatal("the markers go with the turn")
+	}
+}
+
+// The final reading is bounded.
+func TestFinalReadingIsBounded(t *testing.T) {
+	t.Parallel()
+	hc := &http.Client{Transport: fakeTransport(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Query().Get("limit") != strconv.Itoa(finalLimit) {
+			t.Errorf("unbounded reading: %s", r.URL)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("[]"))}, nil
+	})}
+	if _, err := fetchMessages(hc, "http://127.0.0.1:1", "pw", "ses", finalLimit); err != nil {
+		t.Fatal(err)
 	}
 }

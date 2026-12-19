@@ -23,6 +23,22 @@ func sendingPath(errs, id string) string {
 	return strings.TrimSuffix(serverPath, ".server") + ".sending." + id
 }
 
+func sentPath(errs, id string) string {
+	serverPath, _ := turnFiles(errs)
+	return strings.TrimSuffix(serverPath, ".server") + ".sent." + id
+}
+
+// anySend (after the closing marker): whether a message was posted, or is being posted, to the turn.
+func anySend(serverPath string) bool {
+	base := strings.TrimSuffix(serverPath, ".server")
+	for _, kind := range []string{".sending.*", ".sent.*"} {
+		if files, _ := filepath.Glob(base + kind); len(files) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // beginSend: false when the turn is closed (nothing was posted); else the returned
 // function ends the send.
 func beginSend(errs, id string) (func(), bool) {
@@ -37,7 +53,9 @@ func beginSend(errs, id string) (func(), bool) {
 		_ = os.Remove(p)
 		return nil, false
 	}
-	return func() { _ = os.Remove(p) }, true
+	// The marker becomes `.sent.<id>`: this turn had a message posted (the helper reads the
+	// session at its end only then).
+	return func() { _ = os.Rename(p, sentPath(errs, id)) }, true
 }
 
 // sendsInFlight: live `.sending.*` files of the turn whose server file is `serverPath`.
@@ -81,8 +99,10 @@ func waitSendsLanded(serverPath string, stop <-chan struct{}) {
 // removeSendMarkers: the markers of the sends of a turn, once it is over (a connector that
 // died mid-send leaves one).
 func removeSendMarkers(serverPath string) {
-	files, _ := filepath.Glob(strings.TrimSuffix(serverPath, ".server") + ".sending.*")
-	for _, f := range files {
-		_ = os.Remove(f)
+	for _, kind := range []string{".sending.*", ".sent.*"} {
+		files, _ := filepath.Glob(strings.TrimSuffix(serverPath, ".server") + kind)
+		for _, f := range files {
+			_ = os.Remove(f)
+		}
 	}
 }
