@@ -24,7 +24,7 @@ export function loadImageBlob(blob) {
       const img = new Image();
       img.onload = () => ok({ img, dataUrl: r.result });
       img.onerror = () => ko(new Error(tp('crq.err_unreadable')));
-      img.src = r.result;
+      img.src = /** @type {string} */ (r.result);
     };
     r.onerror = () => ko(new Error(tp('crq.err_read')));
     r.readAsDataURL(blob);

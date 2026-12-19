@@ -305,7 +305,7 @@ export function wireRepo({ hote: hostName = document, voile: veil, accepte: acce
     show();
   });
   hostName.addEventListener('dragleave', (ev) => {
-    if (!hostName.contains(ev.relatedTarget)) hide();
+    if (!hostName.contains(/** @type {Node|null} */ (ev.relatedTarget))) hide();
   });
   hostName.addEventListener('drop', (ev) => {
     hide();

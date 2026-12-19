@@ -39,6 +39,15 @@ All of the above is guarded by `tests/front/architecture.test.mjs` (zero depende
   `['./outils.js', './plan-metering.js', './api-prices.js']` — the single source of truth (SSOT)
   for shared helpers.
 
+## JSDoc Typecheck
+
+- `*-pure.js`: `tests/front/tsconfig.check.json`, ES2022 lib only (no DOM), zero errors, `// @ts-check` on line 1.
+- Display modules (every other `web/js/*.js`): `tests/front/tsconfig.screens.json`, DOM lib. Errors are being
+  driven to zero: `python3 tools/screens_typecheck.py check` compares each file with its ceiling in
+  `tests/front/screens-typecheck-ceilings.json` (absent = 0). A file over its ceiling fails; a file under it
+  fails too until its ceiling is lowered in the same change. Never raise a ceiling, never use `@ts-nocheck`.
+  Fix with JSDoc annotations or casts only; a real defect goes in a separate PR.
+
 ## SSOT Shared Helpers
 
 - `web/js/outils.js` (shared utilities), `web/js/plan-metering.js` (plan metering),

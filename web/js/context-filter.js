@@ -114,7 +114,7 @@ function arm() {
     openPop();
   });
   document.addEventListener('click', (ev) => {
-    if (!pop.hidden && !ev.target.closest('#context-filter')) closePop(false);
+    if (!pop.hidden && !/** @type {Element} */ (ev.target).closest('#context-filter')) closePop(false);
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape' && !pop.hidden) closePop(true);

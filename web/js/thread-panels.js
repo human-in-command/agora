@@ -28,7 +28,7 @@ function closeMenusThreadOpen() {
 }
 
 document.addEventListener('click', (ev) => {
-  if (ev.target.closest('.thread-act-menu')) return;
+  if (/** @type {Element} */ (ev.target).closest('.thread-act-menu')) return;
   closeMenusThreadOpen();
 });
 document.addEventListener('keydown', (ev) => {
