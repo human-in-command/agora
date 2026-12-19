@@ -335,16 +335,6 @@ func openThreadState(v any) bool {
 	return s == "" || s == "open" || s == "ouvert"
 }
 
-func keepWhere(list []map[string]any, keep func(map[string]any) bool) []map[string]any {
-	out := make([]map[string]any, 0, len(list))
-	for _, it := range list {
-		if it != nil && keep(it) {
-			out = append(out, it)
-		}
-	}
-	return out
-}
-
 func copyWith(m map[string]any, key string, v any) map[string]any {
 	c := make(map[string]any, len(m))
 	for k, x := range m {
@@ -384,24 +374,6 @@ func stringList(v any) []string {
 		return out
 	}
 	return nil
-}
-
-func anyInt64(v any) int64 {
-	switch x := v.(type) {
-	case int64:
-		return x
-	case int:
-		return int64(x)
-	case int32:
-		return int64(x)
-	case float64:
-		return int64(x)
-	case *int64:
-		if x != nil {
-			return *x
-		}
-	}
-	return 0
 }
 
 // isNilValue: nil, or a typed nil (pointer, map, slice) held in an `any`.

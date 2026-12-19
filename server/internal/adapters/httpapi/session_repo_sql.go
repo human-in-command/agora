@@ -1,7 +1,5 @@
 package httpapi
 
-import ()
-
 // sessionRepoSQLExpr returns a PostgreSQL expression resolving the repository
 // name for a session joined with its agent (aliases `s` and `a`).
 //
