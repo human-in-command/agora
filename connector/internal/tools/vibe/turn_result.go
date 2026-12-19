@@ -292,6 +292,8 @@ func MergeResults(streamRes, exportRes, metaRes Result, errs string, exitErr err
 	r.ErrCode = exportRes.ErrCode
 
 	mergeEndError(&r, errs, exitErr)
+	// Kept as a last resort: the export gives only a message and a code (read as such
+	// in RateLimited); a turn cut by the limit may name "429" nowhere else, in free text.
 	if r.ErrStatus == 0 && (strings.Contains(r.ErrMessage, "429") || strings.Contains(errs, "429")) {
 		r.ErrStatus = 429
 	}
