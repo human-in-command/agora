@@ -245,16 +245,14 @@ class DependencyTests(unittest.TestCase):
         self.assertEqual(len(nb.check_dependencies(change, "")), 1)
         self.assertEqual(nb.check_dependencies(change, "## Dependency\nacme/tool pinned by SHA\n"), [])
 
-    def test_indirect_requirement_next_to_a_direct_change_accepted_alone_refused(self) -> None:
+    def test_indirect_requirement_known_to_go_sum_accepted_unknown_refused(self) -> None:
         indirect = GO_MOD_BASE.replace(")\n", "\tgithub.com/c/d v0.2.0 // indirect\n)\n")
-        bumped = nb.Change(statuses={"server/go.mod": "M"}, base={"server/go.mod": GO_MOD_BASE},
-                           head={"server/go.mod": indirect},
-                           added={"server/go.mod": ["\tgithub.com/a/b v1.1.0", "\tgithub.com/c/d v0.2.0 // indirect"]})
-        alone = nb.Change(statuses={"server/go.mod": "M"}, base={"server/go.mod": GO_MOD_BASE},
-                          head={"server/go.mod": indirect},
-                          added={"server/go.mod": ["\tgithub.com/c/d v0.2.0 // indirect"]})
-        self.assertEqual(nb.check_dependencies(bumped, ""), [])
-        self.assertEqual(len(nb.check_dependencies(alone, "")), 1)
+        known = nb.Change(statuses={"server/go.mod": "M"}, base={"server/go.mod": GO_MOD_BASE,
+                          "server/go.sum": "github.com/c/d v0.1.0 h1:abc=\n"}, head={"server/go.mod": indirect})
+        unknown = nb.Change(statuses={"server/go.mod": "M"}, base={"server/go.mod": GO_MOD_BASE, "server/go.sum": ""},
+                            head={"server/go.mod": indirect})
+        self.assertEqual(nb.check_dependencies(known, ""), [])
+        self.assertEqual(len(nb.check_dependencies(unknown, "")), 1)
 
     def test_replace_tool_and_workspace_use_need_section(self) -> None:
         for path, extra in (("tests/contract/go.mod", "replace github.com/a/b => ../b\n"),
@@ -431,6 +429,39 @@ class QuotedPathTests(unittest.TestCase):
         self.assertEqual(added, {'x\ty_test.go': ['t.Skip("x")']})
 
 
+class ReviewRoundThreeTests(unittest.TestCase):
+    def test_float_or_string_leaf_refused_not_read_as_removed(self) -> None:
+        self.assertEqual(len(nb.check_json_ceiling(CEIL, js({"a": {"x": 3}}), js({"a": {"x": 99.0}}))), 1)
+        self.assertEqual(nb.check_json_ceiling(CEIL, js({"a": {"x": 3.0}}), js({"a": {"x": 2.5}})), [])
+        for bad in ({"a": {"x": "99"}}, {"a": {"x": None}}, {"a": {"x": True}}):
+            with self.subTest(bad=bad):
+                self.assertEqual(len(nb.check_json_ceiling(CEIL, js({"a": {"x": 3}}), js(bad))), 1)
+
+    def test_workflow_weakening_variants_refused(self) -> None:
+        wf = ".github/workflows/ci.yml"
+        for line in ("continue-on-error: True", 'continue-on-error: "true"', "continue-on-error: ${{ true }}",
+                     "if: false # later", "if: 'false'", "if: False"):
+            with self.subTest(line=line):
+                self.assertEqual(len(nb.check_workflows(ch(added={wf: ["    " + line]}))), 1)
+
+    def test_uses_with_space_and_docker_image_detected(self) -> None:
+        wf = ".github/workflows/w.yml"
+        for line in ("- uses : acme/tool@abc", "- uses: docker://alpine:3.20"):
+            with self.subTest(line=line):
+                change = nb.Change(statuses={wf: "M"}, base={wf: "name: x\n"}, head={wf: "name: x\n" + line + "\n"})
+                self.assertEqual(len(nb.check_dependencies(change, "")), 1)
+
+    def test_migration_type_change_refused(self) -> None:
+        self.assertEqual(len(nb.check_migrations({"server/db/migrations/000001_x.sql": "T"})), 1)
+
+    def test_unreadable_line_in_any_previously_readable_table_refused(self) -> None:
+        base = "const OTHER = {\n  'a': 1,\n};\n"
+        self.assertEqual(nb.check_js_constants(nb.ARCH_TEST, base, base), [])
+        self.assertEqual(len(nb.check_js_constants(nb.ARCH_TEST, base, base.replace("  'a': 1,", "  'a': 1, 'b': 999,"))), 1)
+        free_form = "const COLORS = {\n  a: '#fff',\n};\n"
+        self.assertEqual(nb.check_js_constants(nb.ARCH_TEST, free_form, free_form), [])
+
+
 class ParsingTests(unittest.TestCase):
     def test_name_status_with_rename_and_spaces(self) -> None:
         raw = "M\0web/js/a b.js\0R092\0old/x.go\0new/x.go\0D\0gone.go\0"
@@ -491,6 +522,12 @@ class GitLayerTests(unittest.TestCase):
         self.commit()
         errors = nb.run_checks(nb.collect("main~1", cwd=self.dir), "")
         self.assertEqual(len(errors), 4, errors)
+
+    def test_a_nul_byte_does_not_hide_an_added_skip(self) -> None:
+        self.write("x_test.go", "package x\n// \x00\nfunc TestX(t *testing.T) { t.Skip(\"no\") }\n")
+        self.commit()
+        errors = nb.run_checks(nb.collect("main~1", cwd=self.dir), "")
+        self.assertEqual(len(errors), 1, errors)
 
     def test_main_reads_labels_and_body_from_env(self) -> None:
         self.write("x_test.go", "package x\nfunc TestX(t *testing.T) { t.Skip(\"no\") }\n")

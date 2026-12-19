@@ -73,8 +73,8 @@ _GO_TEST = re.compile(r"^\s*func (Test\w+)\(")
 _JS_TEST = re.compile(r"""^\s*(?:test|it)\(\s*(['"`])(.+?)\1""")
 _PY_TEST = re.compile(r"^\s*def (test_\w+)\(")
 _GO_KIND = re.compile(r"^(require|replace|tool|use)\b\s*(\(|.*)$")
-_GO_REQUIREMENT = re.compile(r"^\s*(?:require\s+)?[\w.\-~]+\.[\w.\-]+/\S+\s+v\d")
-_ACTION_USE = re.compile(r"""\buses:\s*["']?([\w.\-]+/[\w.\-]+)(?:/[^\s@"']*)?@""")
+_ACTION_USE = re.compile(r"""\buses\s*:\s*["']?([\w.\-]+/[\w.\-]+)(?:/[^\s@"']*)?@""")
+_DOCKER_USE = re.compile(r"""\buses\s*:\s*["']?docker://([^\s"']+)""")
 
 
 @dataclass
@@ -111,19 +111,18 @@ def _basename(path: str) -> str:
 # --- ceilings and exception lists -----------------------------------------------------------
 
 
-def _flatten(node: object, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], int]:
-    if isinstance(node, bool):
-        return {}
-    if isinstance(node, int):
+def _flatten(node: object, prefix: tuple[str, ...] = ()) -> dict[tuple[str, ...], float]:
+    """Numbers by path; lists count one per item. Any other leaf is refused, never skipped."""
+    if isinstance(node, bool) or not isinstance(node, (int, float, dict, list)):
+        raise ValueError(f"unsupported value at {'/'.join(prefix)}")
+    if isinstance(node, (int, float)):
         return {prefix: node}
     if isinstance(node, dict):
-        out: dict[tuple[str, ...], int] = {}
+        out: dict[tuple[str, ...], float] = {}
         for key, value in node.items():
             out.update(_flatten(value, prefix + (str(key),)))
         return out
-    if isinstance(node, list):
-        return {prefix + (str(item),): 1 for item in node}
-    return {}
+    return {prefix + (str(item),): 1 for item in node}
 
 
 PAIR_CATEGORIES = {"forbidden_imports"}  # (file, import) entries counted as distinct (folder, import) pairs
@@ -167,7 +166,7 @@ def check_json_ceiling(path: str, base_text: str | None, head_text: str | None) 
         base = _flatten(json.loads(base_text)) if base_text else {}
         head = _flatten(json.loads(head_text))
     except ValueError:
-        return [f"{path}: not valid JSON, the ceilings cannot be compared"]
+        return [f"{path}: not valid JSON of numbers, lists and objects, the ceilings cannot be compared"]
     return compare_ceilings(path, base, head)
 
 
@@ -241,7 +240,9 @@ def check_silencers(change: Change, body: str) -> list[str]:
             f"(describe them in a '## {TEST_SECTION}' section): {', '.join(added[:3])}"]
 
 
-_WORKFLOW_WEAKENING = re.compile(r"continue-on-error:\s*true|\bif:\s*(?:false|\$\{\{\s*false\s*\}\})\s*$")
+_WORKFLOW_WEAKENING = re.compile(
+    r"""continue-on-error\s*:\s*(?:["']?true["']?|\$\{\{\s*true\s*\}\})"""
+    r"""|\bif\s*:\s*(?:["']?false["']?|\$\{\{\s*false\s*\}\})\s*(?:#.*)?$""", re.I)
 
 
 def check_workflows(change: Change) -> list[str]:
@@ -263,7 +264,7 @@ def check_protected(change: Change) -> list[str]:
 
 def check_migrations(statuses: dict[str, str], renamed: dict[str, str] | None = None) -> list[str]:
     errors = [f"{p}: released migration {'deleted' if st == 'D' else 'modified'}; add a new numbered one"
-              for p, st in sorted(statuses.items()) if p.startswith(MIGRATIONS_DIR) and st in ("M", "D")]
+              for p, st in sorted(statuses.items()) if p.startswith(MIGRATIONS_DIR) and st in ("M", "D", "T")]
     errors += [f"{old}: released migration moved away; add a new numbered one"
                for old in sorted((renamed or {}).values()) if old.startswith(MIGRATIONS_DIR)]
     return errors
@@ -349,22 +350,24 @@ def _go_entries(text: str | None) -> dict[tuple[str, str], bool]:
     return entries
 
 
+def _actions(text: str) -> set[str]:
+    return set(_ACTION_USE.findall(text)) | {f"docker://{m}" for m in _DOCKER_USE.findall(text)}
+
+
 def added_dependencies(change: Change) -> list[str]:
     found = []
     for path in sorted(change.head):
         if _basename(path) in DEP_FILES:
             old = _go_entries(change.base.get(path))
             new = _go_entries(change.head[path])
-            fresh = {k: indirect for k, indirect in new.items() if k not in old}
-            # `go mod tidy` adds indirect lines next to a direct change; indirect lines alone are a new dependency.
-            direct_edit = any("// indirect" not in line and _GO_REQUIREMENT.match(line)
-                              for line in change.added.get(path, []))
-            count_indirect = not direct_edit
-            found += [f"{path}: {kind} {name}" for (kind, name), indirect in sorted(fresh.items())
-                      if count_indirect or not indirect]
+            known = change.base.get(path[: -len("go.mod")] + "go.sum", "") if path.endswith("go.mod") else ""  # modules the base already hashes
+            for (kind, name), indirect in sorted(new.items()):
+                if (kind, name) in old or (indirect and re.search(r"^" + re.escape(name) + r" ", known, re.M)):
+                    continue
+                found.append(f"{path}: {kind} {name}")
         elif path.startswith(ACTION_DIRS) and path.endswith((".yml", ".yaml")):
-            old_actions = set(_ACTION_USE.findall(change.base.get(path, ""))) | change.known_actions
-            found += [f"{path}: action {a}" for a in sorted(set(_ACTION_USE.findall(change.head[path])) - old_actions)]
+            old_actions = _actions(change.base.get(path, "")) | change.known_actions
+            found += [f"{path}: action {a}" for a in sorted(_actions(change.head[path]) - old_actions)]
     return found
 
 
@@ -509,10 +512,10 @@ def collect(base_rev: str, cwd: str | None = None, head: str = "HEAD") -> Change
     change = Change()
     change.statuses, change.renamed = parse_name_status(
         _git(cwd, "diff", "--name-status", "-z", "-M", mb, head))
-    change.added, change.removed = parse_diff(_git(cwd, "diff", "-U0", "-M", "--no-color", "--no-ext-diff", "--no-textconv",
+    change.added, change.removed = parse_diff(_git(cwd, "diff", "-U0", "-M", "--no-color", "--text", "--no-ext-diff", "--no-textconv",
               "--src-prefix=a/", "--dst-prefix=b/", mb, head))
-    grep = subprocess.run(["git", "grep", "-h", "uses:", mb, "--", ".github"], capture_output=True, text=True, cwd=cwd)
-    change.known_actions = set(_ACTION_USE.findall(grep.stdout))
+    grep = subprocess.run(["git", "grep", "-h", "-E", "uses *:", mb, "--", ".github"], capture_output=True, text=True, cwd=cwd)
+    change.known_actions = _actions(grep.stdout)
     for path, status in change.statuses.items():
         if not (_wants_text(path) or _wants_text(change.renamed.get(path, path))):
             continue
@@ -520,6 +523,11 @@ def collect(base_rev: str, cwd: str | None = None, head: str = "HEAD") -> Change
             text = _show(cwd, mb, change.renamed.get(path, path))
             if text is not None:
                 change.base[path] = text
+        if path.endswith("go.mod"):
+            sum_path = path[: -len("go.mod")] + "go.sum"
+            sum_text = _show(cwd, mb, sum_path)
+            if sum_text is not None:
+                change.base[sum_path] = sum_text
         if status != "D" and _wants_text(path):
             text = _show(cwd, head, path)
             if text is not None:

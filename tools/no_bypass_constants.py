@@ -16,16 +16,16 @@ _TABLE_CLOSE = re.compile(r"^\};\s*(?://.*)?$")
 _ENTRY = re.compile(r"""^\s*(?:'([^'\\]+)'|"([^"\\]+)"|([A-Za-z_][\w.\-]*))\s*:\s*(\d+)\s*,?\s*(?://.*)?$""")
 
 
-def parse(text: str | None) -> tuple[dict[tuple[str, ...], int], dict[str, str], list[str]]:
+def parse(text: str | None) -> tuple[dict[tuple[str, ...], int], dict[str, str], list[tuple[str, str]]]:
     """Return (entries, kinds, problems).
 
     entries: (NAME,) -> n for a scalar, (NAME, key) -> n for a table entry.
     kinds: NAME -> "scalar", "table" or "other" for every upper-case declaration.
-    problems: unreadable lines inside a FROZEN_* table.
+    problems: (NAME, message) for unreadable lines inside any table; the caller decides which tables count.
     """
     entries: dict[tuple[str, ...], int] = {}
     kinds: dict[str, str] = {}
-    problems: list[str] = []
+    problems: list[tuple[str, str]] = []
     lines = (text or "").split("\n")
     i = 0
     while i < len(lines):
@@ -48,11 +48,11 @@ def parse(text: str | None) -> tuple[dict[tuple[str, ...], int], dict[str, str],
                 entry = _ENTRY.match(body)
                 if entry:
                     entries[(name, entry.group(1) or entry.group(2) or entry.group(3))] = int(entry.group(4))
-                elif body.strip() and not body.lstrip().startswith("//") and name.startswith("FROZEN_"):
-                    problems.append(f"{name}: unreadable line {body.strip()[:50]!r}")
+                elif body.strip() and not body.lstrip().startswith("//"):
+                    problems.append((name, f"{name}: unreadable line {body.strip()[:50]!r}"))
                 i += 1
             if i >= len(lines):
-                problems.append(f"{name}: table never closed with '}};' at column 0")
+                problems.append((name, f"{name}: table never closed with '}};' at column 0"))
             i += 1
         else:
             kinds[name] = "other"
@@ -60,9 +60,15 @@ def parse(text: str | None) -> tuple[dict[tuple[str, ...], int], dict[str, str],
 
 
 def compare(base_text: str | None, head_text: str) -> tuple[dict, dict, list[str]]:
-    """Parse both sides; report a watched constant (present on the base) whose declaration changed form."""
-    base_entries, base_kinds, _ = parse(base_text)
-    head_entries, head_kinds, problems = parse(head_text)
+    """Parse both sides; report what the check cannot read exactly.
+
+    Reported: a watched constant (present on the base) whose declaration changed form, and an
+    unreadable line in any FROZEN_* table or in any table that was fully readable on the base."""
+    base_entries, base_kinds, base_problems = parse(base_text)
+    head_entries, head_kinds, head_problems = parse(head_text)
+    unreadable_on_base = {name for name, _ in base_problems}
+    strict = {name for name, kind in base_kinds.items() if kind == "table"} - unreadable_on_base
+    problems = [msg for name, msg in head_problems if name.startswith("FROZEN_") or name in strict]
     for name, kind in sorted(base_kinds.items()):
         if kind != "other" and head_kinds.get(name) != kind:
             problems.append(f"{name}: declaration is no longer a plain {kind} the check can read")
