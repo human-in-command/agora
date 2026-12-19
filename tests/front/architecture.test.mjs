@@ -19,6 +19,7 @@ const CSS_DIR = path.join(WEB_DIR, 'css');
 const SW_PATH = path.join(WEB_DIR, 'pwa', 'sw.js');
 const INDEX_PATH = path.join(WEB_DIR, 'index.html');
 const AGORA_CSS_PATH = path.join(WEB_DIR, 'odea.css');
+const CEILINGS_PATH = path.join(TEST_DIR, 'architecture-ceilings.json');
 
 function readText(filePath) {
   return readFileSync(filePath, 'utf8');
@@ -69,13 +70,23 @@ const REGEX_KEYWORDS = new Set([
 // Remove comments (line and block). With keepLiterals=false, string
 // literals (single, double, backtick incl. interpolations) become '""'
 // and regex literals become '/x/', leaving executable code only. With
-// keepLiterals=true, literals are copied verbatim.
-function stripCode(src, keepLiterals) {
+// keepLiterals=true, literals are copied verbatim. With preserveNewlines=true,
+// stripped spans keep their '\n' count so character positions stay on their
+// original 1-based line numbers.
+function stripCode(src, keepLiterals, preserveNewlines = false) {
   let out = '';
   let i = 0;
   const n = src.length;
   let prevSig = '';
   let prevWord = '';
+  function newlinesOf(s) {
+    if (!preserveNewlines) return '';
+    let nl = '';
+    for (let k = 0; k < s.length; k += 1) {
+      if (s[k] === '\n') nl += '\n';
+    }
+    return nl;
+  }
   function regexAllowed() {
     if (prevSig === '') return true;
     if ('(,=:[!&|?;{}+-*%<>^~'.includes(prevSig)) return true;
@@ -123,15 +134,16 @@ function stripCode(src, keepLiterals) {
       continue;
     }
     if (c === '/' && d === '*') {
+      const start = i;
       const j = src.indexOf('*/', i + 2);
       i = j === -1 ? n : j + 2;
-      out += ' ';
+      out += ' ' + newlinesOf(src.slice(start, i));
       continue;
     }
     if (c === "'" || c === '"' || c === '`') {
       const start = i;
       skipString(c);
-      out += keepLiterals ? src.slice(start, i) : '""';
+      out += keepLiterals ? src.slice(start, i) : '""' + newlinesOf(src.slice(start, i));
       prevSig = '"';
       prevWord = '';
       continue;
@@ -150,7 +162,7 @@ function stripCode(src, keepLiterals) {
         i += 1;
       }
       while (i < n && /[a-zA-Z]/.test(src[i])) i += 1;
-      out += keepLiterals ? src.slice(start, i) : '/x/';
+      out += keepLiterals ? src.slice(start, i) : '/x/' + newlinesOf(src.slice(start, i));
       prevSig = '/';
       prevWord = '';
       continue;
@@ -612,5 +624,437 @@ test('guardrail 9: no import cycle between *-pure.js modules', () => {
     cycles,
     [],
     `import cycles between pure modules: ${[...new Set(cycles)].join(' ; ')} — move what both sides need into the lower module, or a small third one`,
+  );
+});
+
+// ---- Guardrail 10: JS function length ceiling ----
+
+const JS_FUNCTION_CAP = 120;
+
+// Return the longest declared function or block-body arrow function in src
+// (1-based startLine and inclusive line span). Comments, string literals,
+// template literals and regex literals are stripped while keeping line numbers
+// intact.
+function longestJsFunction(src) {
+  const cleaned = stripCode(src, false, true);
+  const n = cleaned.length;
+  const lineOf = new Int32Array(n + 1);
+  let curLine = 1;
+  for (let k = 0; k < n; k += 1) {
+    lineOf[k] = curLine;
+    if (cleaned[k] === '\n') curLine += 1;
+  }
+  lineOf[n] = curLine;
+
+  function matchBrace(openIdx) {
+    let depth = 1;
+    let j = openIdx + 1;
+    while (j < n && depth > 0) {
+      if (cleaned[j] === '{') depth += 1;
+      else if (cleaned[j] === '}') depth -= 1;
+      j += 1;
+    }
+    return depth === 0 ? j - 1 : -1;
+  }
+
+  let best = { name: '', startLine: 0, lines: 0 };
+  const seenOpen = new Set();
+
+  const fnRe = /\bfunction\s*\*?\s*([A-Za-z_$][\w$]*)?\s*\(/g;
+  let m;
+  while ((m = fnRe.exec(cleaned)) !== null) {
+    let depth = 1;
+    let j = m.index + m[0].length;
+    while (j < n && depth > 0) {
+      if (cleaned[j] === '(') depth += 1;
+      else if (cleaned[j] === ')') depth -= 1;
+      j += 1;
+    }
+    if (depth !== 0) continue;
+    while (j < n && /\s/.test(cleaned[j])) j += 1;
+    if (cleaned[j] === '{') {
+      seenOpen.add(j);
+      const closeIdx = matchBrace(j);
+      if (closeIdx !== -1) {
+        const startLine = lineOf[m.index];
+        const span = lineOf[closeIdx] - startLine + 1;
+        if (span > best.lines) {
+          best = { name: m[1] || '<anonymous>', startLine, lines: span };
+        }
+      }
+    }
+  }
+
+  const arrowRe = /=>\s*\{/g;
+  while ((m = arrowRe.exec(cleaned)) !== null) {
+    const openIdx = m.index + m[0].length - 1;
+    if (seenOpen.has(openIdx)) continue;
+    seenOpen.add(openIdx);
+    const closeIdx = matchBrace(openIdx);
+    if (closeIdx !== -1) {
+      const startLine = lineOf[m.index];
+      const span = lineOf[closeIdx] - startLine + 1;
+      if (span > best.lines) {
+        best = { name: '<arrow>', startLine, lines: span };
+      }
+    }
+  }
+
+  // Shorthand object/class methods: `foo(...) {`, `async foo(...) {`,
+  // `get foo() {`, `set foo(v) {`, `static foo(...) {`, `*foo(...) {`.
+  // In valid JS, `ident(...) {` can only be a control-flow statement, a
+  // `function` declaration (handled above), or a shorthand method definition.
+  const controlKeywords = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'function']);
+  const methodRe = /(?:^|[\n{;,])\s*(?:(?:static|async|get|set)\s+)*\*?\s*([A-Za-z_$][\w$]*)\s*\(/g;
+  while ((m = methodRe.exec(cleaned)) !== null) {
+    const name = m[1];
+    if (controlKeywords.has(name)) continue;
+    let depth = 1;
+    let j = m.index + m[0].length;
+    while (j < n && depth > 0) {
+      if (cleaned[j] === '(') depth += 1;
+      else if (cleaned[j] === ')') depth -= 1;
+      j += 1;
+    }
+    if (depth !== 0) continue;
+    while (j < n && /\s/.test(cleaned[j])) j += 1;
+    if (cleaned[j] === '{' && !seenOpen.has(j)) {
+      seenOpen.add(j);
+      const closeIdx = matchBrace(j);
+      if (closeIdx !== -1) {
+        const nameIdx = cleaned.indexOf(name, m.index);
+        const startLine = lineOf[nameIdx >= 0 ? nameIdx : m.index];
+        const span = lineOf[closeIdx] - startLine + 1;
+        if (span > best.lines) {
+          best = { name, startLine, lines: span };
+        }
+      }
+    }
+  }
+  return best;
+}
+
+// ---- Guardrail 11: JS import cycle ceiling ----
+
+// Tarjan's strongly connected components algorithm. Returns a Map of node ->
+// count of outgoing edges staying inside the same cycle SCC (0 for acyclic
+// nodes, omitted from the returned Map).
+function importCycleEdgeCounts(graph) {
+  let index = 0;
+  const stack = [];
+  const onStack = new Set();
+  const indices = new Map();
+  const lowlink = new Map();
+  const sccs = [];
+
+  function strongconnect(v) {
+    indices.set(v, index);
+    lowlink.set(v, index);
+    index += 1;
+    stack.push(v);
+    onStack.add(v);
+    for (const w of graph.get(v) || []) {
+      if (!indices.has(w)) {
+        strongconnect(w);
+        lowlink.set(v, Math.min(lowlink.get(v), lowlink.get(w)));
+      } else if (onStack.has(w)) {
+        lowlink.set(v, Math.min(lowlink.get(v), indices.get(w)));
+      }
+    }
+    if (lowlink.get(v) === indices.get(v)) {
+      const scc = [];
+      let w;
+      do {
+        w = stack.pop();
+        onStack.delete(w);
+        scc.push(w);
+      } while (w !== v);
+      if (scc.length > 1 || (graph.get(v) || []).includes(v)) {
+        sccs.push(scc);
+      }
+    }
+  }
+
+  for (const node of graph.keys()) {
+    if (!indices.has(node)) strongconnect(node);
+  }
+
+  const counts = new Map();
+  for (const scc of sccs) {
+    const sccSet = new Set(scc);
+    for (const node of scc) {
+      const backEdges = (graph.get(node) || []).filter((dep) => sccSet.has(dep)).length;
+      if (backEdges > 0) counts.set(node, backEdges);
+    }
+  }
+  return counts;
+}
+
+// ---- Guardrail 12: JS French identifier ceiling ----
+
+// Closed list of unambiguously French words (matching Go's
+// frenchIdentifierWords in server/internal/architecture_ceilings_test.go).
+const FRENCH_IDENTIFIER_WORDS = new Set([
+  'accueil', 'actif', 'actifs', 'afficher', 'ajout', 'ajouter',
+  'alerte', 'alertes', 'ancien', 'ancienne', 'annuler', 'apercu',
+  'appel', 'appels', 'attente', 'aucun', 'aucune', 'auteur',
+  'autres', 'avec',
+  'bascule', 'basculer', 'besoin', 'bienvenue', 'blocs',
+  'boite', 'bordure', 'bouton', 'boutons', 'brouillon', 'brouillons',
+  'cacher', 'cadre', 'calculer', 'carte', 'cartes', 'categorie',
+  'champ', 'champs', 'charger', 'chargement', 'chemin', 'chemins',
+  'chercher', 'choix', 'cible', 'cibles', 'cle', 'cles',
+  'clore', 'cloture', 'colonne', 'colonnes', 'commande', 'commandes',
+  'compte', 'comptes', 'connecte', 'connecteur', 'connecteurs',
+  'connexion', 'contenu', 'contenus', 'couleur', 'couleurs',
+  'courant', 'courriel', 'cout', 'couts', 'creer', 'critere', 'criteres',
+  'debut', 'decalage', 'deconnexion', 'defaut', 'defiler', 'defilement',
+  'delai', 'demande', 'demandes', 'demander', 'demarrage', 'demarrer',
+  'depasse', 'deplacer', 'depot', 'depots', 'dernier', 'derniere',
+  'destinataire', 'destinataires', 'deverrouiller', 'disponible', 'disponibles',
+  'donnee', 'donnees', 'dossiers', 'droit', 'droits', 'duree',
+  'echec', 'echecs', 'ecran', 'ecrans', 'ecrire', 'ecriture',
+  'effacer', 'emetteur', 'emplacement', 'enregistrer', 'entree', 'entrees',
+  'envoyer', 'envoi', 'epingle', 'epingler', 'equipe', 'equipes',
+  'erreur', 'erreurs', 'espace', 'espaces', 'essai', 'etat', 'etats',
+  'etiquette', 'etiquettes', 'evenement', 'evenements', 'expediteur',
+  'fenetre', 'fenetres', 'ferme', 'fermer', 'fermeture', 'feuille',
+  'fiche', 'fiches', 'fichier', 'fichiers', 'fil', 'fils',
+  'filtre', 'filtres', 'filtrer', 'fleche', 'formulaire',
+  'fournisseur', 'fournisseurs',
+  'garder', 'gauche', 'generer', 'gestion', 'grille',
+  'groupe', 'groupes', 'grouper', 'guichet',
+  'hauteur', 'heure', 'heures', 'historique', 'hors', 'hote', 'hotes',
+  'humain', 'humains',
+  'icone', 'icones', 'identifiant', 'identifiants', 'identite', 'identites',
+  'inconnu', 'inconnue', 'initialiser', 'inscrire', 'interdit',
+  'jauge', 'jauges', 'jeton', 'jetons', 'joindre', 'jour', 'jours',
+  'lancement', 'lancer', 'langue', 'langues', 'largeur',
+  'lecteur', 'lecture', 'legende', 'libelle', 'libelles',
+  'liens', 'ligne', 'lignes', 'limite', 'limites', 'lire',
+  'liste', 'listes', 'lister', 'livraison', 'livrer',
+  'marge', 'marquer', 'marqueur', 'masquer',
+  'membre', 'membres', 'memoire', 'mesure', 'mesurer',
+  'metrique', 'metriques', 'mettre', 'milieu', 'modele', 'modeles',
+  'mois', 'montrer', 'mots',
+  'naviguer', 'nettoyer', 'niveau', 'niveaux', 'noeud', 'noeuds',
+  'nom', 'noms', 'nombre', 'nonlu', 'nonlus', 'nouveau', 'nouvelle',
+  'numero',
+  'objet', 'objets', 'obtenir', 'onglet', 'onglets', 'ordre',
+  'outil', 'outils', 'ouvert', 'ouverte', 'ouverts', 'ouvrir',
+  'panneau', 'panneaux', 'paquet', 'parametre', 'parametres',
+  'partage', 'partager', 'partages', 'passerelle', 'periode', 'permis',
+  'personne', 'personnes', 'plafond', 'plafonds', 'plage',
+  'poids', 'portee', 'poste', 'postes', 'precedente', 'prefixe',
+  'premier', 'premiere', 'preuve', 'priorite', 'prive', 'privee',
+  'prochain', 'prochaine', 'profil', 'profils', 'projet', 'projets',
+  'publier', 'puce', 'puces',
+  'quitter',
+  'rafraichir', 'raison', 'raisons', 'rappel', 'rappels',
+  'recevoir', 'recherche', 'rechercher', 'recu', 'recus',
+  'reduire', 'reduit', 'refus', 'refuser', 'reglage', 'reglages',
+  'regle', 'regles', 'rejoindre', 'relais', 'releve', 'releves',
+  'remarque', 'remarques', 'remplacer', 'rendu', 'renommer', 'renvoyer',
+  'repertoire', 'repondre', 'reponse', 'reponses', 'reprendre',
+  'requete', 'requetes', 'reseau', 'restant', 'restants', 'restaurer',
+  'resultat', 'resultats', 'retirer', 'retour', 'reussi',
+  'reveil', 'reveils', 'reveiller', 'revoquer', 'ruban',
+  'saisie', 'saisir', 'sauvegarde', 'sauvegarder',
+  'seconde', 'secondes', 'selectionner', 'semaine', 'separateur',
+  'serveur', 'serveurs', 'seuil', 'seuils', 'sigle', 'signe', 'signes',
+  'silencieux', 'sombre', 'sommaire', 'sortie', 'sourdine', 'sous',
+  'statut', 'statuts', 'suivant', 'suivante', 'suivi', 'suivre',
+  'sujet', 'sujets', 'supprimer', 'systeme',
+  'tache', 'taches', 'taille', 'teinte', 'teintes',
+  'telecharger', 'telechargement', 'telemetrie', 'temps', 'terminer',
+  'texte', 'textes', 'tiroir', 'titre', 'titres', 'toile',
+  'touche', 'touches', 'tous', 'tout', 'toutes', 'traduire',
+  'traduction', 'traiter', 'travail', 'travaille', 'travailler',
+  'trier', 'trouver', 'tuile', 'tuiles',
+  'unite', 'unites', 'utilisateur', 'utilisateurs',
+  'valeur', 'valeurs', 'valide', 'valider', 'veille', 'verifier',
+  'verrou', 'verrouiller', 'vide', 'vider', 'visibilite',
+  'visionneuse', 'visite', 'voir', 'voisinage', 'volet', 'volets',
+  'vue', 'vues',
+]);
+
+function splitIdentifierWords(ident) {
+  const words = [];
+  for (const part of ident.split('_')) {
+    if (!part) continue;
+    let start = 0;
+    for (let i = 1; i < part.length; i += 1) {
+      const prevLower = part[i - 1] >= 'a' && part[i - 1] <= 'z';
+      const curUpper = part[i] >= 'A' && part[i] <= 'Z';
+      const prevUpper = part[i - 1] >= 'A' && part[i - 1] <= 'Z';
+      const nextLower = i + 1 < part.length && part[i + 1] >= 'a' && part[i + 1] <= 'z';
+      if ((prevLower && curUpper) || (prevUpper && curUpper && nextLower)) {
+        words.push(part.slice(start, i).toLowerCase());
+        start = i;
+      }
+    }
+    words.push(part.slice(start).toLowerCase());
+  }
+  return words;
+}
+
+function isFrenchIdentifier(name) {
+  if (!name || name === '_') return false;
+  if (/[^\x00-\x7F]/.test(name)) return true;
+  return splitIdentifierWords(name).some((w) => FRENCH_IDENTIFIER_WORDS.has(w));
+}
+
+// Count declared JS identifiers (function, const, let, var, class) whose name
+// is French or non-ASCII, on comment- and string-stripped source.
+function countJsFrenchIdentifiers(stripped) {
+  const declRe = /\b(?:function\s*\*?|const|let|var|class)\s+([A-Za-z_$\u00C0-\u024F][\w$\u00C0-\u024F]*)/g;
+  let count = 0;
+  let m;
+  while ((m = declRe.exec(stripped)) !== null) {
+    if (isFrenchIdentifier(m[1])) count += 1;
+  }
+  return count;
+}
+
+test('unit: longestJsFunction measures declared, arrow and shorthand methods accurately and ignores control flow', () => {
+  const src = [
+    'if (true) {',
+    '  for (let i = 0; i < 3; i += 1) {',
+    '    console.log(i);',
+    '  }',
+    '}',
+    '/* multi',
+    '   line',
+    '   comment */',
+    'export function longFn(x) {',
+    '  const s = `a',
+    '  b`;',
+    '  return x + s;',
+    '}',
+    'const obj = {',
+    '  async renderItem(a) {',
+    '    const x = 1;',
+    '    const y = 2;',
+    '    const z = 3;',
+    '    return a + x + y + z;',
+    '  },',
+    '};',
+  ].join('\n');
+  assert.deepEqual(longestJsFunction(src), { name: 'renderItem', startLine: 15, lines: 6 });
+});
+
+test('unit: importCycleEdgeCounts returns 0 for acyclic graphs and intra-SCC edge counts for cycles', () => {
+  const acyclic = new Map([['a.js', ['b.js']], ['b.js', ['c.js']], ['c.js', []]]);
+  assert.equal(importCycleEdgeCounts(acyclic).size, 0);
+
+  const cyclic = new Map([
+    ['a.js', ['b.js', 'leaf.js']],
+    ['b.js', ['a.js']],
+    ['leaf.js', []],
+    ['self.js', ['self.js']],
+  ]);
+  const counts = importCycleEdgeCounts(cyclic);
+  assert.equal(counts.get('a.js'), 1);
+  assert.equal(counts.get('b.js'), 1);
+  assert.equal(counts.get('leaf.js'), undefined);
+  assert.equal(counts.get('self.js'), 1);
+});
+
+test('unit: countJsFrenchIdentifiers catches French declarations and ignores English, comments, strings and wire fields', () => {
+  const sample = [
+    '// const titre = "raison";',
+    'const title = "bonjour texte";',
+    'const sansSerif = 1;',
+    'const pourOver = 2;',
+    'const dossierId = 3;',
+    'const tableauName = 4;',
+    'const versB = ev.raison;',
+    'function loadDepots() {}',
+    'const pxByUnite = 1;',
+    'let état = 0;',
+  ].join('\n');
+  assert.equal(countJsFrenchIdentifiers(stripCommentsStrings(sample)), 3);
+});
+
+const ARCHITECTURE_CEILINGS = JSON.parse(readText(CEILINGS_PATH));
+
+test('guardrail 10: JS function length never exceeds 120 lines or the per-file frozen ceiling', () => {
+  const frozen = ARCHITECTURE_CEILINGS.max_function_lines;
+  assert.deepEqual(
+    Object.keys(frozen),
+    [...Object.keys(frozen)].sort(),
+    'architecture-ceilings.json max_function_lines keys must stay sorted',
+  );
+  const violations = [];
+  for (const f of JS_FILES) {
+    const best = longestJsFunction(readText(path.join(JS_DIR, f)));
+    const limit = frozen[f] ?? JS_FUNCTION_CAP;
+    if (!withinFrozenCap(best.lines, limit)) {
+      violations.push(`${f}:${best.startLine} ${best.name} (${best.lines} lines > ${limit} allowed)`);
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `JS functions may span at most ${JS_FUNCTION_CAP} lines, or the file's frozen ceiling (shrinking passes, growing fails): ${violations.join('; ')}`,
+  );
+});
+
+test('guardrail 11: JS import cycles never exceed the per-file frozen intra-cycle edge ceilings', () => {
+  const frozen = ARCHITECTURE_CEILINGS.import_cycle_edges;
+  assert.deepEqual(
+    Object.keys(frozen),
+    [...Object.keys(frozen)].sort(),
+    'architecture-ceilings.json import_cycle_edges keys must stay sorted',
+  );
+  const jsSet = new Set(JS_FILES);
+  const graph = new Map();
+  for (const f of JS_FILES) {
+    const abs = path.join(JS_DIR, f);
+    const deps = new Set();
+    for (const spec of extractSpecifiers(readText(abs))) {
+      const resolved = resolveSpecifier(abs, spec);
+      if (resolved !== null && resolved.startsWith(JS_DIR + path.sep)) {
+        const base = path.basename(resolved);
+        if (jsSet.has(base)) deps.add(base);
+      }
+    }
+    graph.set(f, [...deps].sort());
+  }
+  const counts = importCycleEdgeCounts(graph);
+  const violations = [];
+  for (const f of JS_FILES) {
+    const actual = counts.get(f) ?? 0;
+    const limit = frozen[f] ?? 0;
+    if (!withinFrozenCap(actual, limit)) {
+      violations.push(`${f}: ${actual} intra-cycle import(s) > ${limit} allowed`);
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `JS import cycles must never grow past the frozen per-file ceilings (new files must have 0 cycle edges): ${violations.join('; ')}`,
+  );
+});
+
+test('guardrail 12: JS French identifier declarations never exceed the per-file frozen ceilings', () => {
+  const frozen = ARCHITECTURE_CEILINGS.french_identifiers;
+  assert.deepEqual(
+    Object.keys(frozen),
+    [...Object.keys(frozen)].sort(),
+    'architecture-ceilings.json french_identifiers keys must stay sorted',
+  );
+  const violations = [];
+  for (const f of JS_FILES) {
+    const count = countJsFrenchIdentifiers(stripCommentsStrings(readText(path.join(JS_DIR, f))));
+    const limit = frozen[f] ?? 0;
+    if (!withinFrozenCap(count, limit)) {
+      violations.push(`${f}: ${count} French identifier(s) > ${limit} allowed`);
+    }
+  }
+  assert.deepEqual(
+    violations,
+    [],
+    `JS French identifier declarations must never exceed the frozen per-file ceilings (new files must have 0): ${violations.join('; ')}`,
   );
 });

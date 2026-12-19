@@ -2,8 +2,8 @@
 // hexagonal import boundaries, direct SQL calls in httpapi handlers, ports
 // type assertions in app services, untyped map[string]any occurrences in
 // httpapi handlers, regexp compilation calls in server/internal, production
-// file sizes, and legacy parity filenames, checked against
-// architecture_baseline.json.
+// file sizes, function lengths, French identifiers, and legacy parity
+// filenames, checked against architecture_baseline.json.
 package internal_test
 
 import (
@@ -52,6 +52,9 @@ var (
 
 type baseline struct {
 	LargeFiles              map[string]int            `json:"large_files"`
+	MaxFunctionLines        map[string]int            `json:"max_function_lines"`
+	FrenchIdentifiers       map[string]int            `json:"french_identifiers"`
+	FrenchIdentifiersTotal  int                       `json:"french_identifiers_total"`
 	LegacyParityFiles       []string                  `json:"legacy_parity_files"`
 	HTTPAPISQLCalls         map[string]int            `json:"httpapi_sql_calls"`
 	HTTPAPISQLTotal         int                       `json:"httpapi_sql_total"`
@@ -417,6 +420,7 @@ func checkArchitecture(root string, base baseline) []string {
 	httpapiUntypedMapsTotal := 0
 	serverRegexpTotal := 0
 	appTotal := 0
+	frenchTotal := 0
 	for _, relative := range sortedFileNames(files) {
 		src, fileSet, file, err := readAndParse(files[relative])
 		if err != nil {
@@ -433,6 +437,24 @@ func checkArchitecture(root string, base baseline) []string {
 			failures = append(failures, fmt.Sprintf(
 				"%s: production file has %d lines (maximum %d)", relative, lines, maxNewFileLines))
 		}
+		if fnName, fnStart, fnLines := longestFunction(fileSet, file); fnLines > 0 {
+			if limit, ok := base.MaxFunctionLines[relative]; ok {
+				if fnLines > limit {
+					failures = append(failures, fmt.Sprintf(
+						"%s:%d: function %s has %d lines, exceeds frozen baseline %d",
+						relative, fnStart, fnName, fnLines, limit))
+				}
+			} else if fnLines > maxFunctionLines {
+				failures = append(failures, fmt.Sprintf(
+					"%s:%d: function %s has %d lines (maximum %d)",
+					relative, fnStart, fnName, fnLines, maxFunctionLines))
+			}
+		}
+		frenchCount := countFrenchIdentifiers(file)
+		frenchTotal += frenchCount
+		frenchAllowed, frenchKnown := base.FrenchIdentifiers[relative]
+		failures = append(failures, checkRatchetCount(relative, frenchCount, frenchAllowed, frenchKnown,
+			"production file", "French identifier(s)")...)
 		if !legacy[relative] && legacyParityName.MatchString(path.Base(relative)) {
 			failures = append(failures, fmt.Sprintf(
 				"%s: new production filename matches a legacy parity pattern", relative))
@@ -513,6 +535,11 @@ func checkArchitecture(root string, base baseline) []string {
 		failures = append(failures, fmt.Sprintf(
 			"server/internal regexp compilation calls: %d exceeds baseline total %d",
 			serverRegexpTotal, base.ServerRegexpTotal))
+	}
+	if frenchTotal > base.FrenchIdentifiersTotal {
+		failures = append(failures, fmt.Sprintf(
+			"French identifiers: %d exceeds baseline total %d",
+			frenchTotal, base.FrenchIdentifiersTotal))
 	}
 	sort.Strings(failures)
 	return failures

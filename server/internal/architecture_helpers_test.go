@@ -19,17 +19,26 @@ func computeBaseline(root string) (baseline, error) {
 	}
 	base := baseline{
 		LargeFiles:         make(map[string]int),
+		MaxFunctionLines:   make(map[string]int),
+		FrenchIdentifiers:  make(map[string]int),
 		HTTPAPISQLCalls:    make(map[string]int),
 		AppPortsAssertions: make(map[string]int),
 		ForbiddenImports:   make(map[string]map[string]int),
 	}
 	for _, relative := range sortedFileNames(files) {
-		src, _, file, err := readAndParse(files[relative])
+		src, fileSet, file, err := readAndParse(files[relative])
 		if err != nil {
 			return baseline{}, err
 		}
 		if lines := countLines(src); lines > maxNewFileLines {
 			base.LargeFiles[relative] = lines
+		}
+		if _, _, fnLines := longestFunction(fileSet, file); fnLines > maxFunctionLines {
+			base.MaxFunctionLines[relative] = fnLines
+		}
+		if frenchCount := countFrenchIdentifiers(file); frenchCount > 0 {
+			base.FrenchIdentifiers[relative] = frenchCount
+			base.FrenchIdentifiersTotal += frenchCount
 		}
 		if legacyParityName.MatchString(path.Base(relative)) {
 			base.LegacyParityFiles = append(base.LegacyParityFiles, relative)
