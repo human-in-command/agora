@@ -51,14 +51,8 @@ type relayTurn struct {
 	mu      sync.Mutex
 	conn    net.Conn
 	settled bool
-	pending map[string]*steered // hands sent, not yet seen in the events
+	hands   *turnspine.HandBook // hands sent, not yet seen in the events
 	done    chan struct{}
-}
-
-// steered: a batch handed to the engine, waiting to be seen entering.
-type steered struct {
-	key string
-	ids []string
 }
 
 func (t *relayTurn) Finished() <-chan struct{} { return t.done }
@@ -167,10 +161,8 @@ func (a *Agent) plugConn(conn net.Conn, socket, output, errs, key string, hands 
 	}
 	_ = conn.SetReadDeadline(time.Time{})
 	t := &relayTurn{a: a, banner: b, socket: socket, out: output, errs: errs, conn: conn,
-		pending: map[string]*steered{}, done: make(chan struct{})}
-	for hand, ids := range hands {
-		t.pending[hand] = &steered{key: key, ids: append([]string(nil), ids...)}
-	}
+		hands: turnspine.NewHandBook(), done: make(chan struct{})}
+	t.hands.Restore(key, hands)
 	a.registerTurn(t)
 	go t.pump(r)
 	return t, nil
@@ -182,7 +174,7 @@ func (t *relayTurn) pump(r *bufio.Reader) {
 		t.mu.Lock()
 		_ = t.conn.Close()
 		t.mu.Unlock()
-		t.finishSteers()
+		turnspine.FinishSteers(&t.a.Core, t.hands, t)
 		t.a.forgetTurn(t)
 		close(t.done)
 	}()
@@ -207,7 +199,7 @@ func (t *relayTurn) pump(r *bufio.Reader) {
 func (t *relayTurn) seen(line string) {
 	if userMessageLine(line) {
 		for _, h := range markersIn(line) {
-			t.confirm(h.Hand)
+			turnspine.ConfirmHand(&t.a.Core, t.hands, h.Hand)
 		}
 	}
 	if settledLine(line) || promptRejected(line) {
@@ -238,4 +230,17 @@ func (t *relayTurn) takesInput() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return !t.settled
+}
+
+// Send, EnteredIDs, EnteredHands: turnspine.SteerPort over the relay.
+func (t *relayTurn) Send(hand, text string) bool { return t.send(steerLine(hand, text)) }
+
+func (t *relayTurn) EnteredIDs() map[string]bool {
+	b, _ := os.ReadFile(t.out)
+	return enteredIDs(string(b))
+}
+
+func (t *relayTurn) EnteredHands() map[string]bool {
+	b, _ := os.ReadFile(t.out)
+	return handsIn(string(b))
 }

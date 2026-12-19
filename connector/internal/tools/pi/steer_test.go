@@ -127,7 +127,7 @@ func TestSteeredStateSurvivesARestart(t *testing.T) {
 	if len(saved) != 1 {
 		t.Fatalf("the steered hand must be persisted before it is confirmed: %+v", saved)
 	}
-	ids := turn.pendingIDs()
+	ids := turn.hands.IDs()
 	if !ids["191977"] {
 		t.Fatalf("pending ids: %v", ids)
 	}
