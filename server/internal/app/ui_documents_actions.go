@@ -13,7 +13,7 @@ type UIDeckSystemMessage struct {
 	Thread        domain.ThreadSummary
 	CausedByAgent int64
 	Content       string
-	EventData     map[string]any
+	EventData     any
 }
 
 // UIFileDocumentItem describes a single deck to file for a user.

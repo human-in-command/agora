@@ -91,7 +91,7 @@ func (r *uiDocsTestRepo) AppendThreadSystemMessage(
 	_ *int64,
 	_ string,
 	event string,
-	_ map[string]any,
+	_ any,
 	_ time.Time,
 ) (int64, error) {
 	if r.appendErr != nil {

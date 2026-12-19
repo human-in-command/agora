@@ -88,7 +88,7 @@ func (r *ContentRepo) AppendThreadSystemMessage(
 	causedBySession *int64,
 	content string,
 	event string,
-	eventData map[string]any,
+	eventData any,
 	now time.Time,
 ) (int64, error) {
 	q := QuerierFromContext(ctx, r.pool)

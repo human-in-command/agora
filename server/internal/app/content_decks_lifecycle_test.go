@@ -62,7 +62,7 @@ func (r *deckLifecycleRepo) GetThreadSummary(_ context.Context, threadID int64) 
 	return domain.ThreadSummary{ID: threadID}, nil
 }
 
-func (r *deckLifecycleRepo) AppendThreadSystemMessage(_ context.Context, _ domain.ThreadSummary, _ *int64, _ *int64, _ string, _ string, _ map[string]any, _ time.Time) (int64, error) {
+func (r *deckLifecycleRepo) AppendThreadSystemMessage(_ context.Context, _ domain.ThreadSummary, _ *int64, _ *int64, _ string, _ string, _ any, _ time.Time) (int64, error) {
 	r.messageCalls++
 	return r.nextMsgID, r.messageErr
 }

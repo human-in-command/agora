@@ -42,7 +42,7 @@ type ReplaceDocumentResult struct {
 type DocumentSystemEvent struct {
 	CausedByAgent int64
 	Content       string
-	EventData     map[string]any
+	EventData     any
 	Now           time.Time
 }
 

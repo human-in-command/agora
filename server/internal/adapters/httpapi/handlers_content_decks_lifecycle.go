@@ -12,12 +12,22 @@ import (
 	"odea/shared/apiv3"
 )
 
+// deckLifecycleEvent is the event data of a thread system message that records
+// archiving, restoring, pinning or unpinning a deck. Exactly one of
+// archive_doc or epingle_doc is set depending on the gesture.
+type deckLifecycleEvent struct {
+	ArchiveDoc string `json:"archive_doc,omitempty"`
+	Document   int64  `json:"document"`
+	EpingleDoc string `json:"epingle_doc,omitempty"`
+	Fil        int64  `json:"fil"`
+	Par        string `json:"par"`
+	Qui        string `json:"qui"`
+	Titre      string `json:"titre"`
+	Travail    bool   `json:"travail"`
+}
+
 func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
-		return
-	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -98,10 +108,6 @@ func (rt *Router) handleArchiveDeck(w http.ResponseWriter, r *http.Request) {
 
 func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 	actor, _ := ActorFromContext(r.Context())
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
-		return
-	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -137,14 +143,14 @@ func (rt *Router) handleRestoreDeck(w http.ResponseWriter, r *http.Request) {
 	}
 
 	now := rt.deps.Clock.Now().UTC()
-	eventData := map[string]any{
-		"par":         "humain",
-		"qui":         whoName,
-		"titre":       deck.Title,
-		"document":    deckID,
-		"fil":         threadID,
-		"travail":     true,
-		"archive_doc": "restaurer",
+	eventData := deckLifecycleEvent{
+		ArchiveDoc: "restaurer",
+		Document:   deckID,
+		Fil:        threadID,
+		Par:        "humain",
+		Qui:        whoName,
+		Titre:      deck.Title,
+		Travail:    true,
 	}
 	mid, err := rt.deps.Content.ArchiveDeck(r.Context(), threadID, deckID, nil, nil, app.DeckSystemEvent{
 		CausedByAgent: actorAgentID,
@@ -176,10 +182,6 @@ func (rt *Router) handleUnpinDeck(w http.ResponseWriter, r *http.Request) {
 
 func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pin bool) {
 	actor, _ := ActorFromContext(r.Context())
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
-		return
-	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -225,14 +227,14 @@ func (rt *Router) handleDeckPinToggle(w http.ResponseWriter, r *http.Request, pi
 		epingleVal = "epingler"
 		msgText = fmt.Sprintf("%s pinned %q", whoName, deck.Title)
 	}
-	eventData := map[string]any{
-		"par":         "humain",
-		"qui":         whoName,
-		"titre":       deck.Title,
-		"document":    deckID,
-		"fil":         threadID,
-		"travail":     true,
-		"epingle_doc": epingleVal,
+	eventData := deckLifecycleEvent{
+		Document:   deckID,
+		EpingleDoc: epingleVal,
+		Fil:        threadID,
+		Par:        "humain",
+		Qui:        whoName,
+		Titre:      deck.Title,
+		Travail:    true,
 	}
 	mid, err := rt.deps.Content.PinDeck(r.Context(), deckID, threadID, pinAt, pinBy, app.DeckSystemEvent{
 		CausedByAgent: actorAgentID,
@@ -258,10 +260,6 @@ func (rt *Router) handleSetDeckAudience(w http.ResponseWriter, r *http.Request) 
 	actor, err := rt.requireUIOperator(r)
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
-		return
-	}
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
 		return
 	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
@@ -372,14 +370,14 @@ func (rt *Router) applyDeckArchive(ctx context.Context, p deckArchiveParams) (*i
 	if err := rt.deps.Content.CanEditDeck(ctx, p.Actor, p.Deck.OwnerAgent); err != nil {
 		return nil, err
 	}
-	eventData := map[string]any{
-		"par":         "humain",
-		"qui":         p.WhoName,
-		"titre":       p.Deck.Title,
-		"document":    p.DeckID,
-		"fil":         p.ThreadID,
-		"travail":     true,
-		"archive_doc": "archiver",
+	eventData := deckLifecycleEvent{
+		ArchiveDoc: "archiver",
+		Document:   p.DeckID,
+		Fil:        p.ThreadID,
+		Par:        "humain",
+		Qui:        p.WhoName,
+		Titre:      p.Deck.Title,
+		Travail:    true,
 	}
 	mid, err := rt.deps.Content.ArchiveDeck(ctx, p.ThreadID, p.DeckID, &p.Now, &p.WhoName, app.DeckSystemEvent{
 		CausedByAgent: p.ActorAgentID,

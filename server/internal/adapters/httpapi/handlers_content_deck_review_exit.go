@@ -14,7 +14,7 @@ func (rt *Router) loadOperatorHumanAgentIDs(ctx context.Context, userID, primary
 	if primaryAgentID > 0 {
 		humanIDs = append(humanIDs, primaryAgentID)
 	}
-	if rt.deps.DB == nil || userID <= 0 {
+	if userID <= 0 {
 		return humanIDs
 	}
 	hRows, hErr := rt.deps.DB.Query(ctx, `
@@ -36,37 +36,56 @@ func (rt *Router) loadOperatorHumanAgentIDs(ctx context.Context, userID, primary
 	return humanIDs
 }
 
+// deckReviewExitEvent is the event data of a thread system message emitted when
+// a human finishes a deck review. detail, resume and retours are absent when
+// there are no open remarks or when the summary or detail is empty.
+type deckReviewExitEvent struct {
+	ArchiveDoc string `json:"archive_doc"`
+	Detail     string `json:"detail,omitempty"`
+	Document   int64  `json:"document"`
+	Fil        int64  `json:"fil"`
+	Fini       bool   `json:"fini"`
+	Par        string `json:"par"`
+	Qui        string `json:"qui"`
+	Range      bool   `json:"range"`
+	Resume     string `json:"resume,omitempty"`
+	Retours    bool   `json:"retours,omitempty"`
+	Round      int    `json:"round"`
+	Titre      string `json:"titre"`
+	Travail    bool   `json:"travail"`
+}
+
 // buildDeckReviewExitMessage builds the thread system message for a human
 // finishing a deck review (validate, archive done=true, or filing with open
 // remarks). Open remarks are never auto-resolved so the author can still read
 // and resolve them after seeing the summary.
-func buildDeckReviewExitMessage(threadID int64, deck domain.Deck, whoName string, remarks []domain.BlockRemark) (string, map[string]any, bool) {
+func buildDeckReviewExitMessage(threadID int64, deck domain.Deck, whoName string, remarks []domain.BlockRemark) (string, deckReviewExitEvent, bool) {
 	if len(remarks) == 0 && deck.Nature != "decide" {
-		return "", nil, false
+		return "", deckReviewExitEvent{}, false
 	}
-	eventData := map[string]any{
-		"par":         "humain",
-		"qui":         whoName,
-		"titre":       deck.Title,
-		"document":    deck.ID,
-		"fil":         threadID,
-		"travail":     true,
-		"archive_doc": "archiver",
-		"fini":        true,
-		"range":       true,
+	eventData := deckReviewExitEvent{
+		ArchiveDoc: "archiver",
+		Document:   deck.ID,
+		Fil:        threadID,
+		Fini:       true,
+		Par:        "humain",
+		Qui:        whoName,
+		Range:      true,
 		// the round "I'm done" closes: the round history dates it there (#136)
-		"round": max(deck.Round, 1),
+		Round:   max(deck.Round, 1),
+		Titre:   deck.Title,
+		Travail: true,
 	}
 	if len(remarks) == 0 {
 		return fmt.Sprintf("%s finished with %q", whoName, deck.Title), eventData, true
 	}
 	shortSummary, detail := buildFeedbackSummaries(deck, deck.Blocks, remarks)
-	eventData["retours"] = true
+	eventData.Retours = true
 	if shortSummary != "" {
-		eventData["resume"] = shortSummary
+		eventData.Resume = shortSummary
 	}
 	if detail != "" {
-		eventData["detail"] = detail
+		eventData.Detail = detail
 	}
 	head := fmt.Sprintf("%s finished with %q", whoName, deck.Title)
 	if shortSummary != "" {

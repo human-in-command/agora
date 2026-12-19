@@ -425,7 +425,7 @@ func (s *ContentService) GetBlockDetail(ctx context.Context, actor domain.Actor,
 type DeckSystemEvent struct {
 	CausedByAgent int64
 	Content       string
-	EventData     map[string]any
+	EventData     any
 	Now           time.Time
 }
 

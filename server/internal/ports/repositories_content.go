@@ -78,7 +78,7 @@ type ContentRepository interface {
 		causedBySession *int64,
 		content string,
 		event string,
-		eventData map[string]any,
+		eventData any,
 		now time.Time,
 	) (int64, error)
 	UpdateMessageEventData(ctx context.Context, messageID int64, eventData map[string]any) error

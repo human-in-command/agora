@@ -8,8 +8,18 @@ import (
 
 	"odea/server/internal/app"
 	"odea/server/internal/domain"
-	"odea/shared/apiv3"
 )
+
+// documentArchiveEvent is the event data of a thread system message that
+// records archiving or restoring a document.
+type documentArchiveEvent struct {
+	ArchiveDoc string `json:"archive_doc"`
+	Document   int64  `json:"document"`
+	Fil        int64  `json:"fil"`
+	Par        string `json:"par"`
+	Qui        string `json:"qui"`
+	Titre      string `json:"titre"`
+}
 
 func (rt *Router) handleArchiveDocument(w http.ResponseWriter, r *http.Request) {
 	rt.handleDocumentArchiveToggle(w, r, true)
@@ -21,10 +31,6 @@ func (rt *Router) handleRestoreDocument(w http.ResponseWriter, r *http.Request) 
 
 func (rt *Router) handleDocumentArchiveToggle(w http.ResponseWriter, r *http.Request, archive bool) {
 	actor, _ := ActorFromContext(r.Context())
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
-		return
-	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
@@ -64,13 +70,13 @@ func (rt *Router) handleDocumentArchiveToggle(w http.ResponseWriter, r *http.Req
 	mid, err := rt.deps.Content.ArchiveDocument(r.Context(), threadID, docID, archAt, archBy, app.DocumentSystemEvent{
 		CausedByAgent: actorAgentID,
 		Content:       msgText,
-		EventData: map[string]any{
-			"par":         "humain",
-			"qui":         whoName,
-			"titre":       doc.Title,
-			"document":    docID,
-			"fil":         threadID,
-			"archive_doc": opVal,
+		EventData: documentArchiveEvent{
+			ArchiveDoc: opVal,
+			Document:   docID,
+			Fil:        threadID,
+			Par:        "humain",
+			Qui:        whoName,
+			Titre:      doc.Title,
 		},
 		Now: now,
 	})
@@ -98,10 +104,6 @@ func (rt *Router) handleUnpinDocument(w http.ResponseWriter, r *http.Request) {
 
 func (rt *Router) handleDocumentPinToggle(w http.ResponseWriter, r *http.Request, pin bool) {
 	actor, _ := ActorFromContext(r.Context())
-	if rt.deps.DB == nil {
-		WriteError(w, r, rt.deps.Logger, domain.NotFound(apiv3.CodeNotFound, "Database unavailable.", "Retry later."))
-		return
-	}
 	threadID, err := parsePositiveID(r.PathValue("thread_id"), "thread_id")
 	if err != nil {
 		WriteError(w, r, rt.deps.Logger, err)
