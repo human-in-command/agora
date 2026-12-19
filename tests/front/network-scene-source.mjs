@@ -21,6 +21,15 @@ export const SCENE_MODULES = [
   'network-names.js',
   'network-tips.js',
   'network-one-to-one.js',
+  'network-tracking.js',
+  'network-sieve.js',
+  'network-birth.js',
+  'network-sizes.js',
+  'network-forces.js',
+  'network-links.js',
+  'network-electrons.js',
+  'network-zone.js',
+  'network-session-state.js',
 ];
 
 /** The text of one module of the scene. */

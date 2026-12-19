@@ -9,28 +9,28 @@
 import { tn, tp } from './i18n-pure.js';
 import { $, appendAll, clear, sessionState, h, navigate, doSessionName } from './core.js';
 import { current } from './state.js';
-import { agentColor, repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, loadNetwork, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, getNetworkLayers, REDUCED, renderNetwork, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
+import { repoSlot, repoColor, STATE_THREAD, sceneWindow, colorsThread, HALO_K, hlRow, threadLiveliness, colorsHuman, LINK_OP, forgetPalette, paletteScene, dataClean, windowCleanH, openOvSheet, openOvSessionSheet, doOpenDrawer, REDUCED, renderNetwork, colorTemp, temperature, temperatureSerie, replayCut } from './network.js';
 import { measureAge, GAUGE_THRESHOLD } from './participants.js';
 import { measureState, contextText } from './sessions-pure.js';
-import { readActivity, markGraph, activitySession } from './activity.js';
+import { markGraph, activitySession } from './activity.js';
 import { createFilterBar, filterKinds, networkFilter } from './network-filter.js';
 import { fadeStep, filterCounts, heldSessions, inDisc, inWedge, keptForState, keptNodes, scheduledThreads, seatedCodes } from './network-filter-pure.js';
 import { t as tr } from './i18n.js';
-import { duration, knownState, sessionActivityState, isBackgroundJobDetail, kTokens, tokensPerHourText } from './activity-pure.js';
-import { collectB2SharingModel, hasActiveSharing, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo, threadLinks } from './share-pure.js';
+import { duration, knownState, kTokens, tokensPerHourText } from './activity-pure.js';
+import { collectB2SharingModel, nodeVisibleUnderLayers, organizationSummary, teamGroups, outsideRepo } from './share-pure.js';
 import { hoverNeighborhood } from './neighborhood-pure.js';
 import { liveContextMetrics, showsHibernatedBadge } from './warm-hibernate-pure.js';
 import { modelPill } from './model-pure.js';
-import { ARRIVAL, advance, startBase, createIgnition, createWaiter, createQueue, createSwipe, createDeliveries, createReread, decide, arrivalBrake, recordDeliveryImpact, arrivalPlan, workingSynced, mustReread, ELECTRONS, electronLook, LIGHT, outOfFrame, newIds, humanDeliveries, recordDeliveries, recordMessages, humanParticipations, schedule, takeBack, retain, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, treeMass, visibleRepoName, longPeriod, separationOn, separateRepos, relativeSize, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, livelinessState, threadDressing, strokeTint, framingBox, FRAMING, framingCorrection, createSceneLoop, zoneMargins, threadLineKind, g5LinkOpacity, g5LinkWidth, dashedIndex } from './network-pure.js';
+import { ARRIVAL, createSwipe, decide, arrivalBrake, arrivalPlan, outOfFrame, newIds, volumeUpTo, sizeScale, permanentTags, armedWakeup, labelRankG5, drawnThreadSessions, drawnHumanThreads, treeStrength, sceneHierarchy, treeLink, visibleRepoName, longPeriod, separationOn, separateRepos, accountOf, DAY_CURVE, lastActivity, layoutIslets, machineOf, toolOf, fogDensity, threadDressing, framingBox, FRAMING, framingCorrection, createSceneLoop } from './network-pure.js';
 import { dressBands, LABEL_K } from './network-bands.js';
 import { createWaves } from './network-waves.js';
 import { waveCount, wavePhase, waveStrength } from './network-waves-pure.js';
-import { DA, drawFramePlate, drawEngraving, drawSlice, drawGlass, makeIsland, vault } from './network-style.js';
-import { G5, GLIDE, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead, vaultPoint } from './network-g5-pure.js';
+import { DA, drawFramePlate, drawEngraving, drawSlice, drawGlass, makeIsland } from './network-style.js';
+import { G5, GLIDE, NO_REPOSITORY, withSomeoneElse, layoutG5, columnHead } from './network-g5-pure.js';
 import { humanPresenceLine, presenceHaloOpacity, humanThreadIdsByUser } from './human-presence-pure.js';
 import { themeGroup } from './theme.js';
 import { graph } from './network-graph.js';
-import { gleamTexture, backgroundTexture } from './network-textures.js';
+import { backgroundTexture } from './network-textures.js';
 import { forgetMetalConfig, disposeEditorialPbr, editorialMetalConfig, editorialSilverMat, syncEditorialPbr } from './network-metal.js';
 import { mat, mix } from './network-render-kit.js';
 import { OFFERED_RENDERS, RENDERS, renderedName, selectRendered, rendered } from './network-renders.js';
@@ -40,6 +40,15 @@ import { updateCaption } from './network-caption.js';
 import { guestTag, humLabel, threadTag } from './network-names.js';
 import { detailsSession, hideTip, placeTip, showTipLink, showTipNode } from './network-tips.js';
 import { oneProposeForOne } from './network-one-to-one.js';
+import { backgroundJob, sessionSceneColor, sessionSceneState, sessionSceneWorks, sessionWorks } from './network-session-state.js';
+import { linkShown, passes, shownOf, sieve, veil } from './network-sieve.js';
+import { FADE_MS, born, melt } from './network-birth.js';
+import { isB2SharedThread, nodeRadius, radiusHuman, radiusOf, threadRadius } from './network-sizes.js';
+import { AGENT_THREAD, FORCES_PLAIN, HUMAN_THREAD, LINKS, agentThread, humanThread, plainLink, plainLoad } from './network-forces.js';
+import { activeLayers, discardGlow, linkColor, linkMaterial, linkTemp, linkWidth, livelinessOf, updateGlows, usesVaultArc } from './network-links.js';
+import { drawElectrons, resumeElectrons } from './network-electrons.js';
+import { currentZone, usefulZone } from './network-zone.js';
+export { networkActivity } from './network-electrons.js';   // read by app.js, which loads the scene lazily
 export { closeDialogOneForOne } from './network-one-to-one.js';   // read by app.js, which loads the scene lazily
 export { graph };
 
@@ -118,62 +127,6 @@ function noWebglMessage() {
     h('b', { text: tp('net.webgl_title') }),
     tp('net.webgl_missing'),
     tp('net.webgl_fallback')));
-}
-
-/**
- * Radius of a session ball: 3 + 13 x sqrt(messages / nmax), nmax = the largest volume of
- * the period (sessions and threads): the scale stays the same whatever the period. A mute
- * session (alive, without message) keeps the floor, 3.
- */
-function nodeRadius(n) {
-  // the column head has a fixed size: height says context
-  if (rendered().g5) return G5.rayonColonne;
-  return 3 + 13 * part(volume(n, n.msgs));
-}
-
-/**
- * the share of a volume on the scale, capped at 1: square root up to 24 h, logarithm beyond,
- * where the root left 88% of sessions at the floor (`network-pure.relativeSize`).
- */
-function part(v) { return relativeSize(v, graph.nmax, graph.longue); }
-
-function isB2SharedThread(n) {
-  if (!n || !n.fil || !graph.b2Model) return false;
-  const sh = n.fil.sharing || n.fil.partage;
-  const teamId = n.fil.team_id ?? (sh && sh.team && sh.team.id) ?? null;
-  return Boolean(sh || teamId != null || n.__b2Shared);
-}
-
-/**
- * Radius of a thread diamond: 4.5 + 17 x sqrt(messages / nmax). At equal volume, a thread
- * is always bigger than a session: hubs orient the graph, they read at least as big.
- * Shared-thread diamonds in B2 mode are scaled up (~1.4x) as bridge beacons.
- */
-function threadRadius(n) {
-  const base = 4.5 + 17 * part(volume(n, n.fil && n.fil.messages));
-  return isB2SharedThread(n) ? base * 1.4 : base;
-}
-
-/**
- * The volume giving size: that of the period, or in replay the messages up to the slice.
- */
-function volume(o, period) {
-  return (o.__vol !== null && o.__vol !== undefined ? o.__vol : period) || 0;
-}
-
-/**
- * Radius of a human: 5 + 12 x sqrt(messages / nmax). Higher floor than a session: mute,
- * the human stays well visible — "I do not see myself" is what must no longer happen.
- */
-function radiusHuman(n) {
-  // a guest is seen from afar, even mute (higher floor).
-  return (n.invite ? 10 : 5) + 12 * part(volume(n, n.msgs));
-}
-
-function radiusOf(n) {
-  if (n.fil) return threadRadius(n);
-  if (n.humain) return radiusHuman(n);
-  return nodeRadius(n);
 }
 
 /**
@@ -375,61 +328,6 @@ function extrasScale(v, s) {
 }
 
 /**
- * is the session working right now? The measured activity (GET /v2 activity, that of the top
- * "working" counter), not the listening state: "busy" only says it is not listening.
- */
-function sessionWorks(s) {
-  const a = s && s.session_id != null ? activitySession(s.session_id) : null;
-  return !!a && sessionActivityState(a) === 'working';
-}
-
-function nodeWorks(n, nowMs) {
-  const srv = sessionWorks(n && n.sess);
-  if (!n || replayCut() !== null) return srv;
-  return workingSynced(tracking.allumage, n.id, srv, nowMs);
-}
-
-/**
- * The turn is over, but a job runs in the background (Claude Code `shell`): not work;
- * returns since when (ISO), or null.
- */
-function backgroundJob(s) {
-  const a = s && s.session_id != null ? activitySession(s.session_id) : null;
-  const act = a && a.activity;
-  return act && knownState(act) === 'idle' && isBackgroundJobDetail(act.detail) ? (act.since || '') : null;
-}
-
-function sessionSceneColor(s) {
-  if (s && s.is_mine === false && graph.b2Model && s.color_slot == null && !s.color_hex) {
-    const P = paletteScene();
-    if (P.depots && P.depots.length) {
-      const seed = String(s.owner_display_name || s.agent_handle || s.code || '');
-      let h = 0;
-      for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-      return repoSlot(h % P.depots.length);
-    }
-  }
-  return agentColor(s);
-}
-
-function sessionSceneState(n) {
-  const s = n && n.sess;
-  if (s && (showsHibernatedBadge(s) || s.state === 'hibernated')) return 'hibernated';
-  const st = sessionState(s);
-  if (s && s.is_mine === false && graph.b2Model && s.state !== 'ended') {
-    if (n.__inOpenSharedThread || st === 'injoignable') return 'ecoute';
-  }
-  return st;
-}
-
-function sessionSceneWorks(n, nowMs) {
-  if (n && n.sess && n.sess.is_mine === false && graph.b2Model && n.sess.state !== 'ended' && n.__inOpenSharedThread) {
-    return true;
-  }
-  return nodeWorks(n, nowMs);
-}
-
-/**
  * The three group of a session ball: a full sphere, colored by the agent (server slot). The
  * name lives in HTML, above the canvas (.glabels layer), on hover only.
  */
@@ -461,81 +359,6 @@ function agentLook(n) {
   const s = n.sess || {};
   return [renderedName(), sessionSceneColor(s), toolOf(s.agent_type), accountOf(s.agent_type, s.model || (s.metrics && s.metrics.model)),
     machineOf(s.agent_handle)[0] || '?'].join('|');
-}
-
-// -- birth of a node ---------------------------------------------------
-//
-// A new object comes out of its factory with the default opacities of its materials (sprites
-// at 1); painting (`breathe`) only passes at the next frame. So it is hidden until its first
-// painting, then fades in (`FADE_MS`), and so do its lines (`linkMaterial`, `l.__fondu`).
-const FADE_MS = 600;
-function born(v, grp) {
-  v.grp = grp; v.ne = null;
-  grp.visible = false;
-  return v;
-}
-
-/**
- * After painting the frame: the opacity of each material of the node × the elapsed share of
- * the fade. What painting did not set again this frame restarts from its pre-fade value
- * (otherwise the factor would accumulate).
- */
-function melt(v, t) {
-  const shown = shownOf(v.n.id);   // the quick filter fades a node out, and back
-  if (v.ne === undefined && shown === 1 && !v.faded) return;
-  if (v.ne === null) { v.ne = t; v.grp.visible = true; }
-  const birth = v.ne === undefined ? 1 : Math.min(1, (t - v.ne) / FADE_MS);
-  if (birth >= 1) v.ne = undefined;
-  if (!!v.veiled !== shown <= 0) { v.veiled = shown <= 0; veil(v.grp, v.veiled); }
-  v.faded = shown < 1;
-  if (v.veiled) return;
-  const f = birth * shown;
-  v.grp.traverse((o) => {
-    const m = o.material;
-    if (!m) return;
-    const u = m.userData;
-    if (u.fonduPose !== undefined && m.opacity === u.fonduPose) m.opacity = u.fonduBase;
-    if (f >= 1) { delete u.fonduBase; delete u.fonduPose; return; }
-    u.fonduBase = m.opacity;
-    m.opacity *= f;
-    u.fonduPose = m.opacity;
-  });
-}
-
-// -- the quick filters -------------------------------------------------
-//
-// "Working", "Background job", "Scheduled" (network-filter.js): what does not match fades out in place.
-// The layout and the camera do not know about it: nothing moves.
-const sieve = {
-  memory: new Map(),   // session shown -> its last match (`heldSessions`)
-  seated: new Map(),   // the same, for the sessions shown for a wake-up
-  armed: new Map(),    // and for the threads with a wake-up
-  kept: null,          // ids drawn; null: everything
-  shown: new Map(),    // id -> 0..1, what is hidden or fading
-  repos: new Map(),    // repository -> 0..1, its most visible session
-  decks: null,         // repository -> sessions matching, the number of its plate
-  decksSig: 'all',
-  chosen: null,
-  t: 0,
-};
-
-/** How visible a node is under the filter, 0 to 1. */
-function shownOf(id) { return sieve.shown.has(id) ? sieve.shown.get(id) : (passes(id) ? 1 : 0); }
-
-/** False for what the filter hides: no label, no hover, no click. */
-function passes(id) { return !sieve.kept || sieve.kept.has(id); }
-
-function linkShown(l) {
-  if (!sieve.kept && !sieve.shown.size) return 1;
-  return Math.min(shownOf(l.source.id), shownOf(l.target.id));
-}
-
-/**
- * Takes an object out of what the camera and the pointer see. Not `visible`: the rays of the
- * pointer ignore it, and a hidden ball would still catch the hover of what is behind.
- */
-function veil(obj, hidden) {
-  obj.traverse((o) => { o.layers.mask = hidden ? 0 : 1; });
 }
 
 /** At each frame: who is shown, the numbers of the bar, the fades. */
@@ -739,279 +562,6 @@ function dressThread(v) {
   const el = graph.labels && graph.labels.get(v.n.id);
   if (el) for (const e of ['actif', 'pause', 'eteint']) el.classList.toggle(`fil-${e}`, e === state);
   v.tirets = undefined; // recomputed at the next pass of breathe
-}
-
-// -- what doubles a link (halo or second arc) ---------------------
-//
-// The library draws the soul of a link (a tube along `l.__curve`). According to the 3D style
-// (`g`, `i`, `j`), the scene adds a wider halo or a second arc above it. Redone only when
-// style, ends or width change; color and opacity follow `linkMaterial` (`l.__mat`) at each
-// frame.
-
-function discardGlow(o) {
-  graph.G.scene().remove(o.grp);
-  o.grp.traverse((x) => {
-    if (x.geometry && !x.geometry.userData.partage) x.geometry.dispose();
-    if (x.material) x.material.dispose();
-  });
-}
-
-// the dashes of a vaulted member line: sections of `step` scene units, `on` drawn, `off` not
-const MEMBER_DASH = { step: 2, on: 3, off: 2 };
-
-function makeGlow(l, w, isActive) {
-  const V = graph.V, A = l.source, B = l.target;
-  if (!A || !B) return null;
-  const fl = vault();
-  const v0 = new V.THREE.Vector3(A.x || 0, A.y || 0, A.z || 0);
-  const v2 = new V.THREE.Vector3(B.x || 0, B.y || 0, B.z || 0);
-  const dist = v0.distanceTo(v2);
-  if (dist < 0.5) return null;
-  const grp = new V.THREE.Group();
-  const tubes = [];
-  const mel = mix(V);
-  if (fl > 0) {
-    // performance: the curved vaults are built ONLY ONCE as static geometry (instead of
-    // being rebuilt 60 times/s by the linkCurvature of three-forcegraph)!
-    const v1 = new V.THREE.Vector3((v0.x + v2.x) * 0.5, (v0.y + v2.y) * 0.5 + dist * fl, (v0.z + v2.z) * 0.5);
-    const c = new V.THREE.QuadraticBezierCurve3(v0, v1, v2);
-    // one rule for every participant line, guests included (agora#18): a tube by activity.
-    const matAme = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
-    // a member who never wrote: the same tube, cut into dashes
-    const turns = l.membre ? Math.max(18, Math.round(c.getLength() / MEMBER_DASH.step)) : 18;
-    const tube = new V.THREE.TubeGeometry(c, turns, Math.max(0.24, w * 0.48), 5, false);
-    if (l.membre) tube.setIndex(dashedIndex([...tube.index.array], 5 * 6, MEMBER_DASH.on, MEMBER_DASH.off));
-    tubes.push([new V.THREE.Mesh(tube, matAme), 1, true]);
-    if (isActive && DA.aura && DA.aura.k) {
-      const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 12, Math.max(0.4, (w * 0.5) * DA.aura.k), 4, false), matHalo), DA.aura.op, false]);
-    }
-    if (DA.aura && DA.aura.jumeau) {
-      const top = v1.clone(); top.y += dist * DA.aura.jumeau;
-      const twinMat = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-      tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(new V.THREE.QuadraticBezierCurve3(v0, top, v2), 16, Math.max(0.15, w * 0.42), 4, false), twinMat), DA.aura.op, false]);
-    }
-  } else if (isActive && DA.aura && DA.aura.k) {
-    // Straight style (Prism `j`): three-forcegraph already draws the straight beam; only a
-    // light static halo tube is added, on active links alone.
-    const c = new V.THREE.LineCurve3(v0, v2);
-    const matHalo = new V.THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: mel });
-    tubes.push([new V.THREE.Mesh(new V.THREE.TubeGeometry(c, 1, Math.max(0.4, (w * 0.5) * DA.aura.k), 5, false), matHalo), DA.aura.op, false]);
-  }
-  if (!tubes.length) return null;
-  for (const [m, , isAme] of tubes) { m.raycast = () => {}; m.renderOrder = isAme ? 2 : 1; grp.add(m); }
-  let colLast = '';
-  let opLast = -1;
-  return {
-    grp,
-    peindre(col, op) {
-      if (col !== colLast) {
-        colLast = col;
-        for (const [m] of tubes) m.material.color.set(col);
-      }
-      if (Math.abs(op - opLast) > 0.003) {
-        opLast = op;
-        for (const [m, k] of tubes) m.material.opacity = Math.min(1, op * k);
-      }
-    },
-  };
-}
-
-/** Active Network layer toggles when sharing is active; null for solo users (no sharing UI). */
-function activeLayers(ov) {
-  return hasActiveSharing(ov) ? getNetworkLayers() : null;
-}
-
-/** Whether link `l` is drawn as a vaulted arc by `updateGlows` rather than a straight line. */
-function usesVaultArc(l) {
-  return Boolean(l && rendered().g5 && vault() > 0);
-}
-
-/** The color of an agent line: the heat of its thread, or at rest that of the thread itself. */
-function restedColor(l, state) {
-  return state === 'actif' ? colorTemp(linkTemp(l)) : colorsThread(state).aretes;
-}
-
-function gLinkStyle5(l) {
-  const state = livelinessState(livelinessOf(l.target && l.target.fil));
-  let op, col;
-  let isActive = state === 'actif';
-  if (humanThread(l)) {
-    const H = l.source && l.source.humain ? l.source : l.target;
-    col = colorsHuman(H).a;
-  } else {
-    col = restedColor(l, state);
-  }
-  const P = paletteScene();
-  op = g5LinkOpacity({ kind: threadLineKind(l.source, l.target), state, member: !!l.membre, dark: !!P.editorial && !P.clair });
-  if (l.__absent) { op *= 0.15; col = paletteScene().hors; isActive = false; }
-  else if (graph.hlNode) {
-    const linked = graph.hlLinks ? graph.hlLinks.has(l) : false;
-    if (!linked) { op *= 0.15; col = paletteScene().hors; isActive = false; }
-    else { op = Math.min(1, op * 1.6); col = paletteScene().voisin; isActive = true; }
-  }
-  if (l.__fondu !== undefined) op *= l.__fondu;
-  return { col, op, actif: isActive };
-}
-
-function updateGlows() {
-  const scene = graph.G && graph.G.scene();
-  if (!scene) return;
-  if (!graph.auras) graph.auras = new Map();
-  const inG5 = rendered().g5 && (vault() > 0 || !!DA.aura);
-  if (!inG5) {
-    if (graph.auras.size) { for (const o of graph.auras.values()) discardGlow(o); graph.auras.clear(); }
-    return;
-  }
-  const track = DA.piste;
-  const add = paletteScene().additif ? 1 : 0;
-  const vaulted = vault() > 0;
-  for (const [key, l] of graph.links) {
-    if (!vaulted && (l.membre || humanThread(l))) {
-      const old = graph.auras.get(key);
-      if (old) { discardGlow(old); graph.auras.delete(key); }
-      continue;
-    }
-    const rawW = linkWidth(l);
-    const w = rawW > 0 ? rawW : (vaulted ? (humanThread(l) ? 0.45 : 0.35) * DA.trait : 0);
-    const A = l.source, B = l.target;
-    if (!(w > 0) || !A || !B || !Number.isFinite(A.x) || !Number.isFinite(B.x)) {
-      const old = graph.auras.get(key);
-      if (old) { discardGlow(old); graph.auras.delete(key); }
-      continue;
-    }
-    const st = gLinkStyle5(l);
-    let o = graph.auras.get(key);
-    const moves = !o || o.piste !== track || o.add !== add || o.actif !== st.actif || o.membre !== !!l.membre
-      || Math.abs(o.w - w) > 0.04
-      || Math.abs(o.ax - A.x) > 0.25 || Math.abs(o.ay - A.y) > 0.25 || Math.abs(o.az - A.z) > 0.25
-      || Math.abs(o.bx - B.x) > 0.25 || Math.abs(o.by - B.y) > 0.25 || Math.abs(o.bz - B.z) > 0.25;
-    if (moves) {
-      if (o) { discardGlow(o); graph.auras.delete(key); }
-      o = makeGlow(l, w, st.actif);
-      if (!o) continue;
-      o.piste = track; o.add = add; o.actif = st.actif; o.membre = !!l.membre; o.w = w;
-      o.ax = A.x; o.ay = A.y; o.az = A.z; o.bx = B.x; o.by = B.y; o.bz = B.z;
-      scene.add(o.grp);
-      graph.auras.set(key, o);
-    }
-    const shown = linkShown(l);
-    o.grp.visible = shown > 0;
-    o.peindre(st.col, st.op * shown);
-  }
-  for (const [key, o] of graph.auras) {
-    if (!graph.links.has(key)) { discardGlow(o); graph.auras.delete(key); }
-  }
-}
-
-/**
- * The session -> thread link: grey blue, width by the volume of the pair, dimmed if the
- * thread is off, dashed for a member without message (no more mute). A thin link (width 0)
- * renders as a `Line`: the only rendering carrying dashes. Materials are cached by (opacity,
- * state, hover): the library reassigns them at each update (`rhabiller`).
- */
-function linkMaterial(l) {
-  const off = livelinessState(livelinessOf(l.target && l.target.fil)) === 'eteint';
-  const T = linkTemp(l);
-  let op = off ? LINK_OP.eteint : LINK_OP.vif;
-  let col = colorTemp(T);
-  if (rendered().g5) {
-    // the active thread bright, the rest set back; from the human to their threads, a thin
-    // line in its color
-    const state = livelinessState(livelinessOf(l.target && l.target.fil));
-    if (humanThread(l)) {
-      const H = l.source && l.source.humain ? l.source : l.target;
-      col = colorsHuman(H).a;
-    } else col = restedColor(l, state);
-    op = g5LinkOpacity({ kind: threadLineKind(l.source, l.target), state, member: !!l.membre });
-  }
-  if (l.__absent) { op *= 0.15; col = paletteScene().hors; }  // not spoken yet
-  else if (graph.hlNode) {
-    const linked = graph.hlLinks ? graph.hlLinks.has(l) : false;
-    if (!linked) { op *= 0.15; col = paletteScene().hors; }
-    else { op = Math.min(1, op * 1.6); col = paletteScene().voisin; }
-  }
-  if (l.__fondu !== undefined) op *= l.__fondu;   // a new line fades in
-  if (l.__shown !== undefined) op *= l.__shown;   // the quick filter
-  // the color and opacity of the line, for its halo or second arc; in dark, the soul of the
-  // line may whiten (Forge style J)
-  l.__mat = { col, op };
-  if (rendered().g5 && !l.membre && linkWidth(l) > 0 && paletteScene().additif
-      && DA.aura && DA.aura.coeur && !graph.hlNode && !l.__absent) {
-    col = DA.aura.coeur;
-  }
-  const dashes = l.membre;
-  const key = `${dashes ? 'd' : 'p'}${op.toFixed(3)}${col}`;
-  let m = graph.linkMats && graph.linkMats.get(key);
-  if (!m) {
-    if (!graph.linkMats) graph.linkMats = new Map();
-    m = dashes
-      ? new graph.V.THREE.LineDashedMaterial({ color: col, transparent: true, opacity: op,
-                                               dashSize: 1.6, gapSize: 1.1 })
-      : new graph.V.THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op });
-    m.userData.base = op;
-    m.userData.chaud = !graph.hlNode && T >= 0.3;
-    graph.linkMats.set(key, m);
-  }
-  return m;
-}
-
-function linkColor(l) {
-  if (l.__absent) return paletteScene().hors;
-  if (graph.hlNode) {
-    const linked = graph.hlLinks ? graph.hlLinks.has(l) : false;
-    if (!linked) return paletteScene().hors; // outside the neighborhood: nearly off
-    return paletteScene().voisin;
-  }
-  return colorTemp(linkTemp(l));
-}
-
-/**
- * The color of a line: the liveliness of its thread; in replay, if it carries its series,
- * its own heat capped by it.
- */
-function linkTemp(l) {
-  return strokeTint(livelinessOf(l.target && l.target.fil), l.__temp);
-}
-
-/**
- * The liveliness of a scene thread, computed at each update (`updateGraph`): the diamond,
- * its lines and the legend read the same.
- */
-function livelinessOf(t) {
-  if (!t) return 0;
-  return t.__viv !== undefined ? t.__viv : threadLiveliness(t);
-}
-
-/**
- * Line width: 0.6 + 0.5 x sqrt(messages of the pair), capped at 4; the hovered line thickens
- * a little. A member line renders as a dashed `Line`: its width stays the thin line one.
- */
-function linkWidth(l) {
-  if (l.membre) return 0;
-  if (rendered().g5) {
-    // legible from afar: an active thread is followed by a thick line (more still from a
-    // working session); the rest steps back; from the human to their threads, a thin line.
-    // A guest's line follows the agents' rule (`threadLineKind`, `g5LinkWidth`).
-    return g5LinkWidth({
-      kind: threadLineKind(l.source, l.target),
-      active: livelinessState(livelinessOf(l.target && l.target.fil)) === 'actif',
-      working: !!(l.source && l.source.sess && sessionWorks(l.source.sess)),
-      hovered: l === graph.hoverLink,
-    }) * DA.trait;   // width of the 3D style, same ratios
-  }
-  if (rendered().epure) {   // thin, straight line; a hot line a bit more marked
-    const w0 = linkTemp(l) >= 0.3 ? 0.9 : 0.35;
-    return l === graph.hoverLink ? w0 + 0.5 : w0;
-  }
-  const outside = false; // width no longer moves on hover (it required a refresh: flicker)
-  if (outside) return 0.3;
-  // a hot line thickens (token --scene-trait-chaud: +35% at most on ink, more on pearl,
-  // where light does not carry); the library line is only the soft heart of the beam
-  // (filaments surround it, `updateBeams`): thinner, it thickens a bit when hot.
-  const T = linkTemp(l);
-  const w = (0.35 + 0.3 * Math.sqrt(Math.max(0, volume(l, l.msgs)))) * (1 + paletteScene().trait.chaud * T);
-  return l === graph.hoverLink ? Math.min(2.6, w + 0.4) : Math.min(2.6, w);
 }
 
 // -- repository envelopes --------------------------------------------
@@ -2153,45 +1703,6 @@ function adjustForces(G) {
     ? (plainLink(l) + radiusOf(l.source) + radiusOf(l.target)) * LINKS * (agentThread(l) ? AGENT_THREAD : humanThread(l) ? HUMAN_THREAD : 1) : 40))
     .strength((l) => (rendered().epure && treeLink(graph.hier, l) ? FORCES_PLAIN.tige
       : 1 / Math.max(1, Math.min(l.source.__deg || 1, l.target.__deg || 1))));
-}
-
-/**
- * (the user felt some sessions were too close, repulsion was lacking, it had gone too far):
- * between all, 70% of the former repulsion (-300 for a thread, -150 for a session, × the
- * subtree mass), up to 300; stems at 0.7.
- * Later (weaker repulsion: shorter links, tighter sessions): 35% instead of 70%. Then (go
- * lower down): 15%, and sisters repel half as much (`network-pure.TREE`).
- */
-const FORCES_PLAIN = { part: 0.15, portee: 300, tige: 0.7 };
-function plainLoad(n) {
-  return (n.fil ? -300 : -150) * FORCES_PLAIN.part * treeMass(graph.hier && graph.hier.get(n.id));
-}
-
-/**
- * (reduce by 1/5 the distance between thread and agents): a link between a thread and an
- * agent session is 4/5 of its length. Then: all links, the user's included, again × 4/5
- * (`LIENS`); a thread <-> session link is thus 0.64 of the original.
- * Then the user's link to their threads, also × 4/5 (`HUMAN_THREAD`). Then × 4/5 again
- * everywhere (`LIENS` 0.8 -> 0.64).
- */
-const LINKS = 0.64;
-const AGENT_THREAD = 0.8;
-const HUMAN_THREAD = 0.8;
-/** A line from a human (not a guest) to a thread: thin, in their colour (`threadLineKind`). */
-function humanThread(l) {
-  return threadLineKind(l.source, l.target) === 'human';
-}
-/** A line from a session or a guest to a thread (`threadLineKind`). */
-function agentThread(l) {
-  return threadLineKind(l.source, l.target) === 'agent';
-}
-/**
- * short lines, shortening as they move away from the user.
- */
-function plainLink(l) {
-  const p = (x) => { const h = graph.hier && graph.hier.get(typeof x === 'object' ? x.id : x); return h ? h.prof : 2; };
-  const depth = Math.max(p(l.source), p(l.target));
-  return depth <= 1 ? 60 : depth === 2 ? 40 : 28;
 }
 
 function initGraph() {
@@ -3938,33 +3449,6 @@ function screenContent(wL, earlyH) {
   return { els, noms: names };
 }
 
-// the bars laid on the scene: tools, period and listening on top; heat legend, strip and
-// counters at the bottom.
-const SCENE_BARS = '.graph-tools, #view-reseau .ov-bar, #view-reseau .ov-rampe, #ov-stats, #ov-frise';
-
-/**
- * what those bars take from the panel, read from the DOM at each framing (they move with
- * width and on mobile): `{haut, bas}` in px (`network-pure.zoneMargins`).
- */
-function usefulZone(wL, earlyH) {
-  if (!graph.host) return { haut: 0, bas: 0 };
-  const hr = graph.host.getBoundingClientRect();
-  const rectList = [];
-  for (const el of document.querySelectorAll(SCENE_BARS)) {
-    if (el.hidden) continue;
-    const q = el.getBoundingClientRect();
-    rectList.push({ x0: q.left - hr.left, y0: q.top - hr.top, x1: q.right - hr.left, y1: q.bottom - hr.top });
-  }
-  return zoneMargins(rectList, wL, earlyH);
-}
-
-/** `usefulZone` for the frame loop: reread at most twice a second. */
-function currentZone(wL, earlyH) {
-  const t = performance.now();
-  if (!graph.zone || t - graph.zone.t > 500) graph.zone = { t, ...usefulZone(wL, earlyH) };
-  return graph.zone;
-}
-
 /**
  * place the camera so that the real content (nodes, read labels, repository names) fills
  * `CADRAGE.vise` (88%) of the useful zone (panel minus the bars on it, `usefulZone`) in its
@@ -4208,227 +3692,3 @@ function onLinkClick(l) {
   if (l && l.__tid) openOvSheet(l.__tid); // the line gesture: the sheet, not opening
 }
 
-// -- electrons ----------------------------------------------
-//
-// The user's decision: what really happens travels on the session–thread lines, both ways. A
-// written message leaves from its author (session or human, in their color) toward the
-// thread; a message delivered to a session (its thread receipt advances, `thread_receipts`)
-// leaves from the thread toward it, in `--text`; it also goes back to a human taking part in
-// the thread. Scheduling (slow trip, offset bursts, waiting for a new line, reread debounce)
-// is pure, in network-pure.js; here, line resolution and drawing.
-
-const tracking = {
-  livraisons: null,          // creerLivraisons: null before the first read
-  file: createQueue(),
-  allumage: createIgnition(), // causal synchronization electron -> column
-  relecture: createReread(),
-  attente: createWaiter(),
-  pool: [],                  // reused points (head and trail): { coeur, halo }
-};
-const ELECTRONS_BY_DELIVERY = 5; // a delivery of n messages: n electrons, at most 5
-
-/** Gateway guest agent types accepted across v2/v3 payloads. */
-const isGuestAgentType = (t) => t === 'guest' || t === 'invite';
-
-/**
- * a gateway guest is in this thread (their gateway is active): what enters and leaves
- * reaches them: in amber.
- */
-function threadWithGuest(tid) {
-  return (graph.invites || []).some((x) => x.active && x.thread_id === tid);
-}
-
-function codeNode(code) {
-  const e = code ? graph.byCode.get(code) : null;
-  return e ? e.node : null;
-}
-
-/** The key of an event's line, if it can be drawn now. */
-function resolveLink(e) {
-  const node = e.hum ? (graph.byHum.get(e.hum) || {}).node : codeNode(e.code);
-  if (!node) return null;
-  const key = `t${e.fil}|${node.id}`;
-  const l = graph.links.get(key);
-  return l && l.source && l.source.x !== undefined ? key : null;
-}
-
-/**
- * A read of `/api/v3/ui/recent`: messages send an electron from their author to the thread,
- * deliveries from the thread to the session. A missing line (session or thread not yet in
- * the graph) rereads the view right away; the electron waits for the new line. `reprise`:
- * cold read (entering the view, returning from a hidden page): it only carries the last
- * seconds, replayed; delivery tracking restarts from there.
- */
-export function networkActivity(rawR, resumption) {
-  const r = rawR;
-  if (!r) return;
-  if (resumption || !tracking.livraisons) tracking.livraisons = createDeliveries(startBase(r));
-  const events = [];
-  const external = []; // sends whose line is already resolved (same scheduling)
-  recordMessages(tracking.livraisons, r.items.map((m) => {
-    const n = m.session_code ? codeNode(m.session_code) : null;
-    return { id: m.id, thread_id: m.thread_id,
-      qui: m.session_code ? (n ? n.id : `c:${m.session_code}`) : null };
-  }));
-  for (const m of r.items) {
-    // the message of someone else's agent (shared thread) arrives without a handle: the
-    // electron leaves on my liaison's line to that thread.
-    if (m.external) {
-      for (const key of threadLinks(graph.links.keys(), m.thread_id)) {
-        const l = graph.links.get(key);
-        if (l && l.source && l.source.x !== undefined) {
-          external.push({ lien: key, fil: m.thread_id, sens: 'envoi', invite: threadWithGuest(m.thread_id) });
-        }
-      }
-      continue;
-    }
-    const inv = isGuestAgentType(m.agent_type) || threadWithGuest(m.thread_id);
-    events.push(m.session_code ? { fil: m.thread_id, code: m.session_code, sens: 'envoi', invite: inv }
-      : { fil: m.thread_id, hum: m.handle, sens: 'envoi', invite: inv });
-  }
-  const delivered = recordDeliveries(tracking.livraisons, (r.deliveries || []).map((x) => {
-    const n = codeNode(x.session_code);
-    return { qui: n ? n.id : `c:${x.session_code}`, thread_id: x.thread_id, upto: x.upto,
-      code: x.session_code };
-  }));
-  const codeOf = new Map((r.deliveries || []).map((x) => {
-    const n = codeNode(x.session_code);
-    return [n ? n.id : `c:${x.session_code}`, x.session_code];
-  }));
-  for (const x of delivered) {
-    for (let i = 0; i < Math.min(x.n, ELECTRONS_BY_DELIVERY); i++) {
-      events.push({ fil: x.thread_id, code: codeOf.get(x.qui), sens: 'livraison', invite: threadWithGuest(x.thread_id) });
-    }
-  }
-  // a message in a thread a human takes part in (human–thread line) also goes back to their
-  // node; their own does not come back to them.
-  const atTheHumans = humanDeliveries(r.items.map((m) => ({ thread_id: m.thread_id,
-    auteur: !m.session_code && !m.external ? m.handle : null })),
-  // a guest whose gateway is closed receives nothing any more.
-  humanParticipations([...graph.links.values()].filter((l) => !(l.source && l.source.invite
-    && !(l.source.humain || {}).active))));
-  for (const x of atTheHumans) {
-    for (let i = 0; i < Math.min(x.n, ELECTRONS_BY_DELIVERY); i++) {
-      events.push({ fil: x.thread_id, hum: x.hum, sens: 'livraison', invite: threadWithGuest(x.thread_id) });
-    }
-  }
-  const now = Date.now();
-  const ready = [...external];
-  const absents = [];
-  for (const e of events) {
-    const link = resolveLink(e);
-    if (link) ready.push({ ...e, lien: link }); else absents.push(e);
-  }
-  const beforeIdx = tracking.file.electrons.length;
-  schedule(tracking.file, ready, now);
-  saveImpacts(beforeIdx, now, resumption);
-  if (absents.length) {
-    retain(tracking.attente, absents, now);
-    if (mustReread(tracking.relecture, true, now)) loadNetwork();
-  }
-}
-
-/**
- * synchronizes column lighting with the impact of newly scheduled delivery electrons and
- * rereads activity on their arrival.
- */
-function saveImpacts(sinceIdx, now, resumption) {
-  if (resumption) return;
-  let impactNext = null;
-  for (let i = sinceIdx; i < tracking.file.electrons.length; i++) {
-    const x = tracking.file.electrons[i];
-    if (x.sens !== 'livraison' || !x.code) continue;
-    const node = codeNode(x.code);
-    if (!node || !node.sess) continue;
-    recordDeliveryImpact(tracking.allumage, node.id, x.debut, ELECTRONS.dureeMs, {
-      dejaAuTravail: nodeWorks(node, now),
-    });
-    const imp = x.debut + ELECTRONS.dureeMs;
-    if (impactNext === null || imp < impactNext) impactNext = imp;
-  }
-  if (impactNext !== null) {
-    setTimeout(() => { if (!document.hidden) readActivity({ delaiMs: 5000 }); },
-      Math.max(200, impactNext - now));
-  }
-}
-
-/** Electrons that were waiting for their line: after each rebuild. */
-function resumeElectrons() {
-  const now = Date.now();
-  const ready = takeBack(tracking.attente, resolveLink, now);
-  if (ready.length) {
-    const beforeIdx = tracking.file.electrons.length;
-    schedule(tracking.file, ready, now);
-    saveImpacts(beforeIdx, now, false);
-  }
-}
-
-/**
- * Point no. i of the pool (created on demand, added to the scene): an opaque core and its
- * additive glow, the same in both renderings.
- */
-function mesh(i) {
-  while (tracking.pool.length <= i) {
-    const V = graph.V;
-    const heart = new V.THREE.Mesh(graph.geo.sph, new V.THREE.MeshBasicMaterial({
-      transparent: true, depthWrite: false }));
-    const halo = new V.THREE.Sprite(new V.THREE.SpriteMaterial({
-      map: gleamTexture(), transparent: true, depthWrite: false, depthTest: false,
-      blending: V.THREE.AdditiveBlending }));
-    for (const m of [halo, heart]) m.raycast = () => {};   // neither hover nor grab
-    halo.renderOrder = 2; heart.renderOrder = 3;
-    graph.G.scene().add(halo, heart);
-    tracking.pool.push({ coeur: heart, halo });
-  }
-  return tracking.pool[i];
-}
-
-/**
- * Draws the electrons en route: a head and its trail per electron, a light core and its glow
- * (screen px sizes, see LUMIERE), on the session–thread line.
- */
-function drawElectrons(cam, hPx, tanH) {
-  const activeOnes = advance(tracking.file, Date.now(), { reduit: REDUCED });
-  // electrons say the live; during a replay, they do not pass over a past scene.
-  if (replayCut() !== null) activeOnes.length = 0;
-  const pv = new graph.V.THREE.Vector3();
-  let i = 0;
-  for (const x of activeOnes) {
-    const l = graph.links.get(x.lien);
-    const A = l && l.source, B = l && l.target;
-    if (!A || !B || !Number.isFinite(A.x) || !Number.isFinite(B.x) || linkShown(l) < 1) continue;
-    const points = [x.p, ...x.trainee];
-    points.forEach((p, k) => {
-      // same arc as `makeGlow` draws (the library's own curve is straight and may be stale)
-      const q = Math.max(0, Math.min(1, p));
-      const drawnArc = usesVaultArc(l);
-      if (drawnArc) { const v = vaultPoint(A, B, q, vault()); pv.set(v.x, v.y, v.z); }
-      else if (l.__curve) pv.copy(l.__curve.getPoint(q));
-      else pv.set(A.x + (B.x - A.x) * p, A.y + (B.y - A.y) * p, A.z + (B.z - A.z) * p);
-      const pxByUnite = hPx / (Math.max(1, pv.distanceTo(cam.position)) * tanH);
-      const asp = electronLook(k, ELECTRONS.trainee);
-      const { coeur: heart, halo } = mesh(i++);
-      heart.position.copy(pv); halo.position.copy(pv);
-      heart.scale.setScalar(Math.max(LIGHT.coeurMinUnite * (asp.coeurPx / LIGHT.coeurPx), asp.coeurPx / pxByUnite));
-      halo.scale.setScalar(2 * Math.max(LIGHT.haloMinUnite * (asp.haloPx / LIGHT.haloPx), asp.haloPx / pxByUnite));
-      // Halo light, the same for all electrons: white-cyan head and cyan glow, violet trail
-      // (on pearl: deep violet head, deep cyan trail, glow in normal blending, more
-      // discreet). The author reads on the line, heat on its color.
-      const P = paletteScene();
-      // what enters and leaves a thread where there is a guest: in amber.
-      const key = `${P.version}|${k ? 't' : 'h'}|${x.invite ? 'i' : ''}`;
-      if (heart.userData.col !== key) {
-        heart.userData.col = key;
-        const E = x.invite ? P.invite.electron : P.electron;
-        heart.material.color.set(k ? E.trainee : E.tete);
-        halo.material.color.set(k ? E.trainee : E.lueur);
-        const b = mix(graph.V);
-        if (halo.material.blending !== b) { halo.material.blending = b; halo.material.needsUpdate = true; }
-      }
-      heart.material.opacity = asp.opaciteCoeur;
-      halo.material.opacity = asp.opaciteHalo * (P.additif ? 1 : 0.35);
-      heart.visible = halo.visible = true;
-    });
-  }
-  for (; i < tracking.pool.length; i++) tracking.pool[i].coeur.visible = tracking.pool[i].halo.visible = false;
-}
