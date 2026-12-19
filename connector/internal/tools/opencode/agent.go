@@ -41,7 +41,6 @@ type conversation struct {
 	settling        string        // runtime: the key of the turn being folded in (see stepcount.go)
 }
 
-
 // Agent: the OpenCode adapter — the embedded turnspine.Core is the shared agent
 // core; opencode adds its own (welcome sheet, version cache, model catalog).
 type Agent struct {
